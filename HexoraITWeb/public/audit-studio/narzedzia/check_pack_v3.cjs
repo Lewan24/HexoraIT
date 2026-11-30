@@ -15,7 +15,7 @@ for (const file of ['audit-data','playbook-data','templates-data','demo-data','p
 }
 const {AUDIT_DATA:original,AUDIT_GUIDE:guide,AUDIT_TEMPLATES:catalog,AUDIT_DEMO:demo} = context.window;
 const {results} = context.window.AUDIT_PROJECT_DATA;
-const {templates,advanced,upcoming} = catalog;
+const {templates} = catalog;
 const taskIds = new Set(original.stages.flatMap(stage=>stage.tasks.map(task=>task.id)));
 const sources = new Set(original.sources.map(item=>item.id));
 assert.equal(sources.size,original.sources.length,'Zduplikowane identyfikatory źródeł');
@@ -26,19 +26,26 @@ for (const [group,ids] of Object.entries(guide.standards)) {
 
 const text = value => typeof value==='string' && Boolean(value.trim());
 const unique = (array, label) => assert.equal(new Set(array).size,array.length,label+' zawiera powtórzone identyfikatory');
-assert.equal(templates.length,6);
+assert.equal(templates.length,9);
 assert.equal(templates.filter(item=>item.level===1).length,1);
 assert.equal(templates.filter(item=>item.level===2).length,5);
+const readinessReferences = {
+  NIS2: /^NIS2 art\./,
+  ISO27001: /^ISO\/IEC 27001:2022, (pkt |rozdz\. )/,
+  ISO27002: /^ISO\/IEC 27002:2022, obszar/
+};
+assert.deepEqual(Array.from(templates.filter(item=>item.level===3), item=>item.id),Object.keys(readinessReferences));
 unique(templates.map(item=>item.id),'Katalog pytań');
 const templateFields = ['id','name','description','audience','learning','duration'];
-const questionFields = ['id','area','question','why','how','evidence','risk','riskReason','recommendation','reference','permission'];
+const questionFields = ['id','area','question','why','how','evidence','risk','riskReason','recommendation','reference','permission','target'];
 const allQuestions = [];
 const allowedRisk = ['niskie','średnie','wysokie'];
 for (const template of templates) {
   for (const field of templateFields) assert.ok(text(template[field]),template.id+' — brak '+field);
   assert.ok(Number.isInteger(template.version)&&template.version>=1,'Niepoprawna wersja '+template.id);
-  const count = template.questions.length, starter=template.level===1;
-  assert.ok(starter ? count>=40&&count<=50 : count>=20&&count<=30,'Niepoprawna liczba pytań w '+template.id);
+  const count = template.questions.length;
+  const [min,max]=({1:[40,50],2:[20,30],3:[5,12]})[template.level];
+  assert.ok(count>=min&&count<=max,'Niepoprawna liczba pytań w '+template.id);
   const areas = new Set(template.areas.map(area=>area.id));
   unique(template.areas.map(item=>item.id),template.id+' — obszary');
   for (const area of template.areas) {
@@ -50,21 +57,11 @@ for (const template of templates) {
     assert.ok(areas.has(question.area),'Brak obszaru dla '+question.id);
     assert.ok(allowedRisk.includes(question.risk),'Nieznana waga '+question.id);
     assert.equal(question.permission,'read','Pytanie wykracza poza odczyt '+question.id);
-    assert.match(question.reference,/^(?:Do weryfikacji|Obszar CIS Controls — [^0-9]+)$/,'Niedozwolone odniesienie '+question.id);
+    assert.match(question.reference,readinessReferences[template.id]??/^(?:Do weryfikacji|Obszar CIS Controls — [^0-9]+)$/,'Niedozwolone odniesienie '+question.id);
     allQuestions.push(question.id);
   }
 }
 unique(allQuestions,'Wszystkie pytania');
-assert.equal(advanced.length,5);
-assert.equal(upcoming.length,3);
-unique([...advanced,...upcoming].map(card=>card.id),'Karty zaawansowane');
-const app = read('assets/app-v2.js');
-for (const card of advanced) {
-  assert.ok([3,4].includes(card.level)&&text(card.prerequisites));
-  assert.ok(app.includes("{id:'"+card.preset+"',name:"),'Brak profilu dla '+card.id);
-}
-assert.ok(upcoming.every(card=>!card.preset && !card.questions && text(card.description) && [3,4].includes(card.level)));
-
 const starter = templates.find(item=>item.level===1);
 const materialIds = demo.materials.map(([id])=>id);
 unique(materialIds,'Materiały fikcyjne');

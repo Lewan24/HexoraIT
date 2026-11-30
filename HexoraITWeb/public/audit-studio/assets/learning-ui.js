@@ -1,11 +1,11 @@
 (() => {
   'use strict';
-  const { templates, advanced, upcoming } = window.AUDIT_TEMPLATES;
+  const { templates, targetForQuestion } = window.AUDIT_TEMPLATES;
   const { materials, answers: demoAnswers } = window.AUDIT_DEMO;
-  const { indicators, results, findingFromQuestion, riskLevel, scoreStatus, evidenceReferences, questionSource, reportPrograms, latestClosingDecision } = window.AUDIT_PROJECT_DATA;
+  const { reviewAnswer, targetProgress, results, findingFromQuestion, riskLevel, scoreStatus, evidenceReferences, questionSource, ensureProgram, programKey, activeProgramKeys, reportPrograms, latestClosingDecision } = window.AUDIT_PROJECT_DATA;
   const steps = [
-    ['Zakres i zgoda','Zapisz, co obejmujesz i kto zgodził się na przegląd.','#audit/zgoda'],
-    ['Informacje','Ustal, kto odpowiada za sprzęt, konta, pocztę i kopie. Poproś o istniejące dokumenty.','#audit'],
+    ['Zakres i zgoda','Wybierz moduły, opisz granice i zapisz, kto uzgodnił przegląd.','#modules'],
+    ['Przygotowanie i wywiad','Zaplanuj rozmowy, zbierz materiały i zapisz dobór próby.','#prepare'],
     ['Lista kontrolna','Oceń tylko to, co wynika z informacji i dowodów.','#audit/pytania'],
     ['Dowody','Zapisz identyfikatory, daty i źródła.','#evidence'],
     ['Ustalenia','Opisz zaobserwowane braki, ich wpływ i zalecenia.','#findings'],
@@ -31,37 +31,37 @@
     ['Kryterium','Uzgodnione oczekiwanie lub właściwe wymaganie, z którym porównujesz zaobserwowany stan.'],
     ['Zasada najmniejszych uprawnień','Przydzielenie zakresu dostępu potrzebnego do konkretnego zadania.']
   ];
-  const scoreMethod='Wskaźnik orientacyjny. Zgodne = 1, Częściowo = 0,5, Niezgodne = 0. „Nie dotyczy” jest poza mianownikiem. „Nie oceniono” pozostaje w mianowniku bez punktów. Wskaźnik nie jest podstawą certyfikacji.';
+  const progressMethod='Cel przeglądu to potwierdzenie wszystkich pytań objętych zakresem. „Zgodne” liczy się po dodaniu uzasadnienia i dowodu z rejestru. Uzasadnione „Nie dotyczy” odpada z zakresu. Licznik opisuje listę i zbadaną próbę.';
+  const moduleMethods={
+    NIS2:['Lista obejmuje wybrane praktyki. Pełna ocena wymaga ustalenia obowiązków mających zastosowanie i sprawdzenia środków proporcjonalnych do ryzyka. Dyrektywa nie określa progu zaliczenia.','https://eur-lex.europa.eu/eli/dir/2022/2555/oj'],
+    ISO27001:['Lista wstępna obejmuje wybrane pytania o SZBI. Pełna ocena obejmuje wymagania rozdziałów 4–10 w zakresie SZBI i dobór zabezpieczeń wynikający z ryzyka oraz deklaracji stosowania. Norma nie przewiduje zaliczenia za procent pytań.','https://webstore.iec.ch/en/publication/79694'],
+    ISO27002:['Wynik dotyczy sprawdzonych zabezpieczeń. ISO/IEC 27002 podaje wskazówki do ich doboru i wdrażania. Zestaw dostosowuje się do ryzyka i zakresu.','https://www.iso.org/standard/75652.html']
+  };
   const answerDefaults=()=>({status:'unassessed',note:'',evidence:''});
-  const visibleScore=metric=>metric.percent===null?'Brak ocen':metric.percent+'%';
   const relatedTerms=[['MFA','mfa'],['EDR','edr'],['VPN','vpn'],['SPF','spf'],['DKIM','dkim'],['DMARC','dmarc']];
-  const coverage=metric=>`${metric.assessed} z ${metric.eligible} ocenionych · ${metric.unassessed} bez oceny · ${metric.excluded} nie dotyczy`;
-  const programKey=template=>template.id+'-'+template.version;
+  const coverage=metric=>`${metric.assessed} z ${metric.eligible} ocenionych · ${metric.notapp} nie dotyczy`;
+  const progressLabel=metric=>metric.eligible?`${metric.confirmed} z ${metric.eligible} potwierdzonych`:'Brak pytań do potwierdzenia';
+  const progressDetails=metric=>`${metric.partial} częściowo · ${metric.nonconform} niezgodne · ${metric.unsupported} zgodnych do uzupełnienia · ${metric.unassessed} nieocenionych · ${metric.notapp} nie dotyczy`;
+  const answerLabel=(answer,review)=>{
+    const draft=review.outcome==='unsupported'||(answer.status==='notapp'&&review.status==='unassessed');
+    return results[answer.status]+(draft?' · do uzupełnienia':'');
+  };
+  const priorityLabels={wysokie:'Wysoki',średnie:'Średni',niskie:'Niski'};
+  const readinessInterview={
+    NIS2:'Z kierownictwem omów odpowiedzialność i jedną usługę krytyczną dla firmy. Z IT prześledź ostatni incydent i zależność od jednego dostawcy.',
+    ISO27001:'Z właścicielem SZBI przejdź przez zakres, jeden wpis ryzyka, deklarację stosowania i decyzję kierownictwa.',
+    ISO27002:'Z IT i właścicielem procesu wybierz przykłady dostępu, zmian konfiguracji oraz zabezpieczeń dostawcy. Porównaj zasady z praktyką.'
+  };
   const labelRisk=value=>riskLevel(value.likelihood*value.impact);
   const reportStyles='.short-page{overflow-wrap:anywhere}.short-page h2,.short-page h3{break-after:avoid}.short-page table{margin:.5em 0 1em}.short-chart{display:block;width:100%;height:auto;max-height:135mm}.short-page .pdf-table tr,.report-module,.report-trace{break-inside:avoid}.short-page a{color:#125570;text-decoration:underline}@media print{.short-page+.short-page{break-before:page}.short-page tr,.short-page li{break-inside:avoid}}';
 
-  function createLearningUI({ h, getState, hasProject, save, go, chooseTemplate, chooseProfile, nextEvidenceId, nextFindingId, refreshRecords }) {
+  function createLearningUI({ h, getState, hasProject, save, go, nextEvidenceId, nextFindingId, refreshRecords }) {
     const v=id=>document.getElementById(id);
     const activeProgram=()=>getState().learning.programs[getState().learning.selected]??null;
     let filterContext='', pendingEvidence=null, pickedQuestion=null;
     const statePrograms=()=>getState().learning.programs;
     const knownEvidence=()=>[...getState().evidence.map(item=>item.id),...(getState().demo?materials.map(([id])=>id):[])];
     const matchesFinding=(finding,id,key)=>finding.questionId===id && questionSource(finding,statePrograms())?.key===key;
-
-    function answerIssues(answer, known) {
-      if(!answer)return [];
-      const issues=[];
-      const refs=evidenceReferences(answer.evidence,known);
-      if(answer.status==='notapp'){
-        if(!answer.note.trim())issues.push('Podaj powód wyłączenia. Do tego czasu pytanie liczy się jako nieocenione.');
-      }else if(answer.status!=='unassessed'){
-        if(!answer.note.trim())issues.push('Dopisz, co sprawdzono i dlaczego wybrano tę ocenę.');
-        if(!refs.length)issues.push('Powiąż dowód lub opisz jego brak w uzasadnieniu.');
-      }
-      const missing=refs.filter(ref=>!ref.known).map(ref=>ref.id);
-      if(missing.length)issues.push('Brak w rejestrze: '+missing.join(', ')+'.');
-      return issues;
-    }
 
     function questionWarning(issues) {
       return issues.length?`<ul class="question-warning">${issues.map(issue=>`<li>${h(issue)}</li>`).join('')}</ul>`:'';
@@ -79,14 +79,22 @@
       return true;
     }
 
-    function metrics(program) {
-      const status=question=>scoreStatus(program.answers[question.id]);
+    function metrics(program,known) {
+      const reviews=program.template.questions.map(question=>({
+        area:question.area,...reviewAnswer(question,program.answers[question.id],known)
+      }));
       return {
-        total:indicators(program.template.questions.map(status)),
+        total:targetProgress(reviews),
+        incomplete:reviews.filter(review=>review.issues.length).length,
         areas:program.template.areas.map(area=>({
-          name:area.name, ...indicators(program.template.questions.filter(question=>question.area===area.id).map(status))
+          name:area.name, ...targetProgress(reviews.filter(review=>review.area===area.id))
         }))
       };
+    }
+
+    function moduleMethod(template) {
+      const method=Object.hasOwn(moduleMethods,template.id)?moduleMethods[template.id]:null;
+      return method?`<p>${h(method[0])} <a href="${h(method[1])}" target="_blank" rel="noopener noreferrer">Źródło</a></p>`:'';
     }
 
     function renderGuide(){
@@ -97,20 +105,38 @@
       v('guide-prev').disabled=!hasProject()||index===0;
       v('guide-next').disabled=!hasProject()||index===steps.length-1;
       v('guide-link').href=hasProject()?href:'#projects';
+      v('continue-audit').hidden=!hasProject();
+      v('continue-audit').href=href;
       v('guide-link').textContent=hasProject()?'Przejdź do tego kroku':'Otwórz projekty';
     }
 
-    function renderCatalog(){
-      v('learning-cards').innerHTML=templates.map(template=>`<article class="panel template-card">
-        <small>Poziom ${h(template.level)} · ${h(template.duration)} · ${h(template.questions.length)} pytań</small>
-        <h3>${h(template.name)}</h3><p>${h(template.description)}</p>
-        <p><b>Dla kogo:</b> ${h(template.audience)}</p><p><b>Czego się nauczysz:</b> ${h(template.learning)}</p>
-        <button class="btn btn-accent btn-sm" type="button" data-template="${h(template.id)}">Otwórz szablon</button>
-      </article>`).join('');
-      v('advanced-cards').innerHTML=[...advanced,...upcoming].map(card=>`<article class="panel template-card">
-        <small>Poziom ${h(card.level)}${card.preset?'':' · Wkrótce'}</small><h3>${h(card.name)}</h3><p>${h(card.description)}</p>
-        ${card.preset?`<p><b>Przed rozpoczęciem:</b> ${h(card.prerequisites)}</p><button class="btn btn-accent btn-sm" type="button" data-profile="${h(card.preset)}">Otwórz profil</button>`:''}
-      </article>`).join('');
+    function moduleChoices(learning=null) {
+      const saved=Object.entries(learning?.programs??{}).map(([key,program])=>[key,program.template]);
+      const savedIds=new Set(saved.map(([,template])=>template.id));
+      const options=[...saved,...templates.filter(template=>!savedIds.has(template.id)).map(template=>[programKey(template),template])];
+      const active=new Set(learning?activeProgramKeys(learning):[programKey(templates[0])]);
+      return [[1,'Audyt podstawowy'],[2,'Przeglądy tematyczne'],[3,'Wstępna gotowość i zabezpieczenia']].map(([level,label])=>`
+        <div class="module-group" role="group" aria-label="${h(label)}"><h3>${h(label)}</h3>
+          ${level===3?'<p class="muted">Wybrane praktyki do wstępnego przeglądu. Wynik opisuje zbadane pytania i próbę.</p>':''}
+          ${options.filter(([,template])=>template.level===level).map(([key,template])=>`
+            <label class="choice module-choice"><input type="checkbox" name="program" value="${h(key)}"${active.has(key)?' checked':''}>
+              <span><b>${h(template.name)}</b><small>${h(template.description)}</small></span>
+              <small>${h(template.questions.length)} pytań · ${h(template.duration)}</small>
+            </label>`).join('')}
+        </div>`).join('');
+    }
+
+    function renderPreparation(learning){
+      const topics=new Map(activeProgramKeys(learning).map(key=>learning.programs[key].template)
+        .filter(template=>Object.hasOwn(readinessInterview,template.id)).map(template=>[template.id,template.name]));
+      v('readiness-interview').innerHTML=topics.size?`<h3>Dodatkowe tematy do rozmowy</h3><ul>
+        ${[...topics].map(([id,name])=>`<li><b>${h(name)}.</b> ${h(readinessInterview[id])}</li>`).join('')}</ul>`:'';
+      for(const field of v('preparation-notes').querySelectorAll('[data-preparation]')){
+        field.value=learning.preparation[field.dataset.preparation]??'';
+      }
+    }
+
+    function renderGlossary(){
       v('glossary-terms').innerHTML=terms.map(([term,meaning])=>{
         const id=relatedTerms.find(([name])=>name===term)?.[1]??(term==='RoE'?'roe':'');
         return `<dt${id?` id="term-${h(id)}" tabindex="-1"`:''}>${h(term)}</dt><dd>${h(meaning)}</dd>`;
@@ -141,13 +167,20 @@
       const summary=v('learning-summary');
       summary.hidden=!program;
       if(!program){summary.replaceChildren();return;}
-      const data=metrics(program);
-      const known=knownEvidence();
-      const incomplete=program.template.questions.filter(question=>answerIssues(program.answers[question.id],known).length).length;
-      summary.innerHTML=`<h2>${h(program.template.name)}</h2><p><b>Wynik orientacyjny: ${h(visibleScore(data.total))}</b> · ${h(coverage(data.total))}</p>
-        <p class="muted">${h(scoreMethod)}</p>
-        ${incomplete?`<p><button class="pill-action" type="button" data-show-incomplete>Oceny do uzupełnienia (${h(incomplete)})</button></p>`:''}
-        <div class="area-scores">${data.areas.map(area=>`<div><b>${h(area.name)}</b><span>${h(visibleScore(area))} · ${h(coverage(area))}</span></div>`).join('')}</div>`;
+      const {total,incomplete,areas}=metrics(program,knownEvidence());
+      const areasOpen=summary.querySelector('.area-progress')?.open;
+      summary.innerHTML=`<h2>${h(program.template.name)}</h2>
+        <p class="module-progress"><b>${h(progressLabel(total))}</b></p>
+        <p>${h(progressDetails(total))}</p>
+        <p class="muted">${h(progressMethod)} Priorytet na karcie jest podpowiedzią do planowania przeglądu. Ryzyko ustalenia oceń w kontekście firmy.</p>
+        ${moduleMethod(program.template)}
+        ${total.priorityOpen||incomplete?`<div class="button-row">
+          ${total.priorityOpen?`<button class="pill-action" type="button" data-question-filter="priority-open">Wysoki priorytet do sprawdzenia (${h(total.priorityOpen)})</button>`:''}
+          ${incomplete?`<button class="pill-action" type="button" data-question-filter="incomplete">Oceny do uzupełnienia (${h(incomplete)})</button>`:''}
+        </div>`:''}
+        <details class="area-progress space-top"${areasOpen?' open':''}><summary>Postęp według obszarów</summary>
+          <div class="area-scores">${areas.map(area=>`<div><b>${h(area.name)}</b><span>${h(progressLabel(area))} · ${h(coverage(area))}</span></div>`).join('')}</div>
+        </details>`;
     }
 
     function renderEvidenceChoices() {
@@ -160,21 +193,27 @@
       if(!program){target.replaceChildren();return;}
       const area=v('question-area').value, filter=v('question-filter').value;
       const known=knownEvidence(), key=getState().learning.selected;
-      const shown=program.template.questions.filter(question=>{
-        const answer=program.answers[question.id], status=answer?.status??'unassessed';
-        return (!area||question.area===area)&&(!filter||(filter==='incomplete'?answerIssues(answer,known).length:filter==='unassessed'?scoreStatus(answer)==='unassessed':status===filter));
-      });
-      target.innerHTML=shown.length?shown.map(question=>{
-        const answer=program.answers[question.id]??answerDefaults();
+      const shown=program.template.questions.filter(question=>!area||question.area===area)
+        .map(question=>{
+          const answer=program.answers[question.id]??answerDefaults();
+          return {question,answer,review:reviewAnswer(question,answer,known)};
+        }).filter(({review})=>{
+          if(filter==='priority-open')return review.priorityOpen;
+          if(filter==='incomplete')return review.issues.length;
+          return !filter||review.status===filter;
+        });
+      target.innerHTML=shown.length?shown.map(({question,answer,review})=>{
         const id=h(question.id);
         const existing=getState().findings.find(item=>matchesFinding(item,question.id,key));
         const glossary=relatedTerms.filter(([name])=>question.question.includes(name));
         return `<article class="panel question-card" data-question="${id}">
-          <div class="question-heading"><div><small>${id}</small><h3>${h(question.question)}</h3></div><span class="status-tag" data-question-status>${h(results[answer.status])}</span></div>
+          <div class="question-heading"><div><small>${id}</small><h3>${h(question.question)}</h3></div><span class="status-tag" data-question-status>${h(answerLabel(answer,review))}</span></div>
+          <div class="question-target"><p><b>Ocena „Zgodne”</b> · ${h(targetForQuestion(program.template,question))}</p>
+            <p><span class="question-priority${question.risk==='wysokie'?' high':''}">Priorytet ${h(priorityLabels[question.risk].toLowerCase())}</span> ${h(question.riskReason)}</p></div>
           ${glossary.length?`<p class="storage-note">W słowniczku: ${glossary.map(([label,key])=>`<a href="#glossary/${h(key)}">${h(label)}</a>`).join(' · ')}</p>`:''}
           <details><summary>Jak ocenić to pytanie?</summary>
             <dl class="question-explainer"><dt>Dlaczego to ważne</dt><dd>${h(question.why)}</dd><dt>Jak to sprawdzić</dt><dd>${h(question.how)}</dd><dt>Przykładowy dowód</dt><dd>${h(question.evidence)}</dd>
-              <dt>Domyślne ryzyko</dt><dd>${h(question.risk)}. ${h(question.riskReason)}</dd><dt>Podpowiedź zalecenia</dt><dd>${h(question.recommendation)}</dd><dt>Odniesienie</dt><dd>${h(question.reference)}</dd></dl>
+              <dt>Podpowiedź zalecenia</dt><dd>${h(question.recommendation)}</dd><dt>Odniesienie</dt><dd>${h(question.reference)}</dd></dl>
           </details>
           <div class="form-grid space-top">
             <label class="field">Ocena<select id="answer-${id}" data-answer-field="status">
@@ -183,7 +222,7 @@
             <label class="field">Identyfikatory dowodów<input data-answer-field="evidence" list="question-evidence-list" value="${h(answer.evidence)}" placeholder="Np. E-003"></label>
           </div>
           <label class="field">Uzasadnienie oceny <textarea id="note-${id}" rows="2" data-answer-field="note" placeholder="Np. sprawdzono 5 kont, na 2 brakowało MFA.">${h(answer.note)}</textarea></label>
-          <div data-answer-issues>${questionWarning(answerIssues(answer,known))}</div>
+          <div data-answer-issues>${questionWarning(review.issues)}</div>
           <div class="button-row question-actions"><button type="button" class="btn btn-light btn-sm" data-question-action="pick">Wybierz z rejestru</button>
             <button type="button" class="btn btn-light btn-sm" data-question-action="evidence">Dodaj dowód</button>
             <button type="button" class="btn btn-accent btn-sm" data-question-action="finding"${!existing&&!['partial','nonconform'].includes(answer.status)?' hidden':''}>${existing?'Otwórz ustalenie':'Utwórz ustalenie'}</button>
@@ -198,19 +237,26 @@
       const hasProgram=Boolean(program);
       v('learning-scope-text').textContent=state.config.scope||'Zakres nie został jeszcze opisany.';
       v('learning-consent').value=state.learning.consent;
-      const selectedKeys=Object.entries(state.learning.programs);
-      v('audit-programs').innerHTML=`<label class="field">Szablon projektu<select id="audit-program">
-        <option value="">Wybierz szablon</option>
-        ${selectedKeys.map(([key,item])=>`<option value="${h(key)}"${key===state.learning.selected?' selected':''}>${h(item.template.name)} (wersja ${h(item.template.version)})</option>`).join('')}
-        ${templates.filter(template=>!Object.hasOwn(state.learning.programs,programKey(template)))
-          .map(template=>`<option value="new:${h(template.id)}">${h(template.name)}</option>`).join('')}
-      </select></label>`;
+      const {learning}=state;
+      const active=activeProgramKeys(learning);
+      v('module-options').innerHTML=moduleChoices(learning);
+      renderPreparation(learning);
+      const option=key=>{
+        const {template}=learning.programs[key];
+        return `<option value="${h(key)}"${key===learning.selected?' selected':''}>${h(template.name)} (wersja ${h(template.version)})</option>`;
+      };
+      v('audit-programs').innerHTML=`<label class="field">Moduł pytań<select id="audit-program">
+        <option value="">Wybierz moduł</option>${active.map(option).join('')}
+        ${learning.pausedPrograms.length?`<optgroup label="Wyłączone z zakresu">${learning.pausedPrograms.map(option).join('')}</optgroup>`:''}
+      </select></label><a class="btn btn-light" href="#modules">Zmień zakres modułów</a>
+      ${active.length?'':'<p class="muted">Włącz moduł w zakresie audytu, aby rozpocząć ocenę.</p>'}`;
+      v('paused-module-note').hidden=!learning.pausedPrograms.includes(learning.selected);
       const context=state.id+'/'+state.learning.selected;
       const area=v('question-area'), filter=v('question-filter');
       const areaValue=filterContext===context?area.value:'', filterValue=filterContext===context?filter.value:'';
       filterContext=context;
       area.innerHTML='<option value="">Wszystkie obszary</option>'+(program?.template.areas.map(item=>`<option value="${h(item.id)}">${h(item.name)}</option>`).join('')??'');
-      filter.innerHTML='<option value="">Wszystkie oceny</option><option value="incomplete">Do uzupełnienia</option>'+Object.entries(results).map(([key,label])=>`<option value="${h(key)}">${h(label)}</option>`).join('');
+      filter.innerHTML='<option value="">Wszystkie oceny</option><option value="incomplete">Do uzupełnienia</option><option value="priority-open">Wysoki priorytet bez potwierdzenia</option>'+Object.entries(results).map(([key,label])=>`<option value="${h(key)}">${h(label)}</option>`).join('');
       area.value=areaValue;
       filter.value=filterValue;
       v('question-toolbar').hidden=!hasProgram;
@@ -227,16 +273,18 @@
       const program=activeProgram();
       if(!program||!card||!field||!['status','note','evidence'].includes(field))return;
       const id=card.dataset.question;
-      if(!program.template.questions.some(question=>question.id===id))return;
+      const question=program.template.questions.find(question=>question.id===id);
+      if(!question)return;
       const current=program.answers[id]??answerDefaults();
       const answer={...current,[field]:event.target.value};
-      if(answer[field]===current[field]&&answer.note===current.note&&answer.status===current.status)return;
+      if(answer[field]===current[field])return;
       program.answers[id]=answer;
       save();
-      card.querySelector('[data-question-status]').textContent=results[answer.status];
+      const review=reviewAnswer(question,answer,knownEvidence());
+      card.querySelector('[data-question-status]').textContent=answerLabel(answer,review);
       const existing=getState().findings.some(item=>matchesFinding(item,id,getState().learning.selected));
       card.querySelector('[data-question-action="finding"]').hidden=!existing&&!['partial','nonconform'].includes(answer.status);
-      card.querySelector('[data-answer-issues]').innerHTML=questionWarning(answerIssues(answer,knownEvidence()));
+      card.querySelector('[data-answer-issues]').innerHTML=questionWarning(review.issues);
       renderSummary(program);
       if(answer.status!==current.status)renderDemo(program);
       if(field==='status'&&v('question-filter').value){
@@ -285,22 +333,39 @@
 
     function renderModuleSelection() {
       const {learning}=getState();
-      const automatic=learning.reportPrograms===null;
+      const scope=learning.reportPrograms==='all'?'all':learning.reportPrograms===null?'active':'custom';
       const selected=reportPrograms(learning);
-      v('report-follow-active').checked=automatic;
-      v('report-module-options').innerHTML=Object.entries(learning.programs).map(([key,program])=>
-        `<label class="inline-check"><input type="checkbox" data-report-program="${h(key)}"${selected.includes(key)?' checked':''}${automatic?' disabled':''}>
-          ${h(program.template.name)} · wersja ${h(program.template.version)} · ${h(coverage(metrics(program).total))}</label>`).join('');
+      const known=knownEvidence();
+      v('report-module-scope').value=scope;
+      v('report-module-options').innerHTML=activeProgramKeys(learning).map(key=>{
+        const program=learning.programs[key];
+        return `<label class="inline-check"><input type="checkbox" data-report-program="${h(key)}"${selected.includes(key)?' checked':''}${scope!=='custom'?' disabled':''}>
+          ${h(program.template.name)} · wersja ${h(program.template.version)} · ${h(progressLabel(metrics(program,known).total))}</label>`;
+      }).join('');
     }
 
     function bind() {
-      renderCatalog();
+      renderGlossary();
       v('demo-documents').innerHTML=materials.map(([id,title,content])=>`<details class="demo-document"><summary>${h(id)} · ${h(title)}</summary><p>${h(content)}</p></details>`).join('');
-      document.addEventListener('click',event=>{
-        const template=event.target.closest('[data-template]');
-        const profile=event.target.closest('[data-profile]');
-        if(template){const item=templates.find(entry=>entry.id===template.dataset.template);if(item)chooseTemplate(item);}
-        if(profile)chooseProfile(profile.dataset.profile);
+      v('module-options').addEventListener('change',event=>{
+        const input=event.target;
+        if(!input.matches('input[name="program"]')||!hasProject())return;
+        const {learning}=getState();
+        const key=input.value;
+        if(input.checked){
+          const template=templates.find(item=>programKey(item)===key);
+          if(template)ensureProgram(learning,template);
+          learning.pausedPrograms=learning.pausedPrograms.filter(item=>item!==key);
+        }else if(Object.hasOwn(learning.programs,key))learning.pausedPrograms.push(key);
+        const active=activeProgramKeys(learning);
+        if(!active.includes(learning.selected))learning.selected=active[0]??null;
+        save();
+      });
+      v('preparation-notes').addEventListener('input',event=>{
+        const field=event.target.dataset.preparation;
+        if(!field||!hasProject())return;
+        getState().learning.preparation[field]=event.target.value;
+        save();
       });
       for(const [id,delta] of [['guide-next',1],['guide-prev',-1]])v(id).addEventListener('click',()=>{
         const state=getState();
@@ -325,27 +390,35 @@
         const field=v('note-'+pick.id)?.closest('[data-question]')?.querySelector('[data-answer-field="evidence"]');
         if(field){
           field.value=program.answers[pick.id].evidence;
-          field.closest('[data-question]').querySelector('[data-answer-issues]').innerHTML=questionWarning(answerIssues(program.answers[pick.id],knownEvidence()));
+          const card=field.closest('[data-question]');
+          const question=program.template.questions.find(item=>item.id===pick.id);
+          const answer=program.answers[pick.id],review=reviewAnswer(question,answer,knownEvidence());
+          card.querySelector('[data-answer-issues]').innerHTML=questionWarning(review.issues);
+          card.querySelector('[data-question-status]').textContent=answerLabel(answer,review);
           field.focus();
         }
         renderSummary(program);
       });
       v('learning-summary').addEventListener('click',event=>{
-        if(!event.target.closest('[data-show-incomplete]'))return;
+        const filter=event.target.closest('[data-question-filter]')?.dataset.questionFilter;
+        if(!filter)return;
         v('question-area').value='';
-        v('question-filter').value='incomplete';
+        v('question-filter').value=filter;
         renderQuestions(activeProgram());
         v('question-filter').focus();
       });
       v('report-modules').addEventListener('change',event=>{
         const {learning}=getState();
-        if(event.target.id==='report-follow-active')learning.reportPrograms=event.target.checked?null:reportPrograms(learning);
-        else if(event.target.matches('[data-report-program]'))learning.reportPrograms=
-          [...v('report-module-options').querySelectorAll('input:checked')].map(input=>input.dataset.reportProgram);
-        else return;
+        if(event.target.id==='report-module-scope'){
+          const scope=event.target.value;
+          learning.reportPrograms=scope==='all'?'all':scope==='active'?null:reportPrograms(learning);
+          renderModuleSelection();
+        }else if(event.target.matches('[data-report-program]')){
+          const paused=learning.reportPrograms.filter(key=>learning.pausedPrograms.includes(key));
+          learning.reportPrograms=[...paused,...[...v('report-module-options').querySelectorAll('input:checked')].map(input=>input.dataset.reportProgram)];
+        }else return;
         save();
         v('report-preview').innerHTML=report(true);
-        if(event.target.id==='report-follow-active')renderModuleSelection();
       });
       v('report-preview').addEventListener('click',event=>{
         const link=event.target.closest('a[href^="#preview-"]');
@@ -359,10 +432,7 @@
       v('toggle-key').addEventListener('click',()=>{const key=v('answer-key');key.hidden=!key.hidden;renderDemo(activeProgram());});
       v('audit-programs').addEventListener('change',event=>{
         const key=event.target.value, state=getState();
-        if(key.startsWith('new:')){
-          const item=templates.find(template=>template.id===key.slice(4));
-          if(item)chooseTemplate(item);
-        }else if(key===''||Object.hasOwn(state.learning.programs,key)){
+        if(key===''||Object.hasOwn(state.learning.programs,key)){
           state.learning.selected=key||null;
           save();render();v('audit-program').focus();
         }
@@ -401,15 +471,15 @@
     function chart(areas) {
       const count=areas.length;
       const height=Math.max(1,count)*23+12;
-      return `<svg class="short-chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 ${h(height)}" role="img" aria-label="Wynik orientacyjny według obszarów" font-family="Arial, sans-serif" font-size="12">
-        <title>Wynik orientacyjny według obszarów</title>
+      return `<svg class="short-chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 ${h(height)}" role="img" aria-label="Potwierdzone pytania według obszarów" font-family="Arial, sans-serif" font-size="12">
+        <title>Potwierdzone pytania według obszarów</title>
         ${areas.map((area,index)=>{
           const row=index*23+5;
-          const width=(area.percent??0)*2;
+          const width=area.eligible ? area.confirmed/area.eligible*200 : 0;
           return `<g><title>${h(area.name)} · ${h(coverage(area))}</title>
             <text x="1" y="${h(row+11)}" fill="#16334b">${h(area.name.length>37?area.name.slice(0,36)+'…':area.name)}</text>
             <rect x="255" y="${h(row)}" width="200" height="11" fill="#e2eaf1"/><rect x="255" y="${h(row)}" width="${h(width)}" height="11" fill="#17627c"/>
-            <text x="465" y="${h(row+11)}" fill="#16334b">${h(visibleScore(area))} · ${h(area.assessed)}/${h(area.eligible)} ocen</text></g>`;
+            <text x="465" y="${h(row+11)}" fill="#16334b">${h(area.confirmed)}/${h(area.eligible)} potwierdzonych</text></g>`;
         }).join('')}
       </svg>`;
     }
@@ -447,12 +517,13 @@
       }).join(', ')||'Nie podano';
 
       const moduleSummary=keys.map(key=>{
-        const program=programs[key], data=metrics(program);
-        const incomplete=program.template.questions.filter(question=>answerIssues(program.answers[question.id],known).length).length;
+        const program=programs[key], {total,areas}=metrics(program,known);
         return `<article class="report-module" data-report-module="${h(key)}">
           <h3>${h(program.template.name)} · wersja ${h(program.template.version)}</h3>
-          <p><b>${h(visibleScore(data.total))}</b> · ${h(coverage(data.total))}${incomplete?' · '+h(incomplete)+' ocen do uzupełnienia':''}</p>
-          ${chart(data.areas)}
+          <p><b>${h(progressLabel(total))}</b> · ${h(progressDetails(total))}</p>
+          <p>Wysoki priorytet do sprawdzenia · ${h(total.priorityOpen)}</p>
+          ${moduleMethod(program.template)}
+          ${chart(areas)}
         </article>`;
       }).join('');
       const heading=`<section class="pdf-section short-page">
@@ -460,10 +531,12 @@
         <h1>${text(state.config.name,'Raport audytu')}</h1>
         <p><b>Firma:</b> ${text(state.config.org)} · <b>Audytor:</b> ${text(state.config.lead)} · <b>Data:</b> ${text(state.auditDate)}</p>
         <h2>1. Podsumowanie dla kierownictwa</h2><p>${text(state.report.summary,'Nie dodano podsumowania.')}</p>
-        <p><b>Zakres:</b> ${text(state.config.scope)}</p><p><b>Zgoda:</b> ${text(state.learning.consent)}</p><p><b>Ograniczenia:</b> ${text(state.report.limits)}${state.config.exclusions?' · '+text(state.config.exclusions):''}</p>
-        <h3>Wynik i pokrycie oceny w wybranych modułach</h3>
+        <p><b>Zakres:</b> ${text(state.config.scope)}</p><p><b>Zgoda:</b> ${text(state.learning.consent)}</p>
+        ${state.learning.preparation.sample?.trim()?`<p><b>Dobór próby i okres:</b> ${text(state.learning.preparation.sample)}</p>`:''}
+        <p><b>Klasyfikacja i odbiorcy:</b> ${text(state.report.classification)}</p><p><b>Ograniczenia:</b> ${text(state.report.limits)}${state.config.exclusions?' · '+text(state.config.exclusions):''}</p>
+        <h3>Potwierdzone cele i otwarte oceny w modułach</h3>
         ${moduleSummary||'<p>Raport obejmuje ustalenia bez przypisania do modułu.</p>'}
-        ${keys.length?`<p class="pdf-small">${h(scoreMethod)} Wyniki liczy się osobno dla każdego modułu.</p>`:''}
+        ${keys.length?`<p class="pdf-small">${h(progressMethod)} Wyniki liczy się osobno dla każdego modułu.</p>`:''}
       </section>`;
 
       const traces=findings.filter(({item})=>item.questionId).map(({item,source,anchor})=>{
@@ -502,12 +575,22 @@
         <h3>Lista powiązanych dowodów</h3>
         ${evidence.length?`<table class="pdf-table"><thead><tr><th>ID i opis</th><th>Źródło i data</th></tr></thead><tbody>
           ${evidence.map(item=>`<tr id="${h(evidenceAnchors.get(item.id.toLowerCase()))}"><td><b>${text(item.id)}</b> · ${text(item.title)}</td><td>${text(item.location)} · ${text(item.date)}</td></tr>`).join('')}</tbody></table>`:'<p>Brak powiązanych dowodów.</p>'}
-        <p class="pdf-small">Wnioski są ograniczone do zakresu i zbadanej próby. Raport nie kwalifikuje firmy do KSC i nie stanowi certyfikatu.</p>
+        <p class="pdf-small">Raport przedstawia wstępną ocenę w granicach opisanego zakresu i zbadanej próby.</p>
       </section>`;
-      return heading+issues+plan;
+      const readiness=keys.map(key=>programs[key]).filter(program=>program.template.level===3).map(program=>{
+        const answered=program.template.questions.filter(question=>scoreStatus(program.answers[question.id])!=='unassessed');
+        return `<h3>${h(program.template.name)}</h3>${answered.length?`<table class="pdf-table">
+          <thead><tr><th>Pytanie i odniesienie</th><th>Ocena i uzasadnienie</th><th>Dowody</th></tr></thead><tbody>
+          ${answered.map(question=>{
+            const answer=program.answers[question.id];
+            return `<tr><td><b>${h(question.id)}</b> · ${h(question.question)}<br><small>${h(question.reference)}</small><br>Cel · ${h(targetForQuestion(program.template,question))}</td>
+              <td>${h(answerLabel(answer,reviewAnswer(question,answer,known)))}<br>${text(answer.note)}</td><td>${proof(answer.evidence)}</td></tr>`;
+          }).join('')}</tbody></table>`:'<p>Brak ocenionych pytań w tym module.</p>'}`;
+      }).join('');
+      return heading+issues+plan+(readiness?`<section class="pdf-section short-page"><h2>4. Oceny w modułach gotowości i zabezpieczeń</h2>${readiness}</section>`:'');
     }
 
-    return { render, bind, linkEvidence, report, reportStyles, renderModuleSelection, jumpToQuestion };
+    return { render, bind, moduleChoices, linkEvidence, report, reportStyles, renderModuleSelection, jumpToQuestion };
   }
 
   window.createAuditLearningUI=createLearningUI;

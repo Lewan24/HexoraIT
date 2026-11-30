@@ -1,29 +1,35 @@
-# CyberAudit Studio 2.2 PL
+# CyberAudit Studio 2.3 PL
 
-Studio pomaga nauczyć się pierwszego wewnętrznego przeglądu IT i porządkować większe audyty. Działa w przeglądarce z lokalnych plików HTML, CSS i JavaScript. Tryb Nauka zawiera 149 pytań do pasywnego przeglądu, a Audytor udostępnia 93 dotychczasowe zadania i macierz 68 kryteriów.
+Lokalne narzędzie do wstępnych audytów bezpieczeństwa IT dla małych i średnich firm. Projekt prowadzi przez wybór zakresu, wywiad, ocenę pytań, dowody, ustalenia, raport i sprawdzenie poprawek.
 
 ## Szybki start
 
-1. Rozpakuj całą paczkę do jednego katalogu i otwórz `index.html`. W HexoraIT wybierz organizację, następnie **Audyty → Przeprowadź audyt**.
-2. W domyślnym trybie **Nauka** kliknij **Rozpocznij audyt**. Wpisz nazwę, firmę, audytora, zakres i datę. Zaczynasz od „Audytu podstaw IT małej firmy”. Inny szablon wybierzesz z Pulpitu lub widoku Audyt.
-3. Na Pulpicie użyj przewodnika **Mój pierwszy audyt krok po kroku**. Potwierdź zgodę na zakres, zbierz informacje, przejdź przez pytania, zapisz dowody i ustalenia, przygotuj raport oraz uzgodnij plan naprawczy.
-4. W **Audycie** wpisuj oceny na podstawie rozmów, dokumentów lub odczytu ustawień. Zapisuj identyfikatory, źródło, datę i istotne metadane. Poufne materiały przechowuj we właściwym repozytorium firmy. Pomijaj hasła, klucze i inne sekrety.
-5. Z oceny **Częściowo** lub **Niezgodne** możesz utworzyć ustalenie. Sprawdź proponowany opis i zalecenie, dopisz dowód, właściciela działania i termin.
-6. Na próbę wybierz **Otwórz projekt demonstracyjny**. Wszystkie materiały dotyczą fikcyjnej Firmy Demo Sp. z o.o. Oceń pytania samodzielnie, potem pokaż klucz odpowiedzi. Przycisk usunięcia dotyczy wybranego projektu ćwiczeniowego.
+1. Otwórz `index.html` z całym katalogiem pakietu. W HexoraIT wybierz organizację, następnie **Audyty → Przeprowadź audyt**.
+2. Kliknij **Nowy audyt**. Wpisz nazwę, firmę, audytora, zakres i datę. Domyślnie zaznaczony jest **Audyt podstawowy IT dla MŚP**. Możesz od razu dobrać inne moduły.
+3. W **Zakresie audytu** zapisz zgodę i dopasuj moduły do ustaleń z firmą. W **Przygotowaniu i wywiadzie** znajdziesz agendę rozmów, proponowane materiały, wskazówki doboru próby i notatki robocze.
+4. W **Pytaniach i ocenach** wybierz moduł. Każda karta podpowiada, dlaczego temat jest ważny, jak go sprawdzić i jaki dowód zebrać. Uzasadnij ocenę, przypnij dowód z rejestru i w razie potrzeby utwórz ustalenie.
+5. W **Ustaleniach i działaniach** uzgodnij priorytety, właścicieli i terminy. W **Raporcie** dopisz podsumowanie i ograniczenia, a następnie pobierz HTML lub zapisz PDF.
+6. Na próbę wybierz **Otwórz projekt demonstracyjny** na Pulpicie. Przejrzyj materiały fikcyjnej firmy, oceń pytania i porównaj odpowiedzi z kluczem.
 
-## Tryby i szablony
+## Moduły projektu
 
-| Tryb i poziom | Zawartość |
+| Moduł | Co obejmuje |
 | --- | --- |
-| **Nauka 1** | Audyt podstaw IT małej firmy, 49 pytań w 13 obszarach. Dobry wybór na pierwszy przegląd. Inspiracją jest CIS Controls IG1. |
-| **Nauka 2** | Pięć modułów po 20 pytań. Konta i dostępy, kopie zapasowe i ciągłość, sieć i Wi-Fi, stacje i serwery oraz poczta i świadomość pracowników. |
-| **Audytor 3** | Gotowość KSC/NIS2, Przegląd ISO 27001 i ponowne sprawdzenie wcześniejszych ustaleń. |
-| **Audytor 4** | Audyt techniczny i Pełny program audytu. Katalog zawiera 93 karty, a właściwy zakres ustala się w Konfiguratorze. |
-| **Wkrótce** | Karty zapowiadające przeglądy RODO, dostawców i chmury. |
+| **Audyt podstawowy IT dla MŚP** | 49 pytań w 13 obszarach, m.in. konta i MFA, aktualizacje, kopie, urządzenia, sieć, poczta, incydenty i dostawcy. |
+| **Przeglądy tematyczne** | Po 20 pytań o konta i dostępy, kopie i ciągłość, sieć i Wi-Fi, stacje i serwery oraz pocztę i świadomość pracowników. |
+| **Wstępna gotowość NIS2** | 9 pytań o wybrane praktyki z art. 20, 21 i 23, m.in. nadzór kierownictwa, ryzyka, incydenty, ciągłość i dostawców. |
+| **Wstępna gotowość ISO/IEC 27001** | 7 pytań o zakres SZBI, odpowiedzialność, ryzyka, deklarację stosowania, pomiar i doskonalenie. |
+| **Przegląd zabezpieczeń wg ISO/IEC 27002** | 7 pytań o przykładowe zabezpieczenia organizacyjne, osobowe, fizyczne i techniczne. |
 
-W nagłówku zmienisz tryb pracy. Nauka pokazuje listę pytań, dowody, ustalenia, raport, przewodnik i słowniczek. Audytor udostępnia Konfigurator, Plan i listy kontrolne, Macierz wymagań, Formularze i Źródła. Oba tryby korzystają z tych samych dowodów i ustaleń. Zakres pytań i zakres planu Audytora zapisują się oddzielnie.
+Zakres można zmieniać w trakcie pracy. Wyłączenie modułu zachowuje pytania, oceny i odwołania w projekcie. Wspólny rejestr pozwala przypiąć ten sam dowód do kilku pytań lub zadań. Krótki raport domyślnie obejmuje wszystkie włączone moduły nowego projektu.
 
-Wskaźnik jest orientacyjny. „Zgodne” daje 1 punkt, „Częściowo” 0,5, „Niezgodne” 0. „Nie dotyczy” usuwa pytanie z mianownika. „Nie oceniono” pozostaje w mianowniku bez punktów, a liczba takich pytań jest widoczna osobno. Brak ocen wyświetla się jako opis.
+Menu **Narzędzia szczegółowe** otwiera dotychczasowy konfigurator planu, 93 karty zadań, macierz 68 kryteriów i formularze. Plan ma własne ustawienia zakresu i korzysta z danych tego samego projektu, w tym dowodów i ustaleń. Starsze projekty zachowują zapisany wariant raportu.
+
+Każda karta opisuje stan docelowy dla oceny **Zgodne** i podpowiada roboczy priorytet. Przykładowo dla MFA administratorów celem jest wymuszanie MFA przy logowaniu na konta w badanym zakresie oraz nadzór nad uzgodnionymi wyjątkami. Priorytet pomaga dobrać kolejność pracy. Ryzyko ustalenia zależy od kontekstu firmy. [NIST SP 1301](https://csrc.nist.gov/pubs/sp/1301/final) · [CISA – MFA odporne na phishing](https://www.cisa.gov/sites/default/files/2023-01/fact-sheet-implementing-phishing-resistant-mfa-508c.pdf)
+
+Podsumowanie podaje liczbę pytań potwierdzonych w badanym zakresie. Ocena **Zgodne** jest wliczana po wpisaniu uzasadnienia i powiązaniu jej z istniejącym dowodem. Widać też liczbę ocen częściowych, niezgodnych, zgodnych do uzupełnienia, nieocenionych oraz wyłączonych z uzasadnieniem. Filtr **Wysoki priorytet bez potwierdzenia** pomaga znaleźć najpilniejsze punkty. Krótki raport stosuje te same zasady.
+
+Cel roboczy to potwierdzenie wszystkich pytań mających zastosowanie w badanym zakresie. Pełna ocena NIS2 wymaga ustalenia właściwych obowiązków i weryfikacji środków proporcjonalnych do ryzyka. ISO/IEC 27001 obejmuje wymagania rozdziałów 4–10 w zakresie SZBI i zabezpieczenia dobrane na podstawie ryzyka oraz deklaracji stosowania. ISO/IEC 27002 służy jako przewodnik doboru i wdrożenia zabezpieczeń. Wynik listy opisuje badaną próbę. [NIS2, art. 21](https://eur-lex.europa.eu/eli/dir/2022/2555/oj) · [IEC – wymagania ISO/IEC 27001](https://webstore.iec.ch/en/publication/79694) · [ISO/IEC 27002](https://www.iso.org/standard/75652.html)
 
 ## Oceny, dowody i zamknięcie ustalenia
 
@@ -34,14 +40,14 @@ Wskaźnik jest orientacyjny. „Zgodne” daje 1 punkt, „Częściowo” 0,5, �
 
 ## Raport i druk
 
-W **Raporcie** wpisz podsumowanie i ograniczenia. Domyślnie raport korzysta z aktywnego modułu. Aby wybrać kilka, odznacz **Tylko aktywny moduł** i zaznacz moduły do wydruku. Każdy ma osobny wynik i pokrycie. Raport obejmuje również ustalenia bez jednoznacznego przypisania do modułu oraz dowody powiązane z tym zakresem. W Nauce otrzymasz krótki raport A4 z wykresem obszarów, ustaleniami, pilnymi działaniami, właścicielami, terminami i dowodami. Podział jest przygotowany na 3–6 stron przy typowej objętości danych. Dłuższe wpisy i liczne ustalenia mogą zwiększyć liczbę stron. Audytor zachowuje pełny raport z opcjonalnym aneksem kart zadań.
+W **Raporcie** wpisz podsumowanie i ograniczenia. Krótki format uwzględnia zakres, dobór próby, wyniki i pokrycie każdego wybranego modułu, ustalenia, dowody, działania oraz wykaz ocenionych pytań w modułach gotowości i zabezpieczeń. Zakres raportu można ustawić na wszystkie włączone moduły, otwarty moduł albo własny wybór. Możesz także wybrać **Raport szczegółowy z planu** z opcjonalnym aneksem kart zadań.
 
 Wybierz **Generuj / zapisz PDF**, a w oknie drukowania **Zapisz jako PDF**. W razie potrzeby wyłącz nagłówki i stopki przeglądarki. Samodzielny raport HTML można pobrać osobno. Przykład pełnego raportu zawierający fikcyjne dane znajduje się w `dodatki/przyklady_raportow/`.
 
 ## Projekty, kopie i przenoszenie
 
 - W **Projektach** utworzysz, skopiujesz, otworzysz, wyeksportujesz i usuniesz projekt po potwierdzeniu. Eksport JSON dotyczy jednego projektu. Import tworzy nową pozycję na liście.
-- Pierwsze uruchomienie przenosi lokalny zapis schematu 2 do schematu 3 i otwiera go w trybie Audytor. Wcześniejszy zapis pozostaje pod swoim kluczem jako kopia. Plik JSON schematu 2 także można wczytać. Do plików z wersji 1.x służy wcześniejsza wersja narzędzia.
+- Pierwsze uruchomienie przenosi lokalny zapis schematu 2 do schematu 3 i zachowuje szczegółowy format raportu z planu. Wcześniejszy zapis pozostaje pod swoim kluczem jako kopia. Plik JSON schematu 2 także można wczytać. Do plików z wersji 1.x służy wcześniejsza wersja narzędzia.
 - Jeśli przeglądarka nie może odczytać danych lub brakuje miejsca na migrację, skorzystaj z widocznej opcji pobrania oryginalnego zapisu. Przy usuwaniu projektu Studio proponuje ostatnią kopię jeszcze przed zatwierdzeniem.
 - Pobieraj kopie JSON regularnie. Limit pamięci jest współdzielony przez projekty w tej samej przestrzeni. Wskaźnik to szacunek, a nie odczyt limitu przeglądarki. Przeglądarki mogą łączyć albo rozdzielać pamięć różnych plików otwieranych z dysku.
 - Unikaj edycji tej samej przestrzeni w dwóch kartach. Studio rozpoznaje zmianę zapisu z zewnątrz. Tam, gdzie przeglądarka udostępnia blokadę zapisu między kartami, używa jej do skoordynowania zapisów.
@@ -51,9 +57,12 @@ W HexoraIT Studio otwiera się pod adresem `/audyt` i zajmuje całą przestrzeń
 
 ## Ograniczenia
 
-Aplikacja służy do organizowania, dokumentowania i nauki wewnętrznego przeglądu IT. Raport nie kwalifikuje firmy do KSC, nie jest certyfikatem i nie zastępuje audytu ustawowego. Wniosek zależy od właściwych kryteriów, zakresu i dowodów. Tryb Nauka prowadzi wyłącznie przez przegląd pasywny. Źródła zewnętrzne otwierają się po kliknięciu. Do pracy z projektem i wydruku aplikacja używa wyłącznie lokalnych zasobów.
+Aplikacja służy do organizowania, dokumentowania i nauki wewnętrznego przeglądu IT. Raport nie kwalifikuje firmy do KSC, nie jest certyfikatem i nie zastępuje audytu ustawowego. Wniosek zależy od właściwych kryteriów, zakresu i dowodów. Prowadzony przegląd opiera się na wywiadach, dokumentach i odczycie istniejących ustawień. Źródła zewnętrzne otwierają się po kliknięciu. Do pracy z projektem i wydruku aplikacja używa wyłącznie lokalnych zasobów.
 
 ### Podstawa metodyczna
+
+- W małej firmie zacznij od kluczowych usług i odpowiedzialności. Sprawdź podstawową higienę, ciągłość działania i reakcję na incydenty. [NIST CSF 2.0 dla MŚP](https://csrc.nist.gov/pubs/sp/1300/final) · [ENISA Cybersecurity Guide for SMEs](https://www.enisa.europa.eu/publications/cybersecurity-guide-for-smes)
+- Moduły gotowości używają autorskich pytań do wybranych praktyk. ISO/IEC 27001 opisuje wymagania SZBI, a ISO/IEC 27002 daje wskazówki dotyczące zabezpieczeń. [NIS2](https://eur-lex.europa.eu/eli/dir/2022/2555/oj) · [ISO/IEC 27001](https://www.iso.org/standard/27001) · [ISO/IEC 27002](https://www.iso.org/standard/75652.html)
 
 - Zapisz cel, kryteria, granice, wyłączenia i okres w konfiguratorze. Dobieraj próbę według ryzyka i opisuj ograniczenia w raporcie. [ISO 19011:2026](https://www.iso.org/standard/19011)
 - W karcie zadania odnotuj metodę pozyskania dowodu, np. przegląd dokumentów, wywiad lub test kontroli, oraz zapisz wynik i identyfikatory dowodów. [NIST SP 800-53A](https://csrc.nist.gov/pubs/sp/800/53/a/r5/final)

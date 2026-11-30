@@ -1,5 +1,14 @@
 # Historia zmian
 
+## CyberAudit Studio 2.3
+
+- Stan docelowy i roboczy priorytet na każdej karcie pytania. Liczniki potwierdzonych celów, luk i ocen bez pełnej dokumentacji zastępują punktowy procent. Krótki raport pokazuje te same wyniki i wyjaśnia zakres przeglądu.
+
+- Wspólna ścieżka audytu od zakresu przez wywiad, pytania i dowody aż po raport i plan działań.
+- Audyt podstawowy dla MŚP, przeglądy tematyczne oraz 23 dodatkowe pytania w modułach NIS2, ISO/IEC 27001 i ISO/IEC 27002. Zmiana zakresu zachowuje dotychczasowe oceny.
+- Agenda wywiadu, lista materiałów oraz notatki o rozmówcach, wnioskach i próbie. Krótki raport obejmuje ocenione pytania z modułów gotowości i zabezpieczeń.
+- Dotychczasowy konfigurator planu, macierz i raport szczegółowy są dostępne w tym samym projekcie.
+
 ## CyberAudit Studio 2.2
 
 - Wskazówki przy ocenach pokazują brak uzasadnienia, brak dowodu i nieaktualne odwołania. Dodano wybór dowodu z rejestru i powrót do pytania po zapisaniu nowego dowodu.

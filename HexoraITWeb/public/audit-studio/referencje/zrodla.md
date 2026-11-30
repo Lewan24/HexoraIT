@@ -1,6 +1,6 @@
 # Źródła i ślad weryfikacji
 
-**Data sprawdzenia linków i statusu materiałów:** 4 listopada 2026 r.
+**Data sprawdzenia linków i statusu materiałów:** 4 listopada 2026 r. Poradniki dla MŚP oraz źródła modułów NIS2 i ISO zweryfikowano 30 listopada 2026 r.
 
 Źródła pierwotne mają pierwszeństwo przed komentarzami. Przy każdym nowym zleceniu zweryfikuj: wejście w życie zmian, tekst jednolity, nowe rozporządzenia, wykładnię i wymogi sektorowe. Pełne teksty licencjonowanych norm ISO nie zostały dołączone.
 
@@ -22,6 +22,8 @@
 | ISO27002 | [ISO/IEC 27002:2022, information security controls](https://www.iso.org/standard/75652.html) | ISO | Norma | Wskazówki kontroli, nie stanowi samodzielnej certyfikacji. |
 | ISO27005 | [ISO/IEC 27005:2022, risk management](https://www.iso.org/standard/80585.html) | ISO | Norma / wytyczne | Analiza i postępowanie z ryzykiem bezpieczeństwa informacji. |
 | NISTCSF | [NIST Cybersecurity Framework 2.0](https://www.nist.gov/publications/nist-cybersecurity-framework-csf-20) | NIST | Framework | Sześć funkcji: GV, ID, PR, DE, RS, RC; orientacja na wyniki. |
+| NISTSMB | [NIST CSF 2.0 Small Business Quick-Start Guide](https://csrc.nist.gov/pubs/sp/1300/final) | NIST | Poradnik dla MŚP | Punkt wyjścia do rozmowy o ryzyku, aktywach, ochronie, monitorowaniu, reagowaniu i odtwarzaniu. |
+| ENISASME | [Cybersecurity Guide for SMEs](https://www.enisa.europa.eu/publications/cybersecurity-guide-for-smes) | ENISA | Poradnik dla MŚP | Dwanaście praktycznych kroków dla małych i średnich firm. |
 | NIST115 | [NIST SP 800-115, Technical Guide to Security Testing](https://csrc.nist.gov/pubs/sp/800/115/final) | NIST | Metodyka testów | Planowanie testów, dowody, ograniczenia i analiza wyników. |
 | CIS81 | [CIS Critical Security Controls v8.1](https://www.cisecurity.org/controls/v8-1) | CIS | Framework | Priorytety kontrolne, Implementation Groups zależnie od ryzyka/zasobów. |
 | OWASPASVS | [OWASP ASVS 5.0.0](https://asvs.owasp.org/) | OWASP | Standard aplikacyjny | Stabilna wersja 5.0.0 od 30.05.2025. |

@@ -89,7 +89,7 @@ test('odrzuca zły schemat i uszkodzone sekcje, ignoruje klucze spoza katalogu',
 });
 
 const {
-  indicators, findingFromQuestion, newProject, migrateProject, normalizeV3, normalizeWorkspace, learningProgram,
+  reviewAnswer, targetProgress, findingFromQuestion, newProject, migrateProject, normalizeV3, normalizeWorkspace, learningProgram,
   scoreStatus,evidenceReferences,questionSource,reportPrograms,recordDecision,latestClosingDecision,actionRows
 } = sandbox.window.AUDIT_PROJECT_DATA;
 sandbox.structuredClone = structuredClone;
@@ -158,16 +158,43 @@ test('odczyt schematu 3 odrzuca niespójny indeks i szablon bez uprawnienia odcz
   assert.equal(scoreStatus({...draft,note:'Brak usługi w zakresie.'}),'notapp');
 });
 
-test('wynik zachowuje pytania nieocenione w mianowniku i pomija N/D', () => {
-  const values=['conform','partial','nonconform','unassessed','notapp'];
-  assert.deepEqual({...indicators(values)},{
-    eligible:4,assessed:3,excluded:1,unassessed:1,points:1.5,percent:38
+test('licznik celów uwzględnia dowód, uzasadnienie, braki i wyłączenia', () => {
+  const high={risk:'wysokie'}, medium={risk:'średnie'};
+  const answer=(status,note='',evidence='')=>({status,note,evidence});
+  const known=['E-001'];
+  const review=(value,question=high)=>reviewAnswer(question,value,known);
+  const reviews=[
+    review(answer('conform','Próba objęta MFA','e-001')),
+    review(answer('conform','Brak raportu')),
+    review(answer('conform','','E-001')),
+    review(answer('conform','Nieaktualny odnośnik','E-001, E-999')),
+    review(answer('partial','Dwa wyjątki','E-001')),
+    review(answer('nonconform','Brak wymuszenia','E-001'),medium),
+    review(undefined),
+    review(answer('notapp')),
+    review(answer('notapp','Brak usługi'))
+  ];
+  assert.deepEqual({...targetProgress(reviews)},{
+    confirmed:1, unsupported:3, partial:1, nonconform:1, unassessed:2, notapp:1,
+    priorityOpen:6, eligible:8, assessed:6
   });
-  assert.equal(indicators(['conform',...Array(9).fill('unassessed')]).percent,10);
-  assert.equal(indicators(['nonconform','notapp']).percent,0);
-  for(const unanswered of [[],['notapp'],['unassessed','notapp']]){
-    assert.equal(indicators(unanswered).percent,null);
-  }
+  assert.equal(targetProgress([review(answer('notapp','Poza zakresem'))]).eligible,0);
+  assert.equal(review(answer('conform','Uzasadnienie','E-999')).outcome,'unsupported');
+});
+
+test('migawka zachowuje zapisany cel, a stary szablon otrzymuje podpowiedź dla tego samego pytania', () => {
+  const project=newProject(defaults(),'projekt-1');
+  const key='BAZ-1', program=learningProgram(starter);
+  project.learning.programs[key]=program;
+  const question=program.template.questions.find(item=>item.id==='BAZ-ACC-02');
+  const {targetForQuestion}=sandbox.window.AUDIT_TEMPLATES;
+  const index=program.template.questions.indexOf(question);
+  const restored=()=>normalizeV3(JSON.parse(JSON.stringify(project)),normalize).learning.programs[key];
+  assert.match(restored().template.questions[index].target,/MFA jest wymuszane/);
+  delete question.target;
+  const older=restored();
+  assert.match(targetForQuestion(older.template,older.template.questions[index]),/MFA jest wymuszane/);
+  assert.doesNotMatch(targetForQuestion(older.template,{...question,question:'Inne kryterium'}),/MFA/);
 });
 
 test('ustalenie używa oceny, dowodu, rekomendacji i wagi pytania', () => {
@@ -242,6 +269,8 @@ test('wybór modułów i decyzje są zachowane po eksporcie oraz wczytaniu proje
   const module=sandbox.window.AUDIT_TEMPLATES.templates[1];
   project.learning.programs['KON-1']=learningProgram(module);
   project.learning.selected='BAZ-1';
+  assert.deepEqual(Array.from(reportPrograms(project.learning)),['BAZ-1','KON-1']);
+  project.learning.reportPrograms=null;
   assert.deepEqual(Array.from(reportPrograms(project.learning)),['BAZ-1']);
   project.learning.reportPrograms=['KON-1','BAZ-1','KON-1','nieaktualny'];
   const answer={status:'partial',note:'Próba',evidence:'E-001'};
@@ -269,4 +298,26 @@ test('widok działań filtruje według właściciela, terminu i statusu', () => 
   assert.deepEqual(list(null,'open'),['U-010','U-002','U-004']);
   assert.deepEqual(list('','missing'),['U-004']);
   assert.deepEqual(list('IT','all'),['U-003','U-010','U-002']);
+});
+
+
+test('moduł NIS2 i przygotowanie przechodzą przez zapis, a wyłączenie modułu zachowuje jego oceny', () => {
+  const project=newProject(defaults(),'projekt-1','auditor');
+  const module=sandbox.window.AUDIT_TEMPLATES.templates.find(template=>template.id==='NIS2');
+  const key='NIS2-1';
+  const question=module.questions[0];
+  project.learning.programs[key]=learningProgram(module);
+  project.learning.programs[key].answers[question.id]={status:'partial',note:'Brak przeglądu',evidence:'E-001'};
+  project.learning.selected=key;
+  project.learning.pausedPrograms=[key,key,'nieznany'];
+  project.learning.preparation={sample:'Trzy konta',interview:'Rozmowa z IT',ignored:'Nadmiarowe pole'};
+
+  const restored=normalizeV3(JSON.parse(JSON.stringify(project)),normalize);
+  assert.equal(restored.mode,'auditor');
+  assert.deepEqual({...restored.learning.preparation},{sample:'Trzy konta',interview:'Rozmowa z IT'});
+  assert.deepEqual(Array.from(restored.learning.pausedPrograms),[key]);
+  assert.deepEqual(Array.from(reportPrograms(restored.learning)),[]);
+  assert.equal(restored.learning.programs[key].answers[question.id].status,'partial');
+  restored.learning.pausedPrograms=[];
+  assert.deepEqual(Array.from(reportPrograms(restored.learning)),[key]);
 });

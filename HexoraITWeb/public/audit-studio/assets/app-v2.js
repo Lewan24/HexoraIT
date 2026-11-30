@@ -7,7 +7,7 @@
  */
 (() => {
   'use strict';
-  const APP_VERSION='2.2';
+  const APP_VERSION='2.3';
   const A=window.AUDIT_DATA, G=window.AUDIT_GUIDE, R=window.AUDIT_REQUIREMENTS;
   const ALL=A.stages.flatMap(s=>s.tasks.map(t=>({...t,stage:s.id,stageTitle:s.title,phase:s.mode})));
   const TASK_BY_ID=Object.assign(Object.create(null),Object.fromEntries(ALL.map(t=>[t.id,t])));
@@ -22,7 +22,7 @@
   const KEY='cyberaudit-studio-v3'+scopeSuffix;
   const LAST_COPY_KEY=KEY+'-last-backup';
   const STORAGE_ESTIMATE=5*1024*1024;
-  const {normalizeProject,dateOnly,risk,learningProgram,
+  const {normalizeProject,dateOnly,risk,programKey,ensureProgram,
     newProject,migrateProject,normalizeV3,normalizeWorkspace,latestClosingDecision,questionSource,evidenceReferences,results}=window.AUDIT_PROJECT_DATA;
   const {createAuditFollowupUI,decisionLabel,labels:findingLabels}=window.AUDIT_FOLLOWUP;
   const {templates}=window.AUDIT_TEMPLATES;
@@ -93,7 +93,7 @@
   let workspaceState=emptyWorkspace(),state=newProject(initial(),makeId());
   let savedSnapshot=null,contentSnapshot='',recovery=null,replacement=null;
   let storageAvailable=true,saveTimer,dirty=false,transitioning=false;
-  let projectFormPreset=null,projectFormTemplate=null,projectFormMode='learning',editingProjectId=null;
+  let editingProjectId=null;
   let lastSaved='Projekt nie był jeszcze zapisywany.';
   let availableCopy=null;
   const taskIds=new Set(ALL.map(task=>task.id));
@@ -106,7 +106,7 @@
   const normalize=project=>normalizeProject(project,initial,taskIds,requirementIds,blankTask);
   const projectContent=({updated,changesSinceExport,...content})=>JSON.stringify(content);
   const learningUI=window.createAuditLearningUI({h,getState:()=>state,hasProject,save,go,
-    chooseTemplate:chooseLearningTemplate,chooseProfile,nextEvidenceId,nextFindingId,
+    nextEvidenceId,nextFindingId,
     refreshRecords:()=>{renderEvidence();renderFindings();renderDashboard();renderReport();}});
   const renderLearner=learningUI.render;
   const setupLearningEvents=learningUI.bind;
@@ -115,10 +115,8 @@
 
   function openQuestion(key,id){
     if(!Object.hasOwn(state.learning.programs,key)||!state.learning.programs[key].template.questions.some(item=>item.id===id))return;
-    state.mode='learning';
     state.learning.selected=key;
     save();
-    applyMode();
     go('audit/'+key+'/'+id);
   }
 
@@ -205,7 +203,6 @@
     v('changes-since-export').hidden=!hasProject();
     v('top-export').disabled=!hasProject();
     v('top-pdf').disabled=!hasProject();
-    v('project-mode').value=state.mode;
     v('demo-badge').hidden=!state.demo;
     v('last-copy-download').hidden=availableCopy===null;
     const meter=v('storage-meter'),label=v('storage-usage');
@@ -349,13 +346,6 @@
     catch{return false;}
   }
 
-  function applyMode(){
-    const auditor=state.mode==='auditor';
-    $$('[data-auditor]').forEach(el=>{el.hidden=!auditor;});
-    $$('[data-learner]').forEach(el=>{el.hidden=auditor;});
-    v('project-mode').value=state.mode;
-  }
-
   function renderWorkspace(){
     v('project-list').innerHTML=workspaceState.projects.length?workspaceState.projects.map(project=>{
       const active=project.id===workspaceState.activeId;
@@ -381,13 +371,12 @@
       topics:[...preset.topics],tech:{...preset.tech},manual:{},criterionManual:{},targets:''};
   }
 
-  function startProject({preset=null,template=null,edit=false}={}){
+  function startProject({edit=false}={}){
     editingProjectId=edit&&hasProject()?state.id:null;
-    projectFormPreset=preset;
-    projectFormTemplate=template;
-    projectFormMode=preset?'auditor':template?'learning':state.mode;
     const form=v('project-form');
     form.reset();
+    v('project-module-fieldset').hidden=Boolean(editingProjectId);
+    v('project-module-options').innerHTML=editingProjectId?'':learningUI.moduleChoices();
     if(editingProjectId){
       for(const key of ['name','org','lead','scope'])form.elements[key].value=state.config[key];
       form.elements.auditDate.value=state.auditDate||dateNow();
@@ -397,22 +386,8 @@
     v('project-dialog').showModal();
   }
 
-  function selectProgram(project,template){
-    const key=template.id+'-'+template.version;
-    if(!Object.hasOwn(project.learning.programs,key))project.learning.programs[key]=learningProgram(template);
-    project.learning.selected=key;
-  }
-
-  function chooseLearningTemplate(template){
-    if(!hasProject()){startProject({template});return;}
-    selectProgram(state,template);
-    save();
-    renderLearner();
-    go('audit');
-  }
-
   function chooseProfile(id){
-    if(!hasProject()){startProject({preset:id});return;}
+    if(!hasProject())return;
     if((Object.keys(state.config.manual).length||Object.keys(state.config.criterionManual).length)&&
        !confirm('Nowy profil zastąpi ręczne zmiany zakresu zadań i wymagań. Zastosować profil?'))return;
     applyPreset(id);
@@ -465,7 +440,7 @@
     Object.assign(project.config,{name:'Ćwiczenie — pierwszy audyt',org:'Firma Demo Sp. z o.o.',
       lead:'Osoba ucząca się',scope:'Przegląd materiałów dydaktycznych o kontach, urządzeniach, danych i organizacji pracy.',
       standards:[],preset:'custom',type:'integrated'});
-    selectProgram(project,templates[0]);
+    project.learning.selected=ensureProgram(project.learning,templates[0]);
     project.updated=new Date().toISOString();
     await addProject(project,'audit');
   }
@@ -473,13 +448,6 @@
   function setupWorkspaceEvents(){
     document.addEventListener('click',event=>{
       if(event.target.closest('[data-new]'))startProject();
-    });
-    v('project-mode').addEventListener('change',event=>{
-      state.mode=event.target.value==='auditor'?'auditor':'learning';
-      save();
-      applyMode();
-      renderReport();
-      route(true);
     });
     v('edit-project').addEventListener('click',()=>startProject({edit:true}));
     v('project-cancel').addEventListener('click',()=>v('project-dialog').close());
@@ -497,25 +465,26 @@
         const id=editingProjectId;
         const committed=await transition(current=>({...current,projects:current.projects.map(project=>project.id===id
           ?{...project,config:{...project.config,...values},auditDate,updated:new Date().toISOString(),
-            changesSinceExport:Math.min(Number.MAX_SAFE_INTEGER,project.changesSinceExport+1)}:project)}),'audit/zgoda');
+            changesSinceExport:Math.min(Number.MAX_SAFE_INTEGER,project.changesSinceExport+1)}:project)}),'modules/zgoda');
         if(committed){v('project-dialog').close();v('learning-consent').focus();}
         else v('project-form-message').textContent=lastSaved;
         return;
       }
-      const project=newProject(initial(),makeId(),projectFormMode);
+      const chosen=new Set(data.getAll('program'));
+      const modules=templates.filter(template=>chosen.has(programKey(template)));
+      if(!modules.length){
+        v('project-form-message').textContent='Wybierz co najmniej jeden moduł audytu.';
+        return;
+      }
+      const project=newProject(initial(),makeId());
       project.auditDate=auditDate;
       project.updated=new Date().toISOString();
-      Object.assign(project.config,values);
-      if(project.mode==='auditor')configurePreset(project,projectFormPreset??'custom');
-      else{
-        Object.assign(project.config,{standards:[],preset:'custom',type:'integrated'});
-        selectProgram(project,projectFormTemplate??templates[0]);
-      }
-      const screen=project.mode==='auditor'?'setup':projectFormTemplate?'audit':'home';
-      if(await addProject(project,screen)){
-        if(projectFormPreset==='full'){v('show-all-tasks').checked=true;renderPlan();}
+      Object.assign(project.config,values,{standards:[],preset:'custom',type:'integrated'});
+      for(const template of modules)ensureProgram(project.learning,template);
+      project.learning.selected=programKey(modules[0]);
+      if(await addProject(project,'modules/zgoda')){
         v('project-dialog').close();
-        $('#view-'+screen+' h1')?.focus();
+        v('learning-consent').focus();
       }else v('project-form-message').textContent=lastSaved;
     });
 
@@ -661,8 +630,8 @@
       .replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,50)||'audyt';
   }
   function applyPreset(id){configurePreset(state,id);save();renderAll();}
-  function presetCard(p,compact=false){return `<button class="preset-card ${compact?'compact':''} ${state.config.preset===p.id?'is-selected':''}" type="button" data-preset="${h(p.id)}"><span class="preset-icon">${({nis2:'§',discovery:'◎',retest:'↺',iso:'◈',technical:'▥',custom:'⚙'})[p.id]}</span><span class="preset-copy"><b>${h(p.name)}</b><small>${h(p.desc)}</small></span><span class="preset-chevron">→</span></button>`;}
-  function renderPresets(){v('preset-cards').innerHTML=PRESETS.map(x=>presetCard(x)).join('');v('setup-presets').innerHTML=PRESETS.map(x=>presetCard(x,true)).join('');}
+  function presetCard(p){return `<button class="preset-card compact ${state.config.preset===p.id?'is-selected':''}" type="button" data-preset="${h(p.id)}"><span class="preset-icon">${({nis2:'§',discovery:'◎',retest:'↺',iso:'◈',technical:'▥',custom:'⚙',full:'☷'})[p.id]}</span><span class="preset-copy"><b>${h(p.name)}</b><small>${h(p.desc)}</small></span><span class="preset-chevron">→</span></button>`;}
+  function renderPresets(){v('setup-presets').innerHTML=PRESETS.map(presetCard).join('');}
   function renderDashboard(){const t=totals(),r=reqTotals();v('dashboard-metrics').innerHTML=[['Zadania w planie',t.total],['Wykonane',t.done],['Wymagania wybrane',r.total],['Ustalenia',state.findings.length]].map(([name,num])=>`<div class="metric"><span>${h(name)}</span><strong>${num}</strong></div>`).join('');v('nav-progress').textContent=`${t.done}/${t.total}`;
     v('dashboard-stages').innerHTML=A.stages.filter(s=>s.tasks.some(t=>included(t))).map(s=>{const st=s.tasks.filter(included),d=st.filter(x=>taskState(x.id).status==='done').length;return `<div class="mini-stage"><span>${h(s.title.replace(/^\d+\.\s*/,''))}</span><b>${d}/${st.length}</b><div class="progress-track"><i style="width:${progressPct(d,st.length)}%"></i></div></div>`;}).join('')||'<p class="muted">Brak zadań. Skonfiguruj audyt.</p>';
   }
@@ -739,8 +708,8 @@
   }
   function renderLibrary(){v('docs-grid').innerHTML=DOCS.map(([id,title,desc])=>`<article class="doc-card"><div class="doc-icon">PDF</div><div><b>${h(title)}</b><p>${h(desc)}</p><small>PDF z polami + edytowalny Markdown</small></div><div class="doc-links"><button class="btn btn-light btn-sm" data-pdf="dodatki/formularze_pdf/${id}.pdf" data-title="${h(title)}" type="button">Podgląd</button><a class="btn btn-light btn-sm" href="dodatki/formularze_pdf/${id}.pdf" download>Pobierz PDF</a><a href="dodatki/szablony_edytowalne/${id}.md" download>Wzór MD ↓</a></div></article>`).join('');}
   function renderHelp(){const rows=[
-    ['00','Praca ze standardem','Na początku ustal właściwą wersję i pełne wymagania. W przypadku norm ISO sprawdź legalną kopię; w KSC odczytaj przepisy krajowe i kwalifikację podmiotu.'],
-    ['01','Pierwsza rozmowa z IT','Zapytaj o topologię, adresację, VLAN, firewall, wirtualizację, chmurę, dostawców, kopie zapasowe i największe znane problemy. Nie zaczynaj od skanowania.'],
+    ['00','Ustal cel i granice','Wybierz usługi i obszary do sprawdzenia, zapisz wyłączenia i uzgodnij z właścicielem sposób przeglądu.'],
+    ['01','Pierwsza rozmowa z IT','Zapytaj, na czym firma pracuje, co ją zatrzyma w razie awarii, kto zarządza kontami i kiedy ostatnio udało się odtworzyć dane z kopii.'],
     ['02','Zbieraj dowody trzema ścieżkami','Dobrze: wywiad + dokument/polityka + stan techniczny/test. Każdą informację przypisz do ID dowodu i daty.'],
     ['03','Najpierw dostęp read-only','Eksporty konfiguracji, CMDB, DHCP, ARP, logów i ustawień są często wystarczające do rozpoznania. Zmianę konfiguracji zostaw administratorowi.'],
     ['04','MFA: sprawdź wyjątki','Lista polityk MFA nie wystarcza. Sprawdź próbkę administratorów, dostęp zdalny, konta awaryjne i rzeczywiste wyjątki.'],
@@ -846,7 +815,11 @@
     return state.mode==='learning'?learningUI.report(preview):reportBody(Boolean(state.report.appendix),preview);
   }
   function renderReport(){
-    if(state.mode==='auditor')renderQuality();
+    const detailed=state.mode==='auditor';
+    v('report-format').value=state.mode;
+    $$('[data-detailed-report]').forEach(element=>{element.hidden=!detailed;});
+    v('report-modules').hidden=detailed;
+    if(detailed)renderQuality();
     else learningUI.renderModuleSelection();
     v('report-preview').innerHTML=currentReport(true);
   }
@@ -879,7 +852,6 @@
     for(const [id,key] of Object.entries(reportFields)){
       const el=v(id);el[el.type==='checkbox'?'checked':'value']=state.report[key];
     }
-    applyMode();
     renderWorkspace();
     renderLearner();
     renderPresets();renderSetupControls();renderDashboard();renderPlan();renderCriteria();renderEvidence();renderFindings();renderReport();
@@ -984,6 +956,11 @@
     v('export-json').addEventListener('click',exportJson);v('export-csv').addEventListener('click',exportCsv);
     v('download-html-report').addEventListener('click',()=>download(`${filenameBase()}-raport.html`,htmlStandalone(),'text/html;charset=utf-8'));
     setupWorkspaceEvents();
+    v('report-format').addEventListener('change',event=>{
+      state.mode=event.target.value;
+      save();
+      renderReport();
+    });
     setupLearningEvents();
     followup.bind();
     v('docs-grid').addEventListener('click',ev=>{const b=ev.target.closest('[data-pdf]');if(!b)return;v('pdf-dialog-title').textContent=b.dataset.title;v('pdf-dialog-frame').src=b.dataset.pdf;v('pdf-dialog').showModal();});
@@ -1020,11 +997,9 @@
   }
   function route(moveFocus=false){
     const [page,locationAnchor,questionId]=(location.hash.slice(1)||'home').split('/');
-    const titles={home:'Pulpit',projects:'Projekty',audit:'Audyt',glossary:'Słowniczek',setup:'Konfigurator audytu',plan:'Plan i listy kontrolne',criteria:'Macierz wymagań',evidence:'Rejestr dowodów',findings:'Ustalenia i plan naprawczy',report:'Raport i PDF',library:'Formularze i wzory',help:'Jak audytować?',sources:'Źródła'};
-    let name=Object.hasOwn(titles,page)?page:'home';
-    if(state.mode!=='auditor'&&['setup','plan','criteria','library','sources'].includes(name))name=hasProject()?'audit':'home';
-    if(state.mode==='auditor'&&name==='audit')name='plan';
-    if(!hasProject()&&['audit','evidence','findings','report'].includes(name))name='projects';
+    const titles={home:'Pulpit',projects:'Projekty',modules:'Zakres audytu',prepare:'Przygotowanie i wywiad',audit:'Pytania i oceny',glossary:'Słowniczek',setup:'Konfigurator audytu',plan:'Plan i listy kontrolne',criteria:'Macierz wymagań',evidence:'Rejestr dowodów',findings:'Ustalenia i plan naprawczy',report:'Raport i PDF',library:'Formularze i wzory',help:'Jak audytować?',sources:'Źródła'};
+    let name=page==='audit'&&locationAnchor==='zgoda'?'modules':Object.hasOwn(titles,page)?page:'home';
+    if(!hasProject()&&['modules','prepare','audit','setup','plan','criteria','evidence','findings','report'].includes(name))name='projects';
     $$('.view').forEach(view=>view.classList.toggle('active',view.id==='view-'+name));
     $$('#main-nav a').forEach(link=>{
       const active=link.dataset.view===name;
@@ -1032,10 +1007,14 @@
       if(active)link.setAttribute('aria-current','page');
       else link.removeAttribute('aria-current');
     });
+    const activeLink=$('#main-nav a.active');
+    const group=activeLink?.closest('details');
+    if(group)group.open=true;
     v('breadcrumb-text').textContent=titles[name];
     setMenu(false);
     if(name==='report')renderReport();
     if(name==='findings')renderFindings();
+    if(['home','modules','prepare'].includes(name))renderLearner();
     if(name==='audit'){
       if(questionId&&Object.hasOwn(state.learning.programs,locationAnchor)&&state.learning.selected!==locationAnchor&&
         state.learning.programs[locationAnchor].template.questions.some(item=>item.id===questionId)){
@@ -1054,7 +1033,7 @@
       const term=v('term-'+locationAnchor);
       term.focus({preventScroll:true});
       term.scrollIntoView({block:'center'});
-    }else if(name==='audit'&&locationAnchor==='zgoda'){
+    }else if(name==='modules'&&locationAnchor==='zgoda'){
       v('learning-consent').focus({preventScroll:true});
       v('learning-scope').scrollIntoView({block:'center'});
     }else if(name==='audit'&&locationAnchor==='pytania'){

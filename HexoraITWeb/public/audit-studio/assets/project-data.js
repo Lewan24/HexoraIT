@@ -116,21 +116,9 @@
   }
 
   const results = { unassessed:'Nie oceniono', conform:'Zgodne', partial:'Częściowo', nonconform:'Niezgodne', notapp:'Nie dotyczy' };
-  const scores = { conform:1, partial:0.5, nonconform:0 };
   const findingScales = { niskie:[1,3], średnie:[2,3], wysokie:[4,4] };
   const idPattern = /^[a-z0-9-]{1,80}$/i;
   const questionFields = ['id','area','question','why','how','evidence','risk','riskReason','recommendation','reference','permission'];
-
-  function indicators(values) {
-    let eligible=0, assessed=0, points=0, excluded=0;
-    for (const status of values) {
-      if (status==='notapp') { excluded++; continue; }
-      eligible++;
-      if (Object.hasOwn(scores,status)) { assessed++; points+=scores[status]; }
-    }
-    return { eligible, assessed, excluded, unassessed:eligible-assessed, points,
-      percent:assessed ? Math.round(points / eligible * 100) : null };
-  }
 
   function normalizeAnswer(answer) {
     return { status:Object.hasOwn(results,answer.status)?answer.status:'unassessed',
@@ -159,6 +147,31 @@
     return [...ids.values()];
   }
 
+  function reviewAnswer(question, answer, known) {
+    const status=scoreStatus(answer);
+    const issues=[];
+    const refs=answer?.evidence.trim()?evidenceReferences(answer.evidence,known):[];
+    if(answer?.status==='notapp' && status==='unassessed'){
+      issues.push('Podaj powód wyłączenia. Do tego czasu pytanie liczy się jako nieocenione.');
+    }else if(status!=='unassessed' && status!=='notapp'){
+      if(!answer.note.trim())issues.push('Dopisz, co sprawdzono i dlaczego wybrano tę ocenę.');
+      if(!refs.length)issues.push('Dodaj dowód z rejestru. Jeśli materiału brakuje, opisz ograniczenie w uzasadnieniu.');
+    }
+    const missing=refs.filter(ref=>!ref.known).map(ref=>ref.id);
+    if(missing.length)issues.push('Brak w rejestrze: '+missing.join(', ')+'.');
+    const outcome=status==='conform' ? (issues.length?'unsupported':'confirmed') : status;
+    return {status,outcome,issues,priorityOpen:question.risk==='wysokie'&&!['confirmed','notapp'].includes(outcome)};
+  }
+
+  function targetProgress(reviews) {
+    const counts={confirmed:0,unsupported:0,partial:0,nonconform:0,unassessed:0,notapp:0,priorityOpen:0};
+    for(const review of reviews){
+      counts[review.outcome]++;
+      if(review.priorityOpen)counts.priorityOpen++;
+    }
+    return {...counts,eligible:reviews.length-counts.notapp,assessed:reviews.length-counts.notapp-counts.unassessed};
+  }
+
   function questionSource(finding, programs) {
     if (!finding.questionId) return null;
     const candidates = Object.entries(programs).filter(([key])=>!finding.programKey||key===finding.programKey)
@@ -167,9 +180,13 @@
     return candidates.length===1?candidates[0]:null;
   }
 
+  const programKey=template=>template.id+'-'+template.version;
+  const activeProgramKeys=learning=>Object.keys(learning.programs).filter(key=>!learning.pausedPrograms?.includes(key));
+
   function reportPrograms(learning) {
-    const keys=learning.reportPrograms??(learning.selected?[learning.selected]:[]);
-    return keys.filter(key=>Object.hasOwn(learning.programs,key));
+    const keys=learning.reportPrograms==='all' ? Object.keys(learning.programs)
+      : learning.reportPrograms??(learning.selected?[learning.selected]:[]);
+    return keys.filter(key=>Object.hasOwn(learning.programs,key)&&!learning.pausedPrograms?.includes(key));
   }
 
   function normalizeDecision(value) {
@@ -232,13 +249,19 @@
     return { template:structuredClone(template), answers:{} };
   }
 
+  function ensureProgram(learning, template) {
+    const key=programKey(template);
+    if(!Object.hasOwn(learning.programs,key))learning.programs[key]=learningProgram(template);
+    return key;
+  }
+
   function normalizeLearning(value) {
     if (!isRecord(value) || !isRecord(value.programs)) throw Error('Nieprawidłowy zapis pytań.');
     const programs = {};
     for (const [key,program] of Object.entries(value.programs)) {
       const t = program?.template;
       if (!isRecord(t) || !idPattern.test(text(t.id)) || !Number.isSafeInteger(t.version) ||
-          t.version<1 || key!==t.id+'-'+t.version || ![1,2].includes(t.level) ||
+          t.version<1 || key!==t.id+'-'+t.version || ![1,2,3].includes(t.level) ||
           !Array.isArray(t.areas) || !Array.isArray(t.questions) || !isRecord(program.answers) ||
           !t.areas.length || !t.questions.length)
         throw Error('Nieprawidłowy szablon zapisany w projekcie.');
@@ -258,7 +281,7 @@
         ids.add(question.id);
         const answer = program.answers[question.id];
         if (isRecord(answer)) answers[question.id] = normalizeAnswer(answer);
-        return fields({},question,questionFields);
+        return fields({},question,[...questionFields,'target']);
       });
       programs[key] = { template:{
         ...fields({},t,['id','name','description','audience','learning','duration']),
@@ -266,14 +289,19 @@
       }, answers };
     }
     if (value.selected!==null && !Object.hasOwn(programs,value.selected)) throw Error('Brak wybranego szablonu w zapisie.');
-    const reportPrograms=Array.isArray(value.reportPrograms) ?
-      [...new Set(value.reportPrograms.filter(key=>typeof key==='string'&&Object.hasOwn(programs,key)))] : null;
-    return { selected:value.selected, programs, reportPrograms, consent:text(value.consent), step:Number.isInteger(value.step) ? Math.max(0,Math.min(6,value.step)) : 0 };
+    const knownKeys=keys=>Array.isArray(keys)
+      ? [...new Set(keys.filter(key=>typeof key==='string'&&Object.hasOwn(programs,key)))] : [];
+    const reportPrograms=value.reportPrograms==='all'?'all':Array.isArray(value.reportPrograms)?knownKeys(value.reportPrograms):null;
+    const preparation=fields({},isRecord(value.preparation)?value.preparation:{},['contacts','materials','interview','sample']);
+    return { selected:value.selected, programs, reportPrograms, pausedPrograms:knownKeys(value.pausedPrograms),
+      preparation, consent:text(value.consent), step:Number.isInteger(value.step) ? Math.max(0,Math.min(6,value.step)) : 0 };
   }
 
   function newProject(legacy,id,mode='learning') {
     if (!idPattern.test(text(id))) throw Error('Nieprawidłowy identyfikator projektu.');
-    return { ...legacy, schema:3, id, mode, auditDate:'', demo:false, learning:{ selected:null, programs:{}, reportPrograms:null, consent:'', step:0 } };
+    // W schemacie 3 pole mode zachowuje preferowany format raportu.
+    return { ...legacy, schema:3, id, mode, auditDate:'', demo:false,
+      learning:{ selected:null, programs:{}, reportPrograms:'all', pausedPrograms:[], preparation:{}, consent:'', step:0 } };
   }
 
   function migrateProject(project,normalizeLegacy,id) {
@@ -299,7 +327,7 @@
     return { schema:3, revision:value.revision, activeId:value.activeId, projects };
   }
 
-  window.AUDIT_PROJECT_DATA = { normalizeProject, dateOnly, risk, indicators, findingFromQuestion, riskLevel, results,
-    learningProgram, newProject, migrateProject, normalizeV3, normalizeWorkspace,
-    scoreStatus, evidenceReferences, questionSource, reportPrograms, recordDecision, latestClosingDecision, actionRows };
+  window.AUDIT_PROJECT_DATA = { normalizeProject, dateOnly, risk, reviewAnswer, targetProgress, findingFromQuestion, riskLevel, results,
+    learningProgram, ensureProgram, newProject, migrateProject, normalizeV3, normalizeWorkspace,
+    scoreStatus, evidenceReferences, questionSource, programKey, activeProgramKeys, reportPrograms, recordDecision, latestClosingDecision, actionRows };
 })();

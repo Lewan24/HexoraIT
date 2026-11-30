@@ -8,7 +8,7 @@ W aplikacji jest wbudowana **Instrukcja obsługi**. Jej źródło zawiera szczeg
 
 ## Audyt wewnętrzny
 
-1. W organizacji wybierz **Przeprowadź audyt**. CyberAudit Studio otworzy się pod `/audyt`. Tryb **Nauka** prowadzi przez checklistę, dowody, ustalenia i raport. Tryb **Audytor** udostępnia szerszy plan audytu.
+1. W organizacji wybierz **Przeprowadź audyt**, a potem **Nowy audyt**. Studio prowadzi od zakresu i wywiadu przez pytania, dowody i ustalenia do raportu. Do audytu podstawowego możesz dodać przeglądy tematyczne oraz moduły NIS2 i ISO. Konfigurator planu jest dostępny w **Narzędziach szczegółowych**.
 2. Eksportuj projekt jako JSON, jeśli chcesz zachować kopię lub kontynuować pracę w innej przeglądarce. Raport możesz zapisać jako PDF przez okno drukowania przeglądarki.
 3. W **Historii audytów** dodaj wspólny wpis z datą audytu. Każda aktualizacja zapisuje status, autora i czas dodania. Możesz dodać notatkę i maksymalnie dwa pliki JSON lub PDF do 10 MiB każdy. Projekty Studio są zapisywane w pamięci przeglądarki. Pliki do historii dodaje się ręcznie.
 4. W aktualizacji istniejącego audytu ustaw status **Archiwalny**, aby przenieść wpis z głównej listy do **Pokaż archiwalne**. W archiwum można odczytać przebieg i pobrać załączniki. Ustawienie innego statusu przywraca wpis do głównej listy.

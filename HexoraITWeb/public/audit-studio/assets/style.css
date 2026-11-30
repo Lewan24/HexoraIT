@@ -39,6 +39,9 @@ small,.muted{color:var(--muted)}
 #main-nav a:hover{background:#132539;color:#fff;text-decoration:none}
 #main-nav a.active{background:#17343d;color:#aaf6e9;font-weight:750;border:1px solid #215e61}
 #main-nav a small{margin-left:auto;font-size:10px}
+.nav-group{border-top:1px solid var(--line-soft);margin-top:6px;padding-top:5px}
+.nav-group summary{padding:9px 12px;cursor:pointer;color:var(--muted);font-size:13px;font-weight:650}
+#main-nav .nav-group a{padding:8px 12px 8px 23px;white-space:normal}
 .nav-glyph{display:inline-grid;place-items:center;width:21px;font-size:17px;color:#8199ad}
 #main-nav a.active .nav-glyph{color:var(--accent)}
 .sidebar-foot{border-top:1px solid var(--line-soft);margin:24px 8px 0;padding-top:15px;margin-top:auto}
@@ -63,7 +66,7 @@ small,.muted{color:var(--muted)}
 .storage-recovery .button-row,#replace-dialog .button-row{margin-top:12px}
 #replace-dialog{width:min(560px,92vw);height:auto}
 [hidden]{display:none!important}
-a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible,.file-btn:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,[tabindex]:focus-visible,.file-btn:focus-within{outline:2px solid var(--accent);outline-offset:3px}
 button:disabled{cursor:default;opacity:.65}
 #content:focus-visible{outline-offset:-3px}
 .view h1,.storage-recovery{scroll-margin-top:86px}
@@ -349,8 +352,7 @@ dialog iframe{height:calc(100% - 69px);width:100%;border:none;background:#fff}
 
 /* Projekty, pytania i raport przeglądu wewnętrznego */
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.mode-switch select,.field select,.field input,.field textarea{color-scheme:dark}
-.mode-switch select{border:1px solid var(--line);border-radius:8px;background:var(--surface-alt);color:var(--text);padding:6px 9px}
+.field select,.field input,.field textarea{color-scheme:dark}
 .project-list{list-style:none;padding:0;display:grid;gap:12px}
 .project-card{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
 .project-card h2{margin:0 0 3px;overflow-wrap:anywhere}
@@ -360,13 +362,26 @@ dialog iframe{height:calc(100% - 69px);width:100%;border:none;background:#fff}
 #project-dialog{width:min(620px,94vw);height:auto;max-height:92vh;overflow:auto}
 .guide-steps{display:flex;gap:12px 26px;flex-wrap:wrap;padding-left:22px;color:var(--muted)}
 .guide-steps [aria-current]{font-weight:750;color:var(--accent)}
-.template-card h3{margin:6px 0 8px}
-.template-card p{margin-bottom:8px;color:var(--muted)}
-.template-card button{margin-top:8px}
+.module-group{display:grid;gap:8px}
+.module-group+.module-group{margin-top:20px}
+.module-group h3,.module-group p{margin:0}
+.module-choice{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start}
+.module-choice>small{white-space:nowrap}
+#project-module-fieldset{margin:18px 0 0;min-width:0;border:1px solid var(--line);border-radius:9px;padding:12px}
+#project-module-fieldset legend{font-weight:700}
+#view-prepare li{margin-bottom:8px}
+#learning-scope{scroll-margin-top:90px}
 .question-card{margin:12px 0}
 .question-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .question-heading h3{margin:3px 0 10px;overflow-wrap:anywhere}
-.question-heading .status-tag{flex:none}
+.question-heading .status-tag{flex:none;max-width:45%;white-space:normal}
+.question-target{border-left:3px solid var(--accent);background:var(--surface-alt);border-radius:8px;padding:10px 13px;margin:6px 0 13px}
+.question-target p{margin:0}
+.question-target p+p{margin-top:6px;color:var(--muted)}
+.question-priority{display:inline-block;font-size:12px;font-weight:750;color:var(--text);margin-right:4px}
+.question-priority.high{color:var(--amber)}
+.module-progress{color:var(--accent);font-size:20px;margin-bottom:4px}
+.area-progress summary{cursor:pointer;color:var(--accent);margin-bottom:9px}
 .question-card details{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 .question-card summary,.demo-document summary{cursor:pointer;color:var(--accent);font-weight:700}
 .question-explainer dt,.glossary-terms dt{font-weight:700;color:var(--text);margin-top:9px}
@@ -384,6 +399,10 @@ dialog iframe{height:calc(100% - 69px);width:100%;border:none;background:#fff}
 @media(max-width:720px){
   .topbar{height:auto;min-height:72px;flex-wrap:wrap;padding-block:8px;gap:6px 12px}
   .topbar-right{flex-wrap:wrap;gap:6px}
+}
+@media(max-width:480px){
+  .module-choice{grid-template-columns:auto minmax(0,1fr)}
+  .module-choice>small{grid-column:2;white-space:normal}
 }
 @media print{
   .short-page+.short-page{break-before:page}
