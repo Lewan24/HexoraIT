@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const sandbox = { window: {} };
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../assets/intake-data.js'), 'utf8'), sandbox);
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../assets/project-data.js'), 'utf8'), sandbox);
 const { normalizeProject, dateOnly, risk } = sandbox.window.AUDIT_PROJECT_DATA;
 const defaults = () => ({
@@ -138,6 +139,15 @@ test('odczyt schematu 3 zachowuje migawkę szablonu, powiązania i wskazany proj
   assert.equal(reloaded.projects[0].learning.consent,'ZG-01');
   assert.equal(reloaded.projects[0].auditDate,'2026-11-26');
   assert.equal(reloaded.projects[0].learning.step,4);
+});
+
+test('odczyt schematu 3 odróżnia stary projekt ćwiczeniowy od wypełnionego przykładu', () => {
+  const exercise={...newProject(defaults(),'exercise'),demo:true};
+  const example={...newProject(defaults(),'example'),demo:true,demoKind:'showcase'};
+  assert.equal(normalizeV3(exercise,normalize).demo,true);
+  assert.equal(normalizeV3(exercise,normalize).demoKind,undefined);
+  assert.equal(normalizeV3(example,normalize).demoKind,'showcase');
+  assert.equal(normalizeV3({...example,demo:false},normalize).demoKind,undefined);
 });
 
 test('odczyt schematu 3 odrzuca niespójny indeks i szablon bez uprawnienia odczytu', () => {
@@ -320,4 +330,22 @@ test('moduł NIS2 i przygotowanie przechodzą przez zapis, a wyłączenie moduł
   assert.equal(restored.learning.programs[key].answers[question.id].status,'partial');
   restored.learning.pausedPrograms=[];
   assert.deepEqual(Array.from(reportPrograms(restored.learning)),[key]);
+});
+
+
+test('rozpoznanie firmy przechodzi przez kopię JSON i walidację starszych projektów', () => {
+  const project=newProject(defaults(),'projekt-1');
+  const restore=()=>normalizeV3(JSON.parse(JSON.stringify(project)),normalize);
+  assert.equal(restore().intake,null);
+  delete project.intake;
+  assert.equal(restore().intake,null);
+  project.intake={name:'Firma testowa',entity:'enterprise',jurisdiction:'pl',awu:70,
+    activities:['food-industrial','food-industrial','nieznane'],systems:['personal'],auditType:'ksc',dutiesRecent:'yes'};
+  const data=restore().intake;
+  assert.equal(data.name,'Firma testowa');
+  assert.equal(data.awu,70);
+  assert.deepEqual(Array.from(data.activities),['food-industrial']);
+  assert.deepEqual(Array.from(data.systems),['personal']);
+  assert.equal(data.dutiesRecent,'yes');
+  assert.equal(data.turnover,null);
 });

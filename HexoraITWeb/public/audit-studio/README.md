@@ -1,15 +1,27 @@
-# CyberAudit Studio 2.3 PL
+# CyberAudit Studio 2.6 PL
 
-Lokalne narzędzie do wstępnych audytów bezpieczeństwa IT dla małych i średnich firm. Projekt prowadzi przez wybór zakresu, wywiad, ocenę pytań, dowody, ustalenia, raport i sprawdzenie poprawek.
+Lokalne narzędzie do wstępnych audytów bezpieczeństwa IT dla małych i średnich firm. Projekt prowadzi od rozpoznania firmy przez wybór zakresu, wywiad, ocenę pytań, dowody i ustalenia do raportu oraz sprawdzenia poprawek.
+
+W zakładce **Materiały pomocnicze** są raporty, poradniki, arkusze i wypełniony audyt fikcyjnej hurtowni. Pulpit pozwala także rozpocząć osobne ćwiczenie z kluczem odpowiedzi. Kliknij podkreślony termin albo znak **?** przy polu, aby otworzyć podpowiedź.
 
 ## Szybki start
 
 1. Otwórz `index.html` z całym katalogiem pakietu. W HexoraIT wybierz organizację, następnie **Audyty → Przeprowadź audyt**.
 2. Kliknij **Nowy audyt**. Wpisz nazwę, firmę, audytora, zakres i datę. Domyślnie zaznaczony jest **Audyt podstawowy IT dla MŚP**. Możesz od razu dobrać inne moduły.
-3. W **Zakresie audytu** zapisz zgodę i dopasuj moduły do ustaleń z firmą. W **Przygotowaniu i wywiadzie** znajdziesz agendę rozmów, proponowane materiały, wskazówki doboru próby i notatki robocze.
+3. W **Zakresie audytu** zapisz zgodę i dopasuj moduły do ustaleń z firmą. W **Wywiadzie i materiałach** znajdziesz agendę rozmów, proponowane materiały, wskazówki doboru próby i notatki robocze.
 4. W **Pytaniach i ocenach** wybierz moduł. Każda karta podpowiada, dlaczego temat jest ważny, jak go sprawdzić i jaki dowód zebrać. Uzasadnij ocenę, przypnij dowód z rejestru i w razie potrzeby utwórz ustalenie.
 5. W **Ustaleniach i działaniach** uzgodnij priorytety, właścicieli i terminy. W **Raporcie** dopisz podsumowanie i ograniczenia, a następnie pobierz HTML lub zapisz PDF.
-6. Na próbę wybierz **Otwórz projekt demonstracyjny** na Pulpicie. Przejrzyj materiały fikcyjnej firmy, oceń pytania i porównaj odpowiedzi z kluczem.
+6. Na Pulpicie wybierz **Otwórz wypełniony przykład**, aby prześledzić gotowy raport, albo **Rozpocznij ćwiczenie**, aby samodzielnie ocenić materiały fikcyjnej firmy i porównać odpowiedzi z kluczem.
+
+## Rozpoznanie firmy i sprawdzenie audytora
+
+Otwórz **Rozpoznanie firmy** przed utworzeniem projektu lub z poziomu bieżącego audytu. Wyszukaj wśród 75 kategorii i zaznacz wszystkie faktycznie wykonywane działalności. Studio proponuje załącznik do ustawy o KSC na podstawie kategorii. Sprawdź dokładny rodzaj podmiotu, licencje i wyjątki, a w razie potrzeby wskaż własny wynik porównania z załącznikami. PKD jest wskazówką do wyszukania działalności. [Ministerstwo Cyfryzacji – samoidentyfikacja](https://www.gov.pl/web/cyfryzacja/nowelizacja-ustawy-o-krajowym-systemie-cyberbezpieczenstwa-ksc---jak-dokonac-samoidentyfikacji)
+
+Kalkulator używa zatrudnienia w rocznych jednostkach pracy (RJR), obrotu i sumy bilansowej. Uwzględnij poprawnie obliczone dane firm partnerskich i powiązanych. Przy zmianie kategorii sprawdź regułę dwóch okresów, a przy niezależności systemów lub odrębnych usługach grupy udokumentuj wyjątek. Studio pokazuje przypadki wymagające dodatkowej weryfikacji, w tym właściwość polskiego organu dla usługi, status z decyzji organu lub wyjątki niezależne od wielkości. [KSC, art. 5 i 5a](https://eli.gov.pl/eli/DU/2026/252/ogl) · [Załącznik I do rozporządzenia 651/2014](https://eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:02014R0651-20230701)
+
+Wybierz rodzaj zlecenia w sekcji **Czy audytor może przyjąć zlecenie?**. Przy audycie ustawowym KSC odpowiedz dla każdej rozważanej osoby, czy wykonywała zadania z art. 8 lub 9–13 w audytowanym podmiocie obecnie lub w roku przed startem audytu. Przepis obejmuje faktyczne czynności, również przy zewnętrznej obsłudze. Sprawdź ścieżkę wykonawcy (zespół co najmniej dwóch uprawnionych osób, właściwie akredytowana jednostka albo CSIRT sektorowy) oraz ewentualne warunki decyzji organu. Przy przeglądzie wstępnym sprawdź zgodę, kompetencje i konflikt interesów. Odrębny audyt odporności podmiotu krytycznego wymaga osobnej weryfikacji, w tym dwuletniego okresu z art. 6zza ust. 4 ustawy o zarządzaniu kryzysowym. [KSC, art. 15](https://eli.gov.pl/eli/DU/2026/252/ogl) · [Wykaz certyfikatów](https://eli.gov.pl/eli/DU/2018/1999/ogl) · [Audytowanie według ISO 19011](https://www.iso.org/standard/19011) · [Nowelizacja ustawy o zarządzaniu kryzysowym](https://eli.gov.pl/eli/DU/2026/815/ogl)
+
+**Pokaż ocenę i plan audytu** wyświetla podstawę wyniku, proponowane moduły, kroki wdrożeniowe oraz oddzielnie przepisy do zweryfikowania i dobrowolne normy wspierające. **Utwórz audyt z rozpoznania** podpowiada firmę, zakres i moduły w edytowalnym oknie projektu. W bieżącym projekcie możesz zapisać odpowiedzi i włączyć sugerowane moduły. Oceny i dowody zachowują się podczas tej operacji. Sam formularz jest szkicem do chwili zapisu w projekcie. Zapisane odpowiedzi wchodzą do kopii JSON projektu.
 
 ## Moduły projektu
 
@@ -49,7 +61,7 @@ Wybierz **Generuj / zapisz PDF**, a w oknie drukowania **Zapisz jako PDF**. W ra
 - W **Projektach** utworzysz, skopiujesz, otworzysz, wyeksportujesz i usuniesz projekt po potwierdzeniu. Eksport JSON dotyczy jednego projektu. Import tworzy nową pozycję na liście.
 - Pierwsze uruchomienie przenosi lokalny zapis schematu 2 do schematu 3 i zachowuje szczegółowy format raportu z planu. Wcześniejszy zapis pozostaje pod swoim kluczem jako kopia. Plik JSON schematu 2 także można wczytać. Do plików z wersji 1.x służy wcześniejsza wersja narzędzia.
 - Jeśli przeglądarka nie może odczytać danych lub brakuje miejsca na migrację, skorzystaj z widocznej opcji pobrania oryginalnego zapisu. Przy usuwaniu projektu Studio proponuje ostatnią kopię jeszcze przed zatwierdzeniem.
-- Pobieraj kopie JSON regularnie. Limit pamięci jest współdzielony przez projekty w tej samej przestrzeni. Wskaźnik to szacunek, a nie odczyt limitu przeglądarki. Przeglądarki mogą łączyć albo rozdzielać pamięć różnych plików otwieranych z dysku.
+- Kopię JSON pobierzesz z menu **Zapis lokalny** w nagłówku albo ze strony **Projekty**. Pobieraj kopie regularnie. Limit pamięci jest współdzielony przez projekty w tej samej przestrzeni. Wskaźnik to szacunek, a nie odczyt limitu przeglądarki. Przeglądarki mogą łączyć albo rozdzielać pamięć różnych plików otwieranych z dysku.
 - Unikaj edycji tej samej przestrzeni w dwóch kartach. Studio rozpoznaje zmianę zapisu z zewnątrz. Tam, gdzie przeglądarka udostępnia blokadę zapisu między kartami, używa jej do skoordynowania zapisów.
 - Dane w `localStorage` są jawne. Traktuj projekty oraz wyeksportowane pliki jako potencjalnie poufne. Korzystaj z chronionej lokalizacji na kopie i przejrzyj treść przed udostępnieniem.
 
@@ -85,12 +97,14 @@ Weryfikacja źródeł: **4 listopada 2026 r.** Potwierdzone materiały w `refere
 | Ścieżka | Zawartość |
 | --- | --- |
 | `index.html`, `assets/style.css` | Punkt wejścia, widoki, dostępność i druk. |
+| `assets/intake-data.js`, `assets/intake-ui.js` | Kwestionariusz, ocena potrzeb, wskazówki kwalifikacji i sprawdzenie audytora. |
 | `assets/app-v2.js`, `assets/project-data.js` | Obsługa projektów, migracja, walidacja i wspólne narzędzia. |
 | `assets/templates-data.js`, `assets/demo-data.js`, `assets/learning-ui.js` | Pytania, fikcyjne materiały, przewodnik i krótki raport. |
+| `assets/showcase-data.js`, `assets/resources-data.js`, `assets/learning-support.js` | Wypełniony audyt, biblioteka odnośników i kontekstowa pomoc. |
 | `assets/followup-ui.js` | Widok działań i formularze decyzji. |
 | `assets/audit-data.js`, `assets/playbook-data.js`, `assets/requirements-data.js` | Dotychczasowy katalog zadań, kroków, kryteriów oraz źródeł. |
 | `dodatki/` | Formularze PDF, odpowiedniki Markdown oraz przykładowe raporty. |
 | `archiwum_v1/`, `archiwum_v2/`, `referencje/` | Starsze przykłady i zrzuty oraz bieżące zestawienia pomocnicze. |
 | `narzedzia/` | Weryfikacja i narzędzia do przygotowania paczki. |
 
-Źródłem pakietu dla Vite i obrazu web jest `HexoraITWeb/public/audit-studio`. Po zmianie pytań zachowaj stabilne identyfikatory i zwiększ wersję szablonu, gdy zmienia się jego treść. Przed wydaniem uruchom `node narzedzia/check_pack_v3.cjs`, `node --test narzedzia/project-data.test.cjs` i próbę druku. Sumy można odtworzyć poleceniem `node narzedzia/make_checksums.js` oraz sprawdzić z opcją `--check`. Formularze odtwarza `python narzedzia/generate_forms.py` z ReportLab i wymaganymi lokalnymi czcionkami.
+Źródłem pakietu dla Vite i obrazu web jest `HexoraITWeb/public/audit-studio`. Po zmianie pytań zachowaj stabilne identyfikatory i zwiększ wersję szablonu, gdy zmienia się jego treść. Przed wydaniem uruchom `node narzedzia/check_pack_v3.cjs`, `node --test narzedzia/*.test.cjs` i próbę druku. Sumy można odtworzyć poleceniem `node narzedzia/make_checksums.js` oraz sprawdzić z opcją `--check`. Formularze odtwarza `python narzedzia/generate_forms.py` z ReportLab i wymaganymi lokalnymi czcionkami.

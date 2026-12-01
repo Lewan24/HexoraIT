@@ -3,35 +3,47 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <meta name="description" content="CyberAudit Studio 2.3 – prowadzony audyt IT dla MŚP, opcjonalne moduły NIS2 i ISO, dowody i raport PDF. Działa lokalnie.">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="CyberAudit Studio 2.6 – prowadzony audyt IT dla MŚP, opcjonalne moduły NIS2 i ISO, dowody i raport PDF. Działa lokalnie.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'self' blob:; frame-src 'self' blob:;">
-  <title>CyberAudit Studio 2.3 | Audyt IT</title>
+  <title>CyberAudit Studio 2.6 | Audyt IT</title>
   <link rel="stylesheet" href="assets/style.css">
   <script defer src="assets/audit-data.js"></script>
   <script defer src="assets/playbook-data.js"></script>
   <script defer src="assets/requirements-data.js"></script>
+  <script defer src="assets/intake-data.js"></script>
   <script defer src="assets/project-data.js"></script>
   <script defer src="assets/templates-data.js"></script>
   <script defer src="assets/demo-data.js"></script>
+  <script defer src="assets/showcase-data.js"></script>
+  <script defer src="assets/resources-data.js"></script>
+  <script defer src="assets/learning-support.js"></script>
   <script defer src="assets/learning-ui.js"></script>
   <script defer src="assets/followup-ui.js"></script>
+  <script defer src="assets/intake-ui.js"></script>
   <script defer src="assets/app-v2.js"></script>
 </head>
 <body>
   <a class="skip" href="#content" id="skip-content">Przejdź do treści</a>
   <div class="layout">
     <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#home" aria-label="CyberAudit Studio, panel główny"><span class="logo-mark">C<span>✓</span></span><span>CyberAudit <b>STUDIO <i>2.3</i></b></span></a>
-      <div class="sidebar-caption">PRZESTRZEŃ AUDYTORA</div>
-      <nav id="main-nav" aria-label="Nawigacja">
-        <a href="#home" data-view="home"><span class="nav-glyph">◫</span> Pulpit</a>
-        <a href="#modules" data-view="modules"><span class="nav-glyph">⚙</span> Zakres audytu</a>
-        <a href="#prepare" data-view="prepare"><span class="nav-glyph">☷</span> Przygotowanie i wywiad</a>
-        <a href="#audit" data-view="audit"><span class="nav-glyph">✓</span> Pytania i oceny</a>
-        <a href="#evidence" data-view="evidence"><span class="nav-glyph">▧</span> Dowody</a>
-        <a href="#findings" data-view="findings"><span class="nav-glyph">⚑</span> Ustalenia i działania</a>
-        <a href="#report" data-view="report"><span class="nav-glyph">▤</span> Raport</a>
+      <a class="brand" href="#home" aria-label="CyberAudit Studio, panel główny"><span class="logo-mark">C<span>✓</span></span><span>CyberAudit <b>STUDIO <i>2.6</i></b></span></a>
+      <nav id="main-nav" aria-label="Nawigacja audytu">
+        <a href="#home" data-view="home"><span class="nav-glyph" aria-hidden="true">⌂</span> Pulpit</a>
+        <a href="#projects" data-view="projects"><span class="nav-glyph" aria-hidden="true">▤</span> Projekty</a>
+        <div class="nav-section" role="group" aria-labelledby="nav-prepare">
+          <p id="nav-prepare">Przygotowanie</p>
+          <a href="#intake" data-view="intake"><span class="nav-glyph" aria-hidden="true">◎</span> Rozpoznanie firmy</a>
+          <a href="#modules" data-view="modules"><span class="nav-glyph" aria-hidden="true">≡</span> Zakres audytu</a>
+          <a href="#prepare" data-view="prepare"><span class="nav-glyph" aria-hidden="true">☷</span> Wywiad i materiały</a>
+        </div>
+        <div class="nav-section" role="group" aria-labelledby="nav-run">
+          <p id="nav-run">Ocena i wyniki</p>
+          <a href="#audit" data-view="audit"><span class="nav-glyph" aria-hidden="true">✓</span> Pytania i oceny</a>
+          <a href="#evidence" data-view="evidence"><span class="nav-glyph" aria-hidden="true">▧</span> Dowody</a>
+          <a href="#findings" data-view="findings"><span class="nav-glyph" aria-hidden="true">⚑</span> Ustalenia i działania</a>
+          <a href="#report" data-view="report"><span class="nav-glyph" aria-hidden="true">▤</span> Raport</a>
+        </div>
         <details class="nav-group" id="technical-tools">
           <summary>Narzędzia szczegółowe</summary>
           <a href="#setup" data-view="setup">Konfigurator planu</a>
@@ -39,38 +51,46 @@
           <a href="#criteria" data-view="criteria">Macierz wymagań</a>
           <a href="#library" data-view="library">Formularze i wzory</a>
         </details>
+        <a href="#resources" data-view="resources"><span class="nav-glyph" aria-hidden="true">▧</span> Materiały pomocnicze</a>
         <details class="nav-group" id="help-tools">
-          <summary>Pomoc</summary>
+          <summary>Pomoc i źródła</summary>
           <a href="#help" data-view="help">Jak audytować?</a>
           <a href="#glossary" data-view="glossary">Słowniczek</a>
           <a href="#sources" data-view="sources">Źródła</a>
         </details>
       </nav>
-      <div class="sidebar-foot"><p><span class="dot"></span> Praca bez internetu • dane w przeglądarce</p><small>Bez serwera. Bez telemetrii.<br>Nie wpisuj haseł ani sekretów.<br>Daty weryfikacji w zakładce Źródła</small></div>
+      <div class="sidebar-foot"><p><span class="dot"></span> Praca lokalna</p><small>Dane na tym urządzeniu</small></div>
     </aside>
     <div class="main-frame">
       <header class="topbar">
         <button type="button" class="icon-button mobile-menu" id="menu-toggle" aria-label="Menu" aria-controls="sidebar" aria-expanded="false">☰</button>
-        <div class="project-header"><strong id="active-project">Projekt bez nazwy</strong><small><span id="app-version">Wersja 2.3</span> · <span id="breadcrumb-text">Pulpit</span> <span id="demo-badge" class="chip chip-warn" hidden>Ćwiczenie</span></small></div>
+        <div class="project-header"><small id="breadcrumb-text">Pulpit</small><strong id="active-project">Wybierz projekt</strong></div>
+        <span id="demo-badge" class="chip chip-warn" hidden>Ćwiczenie</span>
         <div class="topbar-right">
-          <a class="btn btn-light btn-sm" href="#projects">Projekty</a>
-          <button id="top-export" class="btn btn-light btn-sm" type="button">↓ Kopia JSON</button><button id="top-pdf" class="btn btn-accent btn-sm" type="button">Raport PDF</button></div>
+          <details class="storage-panel" id="storage-details">
+            <summary><span class="save-dot" aria-hidden="true"></span><span id="save-short" role="status">Zapis lokalny</span></summary>
+            <div class="storage-popover">
+              <p id="save-indicator" tabindex="-1"></p>
+              <p id="changes-since-export"></p>
+              <p id="storage-usage"></p>
+              <meter id="storage-meter" aria-labelledby="storage-usage" min="0" max="5242880" high="4194304" optimum="0" hidden></meter>
+              <p class="storage-note" id="file-storage-warning" hidden>Przeglądarka może współdzielić pamięć plików otwieranych z dysku. Sprawdź nazwę projektu przed edycją.</p>
+              <div class="button-row">
+                <button id="top-export" class="btn btn-light btn-sm" type="button">Pobierz kopię JSON</button>
+                <button class="btn btn-light btn-sm" type="button" id="last-copy-download" hidden>Pobierz ostatnią kopię</button>
+              </div>
+              <small id="app-version">Wersja 2.6</small>
+            </div>
+          </details>
+          <button id="top-pdf" class="btn btn-accent btn-sm" type="button">Raport PDF</button>
+        </div>
       </header>
+      <button id="menu-backdrop" class="menu-backdrop" type="button" aria-label="Zamknij menu" tabindex="-1" hidden></button>
       <main id="content" tabindex="-1">
-        <section class="storage-panel" aria-label="Zapis i kopie projektu">
-          <div class="storage-status">
-            <p id="save-indicator" role="status" tabindex="-1"></p>
-            <p id="changes-since-export"></p>
-          </div>
-          <p class="backup-reminder" id="backup-reminder" hidden>Pobierz kopię JSON, aby zachować ostatnie zmiany.</p>
-          <div class="storage-status">
-            <span id="storage-usage"></span>
-            <meter id="storage-meter" aria-labelledby="storage-usage" min="0" max="5242880" high="4194304" optimum="0" hidden></meter>
-          </div>
-          <p class="backup-reminder" id="storage-warning" role="status" hidden>Pamięć przeglądarki jest prawie pełna. Pobierz kopię JSON.</p>
-          <p class="storage-note" id="file-storage-warning" hidden>Przy otwieraniu plików bezpośrednio z dysku niektóre przeglądarki mogą zapisywać różne kopie Studio w tej samej pamięci. Sprawdź nazwę projektu przed edycją.</p>
-          <button class="btn btn-light btn-sm" type="button" id="last-copy-download" hidden>Pobierz ostatnią kopię</button>
-        </section>
+        <div class="storage-notices" aria-live="polite">
+          <p class="backup-reminder" id="backup-reminder" hidden>Pobierz kopię JSON w menu zapisu, aby zachować ostatnie zmiany.</p>
+          <p class="backup-reminder" id="storage-warning" hidden>Pamięć przeglądarki jest prawie pełna. Pobierz kopię JSON.</p>
+        </div>
         <section class="storage-recovery" id="recovery-panel" aria-labelledby="recovery-heading" hidden>
           <h2 id="recovery-heading">Odzyskiwanie projektu</h2>
           <p id="recovery-message" role="alert"></p>
@@ -80,29 +100,53 @@
           </div>
         </section>
         <section class="view" id="view-home" aria-labelledby="home-heading">
+          <div class="dashboard-intro">
+            <div>
+              <h1 id="home-heading">Pulpit audytu</h1>
+              <p>Zaplanuj przegląd firmy, sprawdź zabezpieczenia i zamień ustalenia w konkretne działania.</p>
+              <div class="button-row">
+                <a class="btn btn-accent" id="continue-audit" href="#modules" hidden>Kontynuuj audyt</a>
+                <button class="btn btn-accent" id="home-new" type="button" data-new>Nowy audyt</button>
+                <a class="btn btn-light" href="#intake">Rozpoznaj potrzeby firmy</a>
+              </div>
+            </div>
+            <dl class="dashboard-stats" id="home-stats" hidden></dl>
+          </div>
+          <section class="home-workflow space-top" aria-labelledby="guide-heading">
+            <h2 id="guide-heading">Przebieg audytu</h2>
+            <div id="guide-steps" class="guide-grid"></div>
+          </section>
+          <section class="panel home-demo space-top" aria-labelledby="demo-heading">
+            <div><h2 id="demo-heading">Audyt próbny</h2><p>Zobacz wypełniony audyt albo oceń fikcyjną firmę samodzielnie i porównaj odpowiedzi z kluczem.</p></div>
+            <div class="button-row"><button data-open-showcase type="button" class="btn btn-light">Otwórz wypełniony przykład</button><button id="open-demo" type="button" class="btn btn-light">Rozpocznij ćwiczenie</button><button id="delete-demo" type="button" class="btn btn-outline-danger" hidden>Usuń ćwiczenie</button></div>
+          </section>
+        </section>
+        <section class="view" id="view-intake" aria-labelledby="intake-heading">
           <div class="page-head">
-            <h1 id="home-heading">Pulpit audytu</h1>
-            <div class="button-row"><button class="btn btn-accent" type="button" data-new>Nowy audyt</button><a class="btn btn-accent" id="continue-audit" href="#modules" hidden>Kontynuuj audyt</a><a class="btn btn-light" href="#projects">Otwórz listę projektów</a></div>
+            <h1 id="intake-heading">Rozpoznanie firmy</h1>
+            <p>Zbierz dane przed audytem. Studio wskaże prawdopodobną kwalifikację w Polsce, pytania do wyjaśnienia i moduły pasujące do firmy.</p>
+            <p class="storage-note" id="intake-context"></p>
+            <div class="button-row">
+              <button type="button" class="btn btn-light btn-sm" id="intake-standalone" hidden>Rozpoznaj nową firmę</button>
+              <button type="button" class="btn btn-light btn-sm" id="intake-project" hidden>Wróć do rozpoznania projektu</button>
+            </div>
           </div>
-          <div id="learning-home">
-            <section class="panel space-top" id="learning-guide" aria-labelledby="guide-heading">
-              <h2 id="guide-heading">Audyt krok po kroku</h2>
-              <p id="guide-intro">Ustal, co obejmie audyt, i potwierdź zgodę. Potem zbierz dowody i zapisz wyniki.</p>
-              <ol id="guide-steps" class="guide-steps"></ol>
-              <div class="button-row"><button id="guide-prev" type="button" class="btn btn-light">Poprzedni krok</button><a id="guide-link" class="btn btn-accent" href="#audit">Przejdź do tego kroku</a><button id="guide-next" type="button" class="btn btn-light">Następny krok</button></div>
-            </section>
-            <section class="panel space-top" aria-labelledby="demo-heading">
-              <h2 id="demo-heading">Ćwiczenie na fikcyjnej firmie</h2>
-              <p>Przećwicz ocenianie dokumentów i odpowiedzi na przykładzie firmy zatrudniającej 10 osób.</p>
-              <div class="button-row"><button id="open-demo" type="button" class="btn btn-accent">Otwórz projekt demonstracyjny</button><button id="delete-demo" type="button" class="btn btn-outline-danger" hidden>Usuń projekt demonstracyjny</button></div>
-            </section>
-          </div>
+          <nav class="section-links" aria-label="Sekcje rozpoznania">
+            <a href="#intake/company">Firma i działalność</a><a href="#intake/size">Wielkość i wyjątki</a>
+            <a href="#intake/systems">Systemy i dane</a><a href="#intake/auditor">Ocena audytora</a>
+          </nav>
+          <form id="intake-form" autocomplete="off"></form>
+          <section id="intake-result" class="space-top" aria-labelledby="intake-result-heading" hidden>
+            <h2 id="intake-result-heading" tabindex="-1">Wynik rozpoznania</h2>
+            <div id="intake-result-body"></div>
+            <p class="storage-note space-top">Podstawa reguł sprawdzona 1 grudnia 2026 r. Zweryfikuj aktualny stan prawa na dzień samoidentyfikacji i planowanego audytu.</p>
+          </section>
         </section>
         <section class="view" id="view-modules" aria-labelledby="modules-heading">
           <div class="page-head"><h1 id="modules-heading">Zakres audytu</h1><p>Wybierz, co chcesz sprawdzić. Możesz połączyć audyt podstawowy, przeglądy tematyczne i moduły gotowości.</p></div>
           <section class="panel" id="learning-scope" aria-labelledby="learning-scope-heading">
             <h2 id="learning-scope-heading">Zakres i zgoda</h2>
-            <p id="learning-scope-text"></p>
+            <p id="learning-scope-text"></p><p><a href="#intake">Sprawdź rozpoznanie firmy i sugerowane moduły</a></p>
             <button type="button" class="btn btn-light btn-sm" id="edit-project">Edytuj dane i zakres</button>
             <label class="field space-top">Zgoda na przegląd <input id="learning-consent" maxlength="300" placeholder="Np. zgoda właściciela, data i numer dokumentu"></label>
           </section>
@@ -114,7 +158,7 @@
           </div>
         </section>
         <section class="view" id="view-prepare" aria-labelledby="prepare-heading">
-          <div class="page-head"><h1 id="prepare-heading">Przygotowanie i wywiad</h1><p>Zacznij od krótkiej rozmowy z właścicielem firmy oraz z osobą lub dostawcą odpowiedzialnym za IT.</p></div>
+          <div class="page-head"><h1 id="prepare-heading">Wywiad i materiały</h1><p>Ustal priorytety z kierownictwem. Z właścicielami usług i IT dobierz próbę do sprawdzenia.</p></div>
           <div class="two-grid">
             <section class="panel">
               <h2>Agenda pierwszej rozmowy</h2>
@@ -129,8 +173,8 @@
               <h2>Materiały i próba</h2>
               <ul>
                 <li>Poproś o spis usług, urządzeń i dostawców oraz o wykaz ról administracyjnych.</li>
-                <li>Zbierz raporty MFA i aktualizacji, zapis ostatniego odtworzenia z kopii oraz aktualną procedurę zgłaszania incydentów.</li>
-                <li>Dobierz próbkę z uzgodnionego zakresu, np. kluczową usługę, kilka kont i laptopów. Zapisz okres i ograniczenia doboru.</li>
+                <li data-context-help>Zbierz raporty MFA i aktualizacji, zapis ostatniego odtworzenia z kopii oraz aktualną procedurę zgłaszania incydentów.</li>
+                <li data-context-help>Dobierz próbkę z uzgodnionego zakresu, np. kluczową usługę, kilka kont i laptopów. Zapisz okres i ograniczenia doboru.</li>
               </ul>
               <p>Porównaj odpowiedzi z dokumentami lub widokiem ustawień. W rejestrze zapisuj identyfikator, źródło, datę i bezpieczne odwołanie.</p>
               <a href="#evidence">Otwórz rejestr dowodów</a>
@@ -157,8 +201,15 @@
           <ul id="project-list" class="project-list"></ul>
         </section>
         <section class="view" id="view-audit" aria-labelledby="audit-heading">
-          <div class="page-head"><h1 id="audit-heading">Pytania i oceny</h1><p>Odpowiadaj na podstawie rozmów, dokumentów i ustawień dostępnych do odczytu. Podawaj identyfikatory dowodów i metadane.</p></div>
-          <div id="audit-programs" class="toolbar"></div><p id="paused-module-note" class="notice-mini" hidden>Ten moduł jest wyłączony z bieżącego zakresu. Jego oceny są nadal dostępne.</p>
+          <div class="page-head"><h1 id="audit-heading">Pytania i oceny</h1><p>Porównaj stan firmy z celem pytania i zapisz dowód.</p></div>
+          <div class="toolbar question-toolbar">
+            <div id="audit-programs" class="question-program"></div>
+            <div id="question-toolbar" class="question-filters" hidden>
+              <label class="field">Obszar <select id="question-area"></select></label>
+              <label class="field">Ocena <select id="question-filter"></select></label>
+            </div>
+          </div>
+          <p id="paused-module-note" class="notice-mini" hidden>Ten moduł jest wyłączony z bieżącego zakresu. Jego oceny są nadal dostępne.</p>
           <section class="panel space-top" id="demo-materials" aria-labelledby="demo-materials-heading" hidden>
             <h2 id="demo-materials-heading">Materiały fikcyjnej firmy</h2>
             <div id="demo-documents"></div>
@@ -166,10 +217,6 @@
             <div id="answer-key" class="space-top" hidden></div>
           </section>
           <div id="learning-summary" class="panel space-top" hidden></div>
-          <div id="question-toolbar" class="toolbar space-top" hidden>
-            <label class="field">Obszar <select id="question-area"></select></label>
-            <label class="field">Ocena <select id="question-filter"></select></label>
-          </div>
           <datalist id="question-evidence-list"></datalist>
           <p id="question-message" role="status" class="storage-note"></p>
           <div id="questions"></div>
@@ -179,40 +226,78 @@
           <dl id="glossary-terms" class="panel glossary-terms"></dl>
         </section>
         <section class="view" id="view-setup" aria-labelledby="setup-heading">
-          <div class="page-head"><div class="kicker">Zakres audytu</div><h1 id="setup-heading">Konfigurator audytu</h1><p>Najpierw zdefiniuj <b>po co</b> audytujesz i <b>jakie wymagania</b> chcesz ocenić. Możesz zrobić jedynie przegląd KSC/NIS2, wybrane zagadnienia lub sprawdzenie zmian po wcześniejszym audycie.</p></div>
+          <div class="page-head"><h1 id="setup-heading">Konfigurator audytu</h1><p>Najpierw zdefiniuj <b>po co</b> audytujesz i <b>jakie wymagania</b> chcesz ocenić. Możesz zrobić jedynie przegląd KSC/NIS2, wybrane zagadnienia lub sprawdzenie zmian po wcześniejszym audycie.</p></div>
+          <nav class="section-links" aria-label="Sekcje konfiguratora"><a href="#setup/profile">Profil startowy</a><a href="#setup/context">Dane i kryteria</a><a href="#setup/scope">Obszary i granice</a></nav>
           <div class="setup-banner" id="setup-summary"></div><div class="metric-row space-top" id="dashboard-metrics"></div><details class="panel space-top"><summary>Postęp według etapów</summary><div id="dashboard-stages"></div></details>
-          <div class="panel space-top"><div class="panel-title"><h2>1. Wybierz profil startowy</h2><span class="chip">możesz zmienić później</span></div><div id="setup-presets" class="preset-compact"></div></div>
-          <div class="two-grid space-top">
-            <div class="panel"><h2>2. Cel i organizacja</h2><div class="field"><label for="cfg-name">Nazwa audytu / identyfikator</label><input id="cfg-name" placeholder="Np. AUD-2026-07 / przegląd NIS2"></div><div class="field"><label for="cfg-org">Audytowana organizacja</label><input id="cfg-org" placeholder="Firma lub jednostka"></div><div class="field"><label for="cfg-lead">Audytor wiodący / zespół</label><input id="cfg-lead" placeholder="Imię / rola"></div><div class="field"><label for="cfg-sponsor">Osoba zlecająca / właściciel audytu</label><input id="cfg-sponsor" placeholder="Osoba zatwierdzająca zakres"></div><div class="field"><label for="cfg-type">Rodzaj badania</label><select id="cfg-type"><option value="discovery">Audyt wstępny / rozpoznanie</option><option value="compliance">Audyt zgodności / gap assessment</option><option value="integrated">Przekrojowy: wstępny + docelowy</option><option value="technical">Ocena techniczna</option><option value="retest">Sprawdzenie po zmianach</option></select></div><div class="field"><label for="cfg-depth">Głębokość</label><select id="cfg-depth"><option value="quick">Szybki przegląd (ograniczony zakres)</option><option value="standard">Standardowy, na próbce</option><option value="deep">Pogłębiony / szeroki zakres</option></select><small>Głębokość zmienia liczbę zadań i oczekiwaną dokumentację, lecz nie zastępuje kwalifikacji prawnej.</small></div><div class="field"><label for="cfg-size">Złożoność organizacji</label><select id="cfg-size"><option value="small">Mała / pojedyncza lokalizacja</option><option value="medium">Średnia / wiele systemów</option><option value="large">Duża / wiele lokalizacji i dostawców</option></select></div></div>
-            <div class="panel"><h2>3. Podstawy audytu i standardy</h2><p class="muted">Zaznacz te, względem których chcesz zebrać i ocenić dowody. Obowiązywanie prawa potwierdza osobna analiza.</p><div id="standard-options" class="choice-list"></div><div class="thin-divider"></div><div class="field"><label for="cfg-legal">Status KSC podmiotu (wynik kwalifikacji, nie automatyczna decyzja)</label><select id="cfg-legal"><option value="unknown">Nieustalony / do weryfikacji</option><option value="key">Podmiot kluczowy (potwierdzono)</option><option value="important">Podmiot ważny (potwierdzono)</option><option value="none">Nie podlega KSC (udokumentowano)</option></select></div><div class="field"><label for="cfg-legal-evidence">Podstawa i autor kwalifikacji</label><textarea id="cfg-legal-evidence" rows="2" placeholder="Podstawa prawna, sektor, data, decyzja o zgodności"></textarea></div><div class="notice-mini">NIS2 jest dyrektywą. Dla organizacji w Polsce weryfikuj przede wszystkim ustawę o KSC oraz właściwe akty wykonawcze. Wybór ISO oznacza przegląd orientacyjny; do pełnego audytu potrzebna jest aktualna, legalna kopia normy.</div></div>
+          <div class="panel space-top" id="setup-profile"><h2>Profil startowy</h2><div id="setup-presets" class="preset-compact"></div></div>
+          <div class="two-grid space-top" id="setup-context">
+            <div class="panel"><h2>Cel i organizacja</h2><div class="field"><label for="cfg-name">Nazwa audytu / identyfikator</label><input id="cfg-name" placeholder="Np. AUD-2026-07 / przegląd NIS2"></div><div class="field"><label for="cfg-org">Audytowana organizacja</label><input id="cfg-org" placeholder="Firma lub jednostka"></div><div class="field"><label for="cfg-lead">Audytor wiodący / zespół</label><input id="cfg-lead" placeholder="Imię / rola"></div><div class="field"><label for="cfg-sponsor">Osoba zlecająca / właściciel audytu</label><input id="cfg-sponsor" placeholder="Osoba zatwierdzająca zakres"></div><div class="field"><label for="cfg-type">Rodzaj badania</label><select id="cfg-type"><option value="discovery">Audyt wstępny / rozpoznanie</option><option value="compliance">Audyt zgodności / gap assessment</option><option value="integrated">Przekrojowy: wstępny + docelowy</option><option value="technical">Ocena techniczna</option><option value="retest">Sprawdzenie po zmianach</option></select></div><div class="field"><label for="cfg-depth">Głębokość</label><select id="cfg-depth"><option value="quick">Szybki przegląd (ograniczony zakres)</option><option value="standard">Standardowy, na próbce</option><option value="deep">Pogłębiony / szeroki zakres</option></select><small>Głębokość zmienia liczbę zadań i oczekiwaną dokumentację, lecz nie zastępuje kwalifikacji prawnej.</small></div><div class="field"><label for="cfg-size">Złożoność organizacji</label><select id="cfg-size"><option value="small">Mała / pojedyncza lokalizacja</option><option value="medium">Średnia / wiele systemów</option><option value="large">Duża / wiele lokalizacji i dostawców</option></select></div></div>
+            <div class="panel"><h2>Podstawy audytu i standardy</h2><p class="muted">Zaznacz te, względem których chcesz zebrać i ocenić dowody. Obowiązywanie prawa potwierdza osobna analiza.</p><div id="standard-options" class="choice-list"></div><div class="thin-divider"></div><div class="field"><label for="cfg-legal">Status KSC podmiotu (wynik kwalifikacji, nie automatyczna decyzja)</label><select id="cfg-legal"><option value="unknown">Nieustalony / do weryfikacji</option><option value="key">Podmiot kluczowy (potwierdzono)</option><option value="important">Podmiot ważny (potwierdzono)</option><option value="none">Nie podlega KSC (udokumentowano)</option></select></div><div class="field"><label for="cfg-legal-evidence">Podstawa i autor kwalifikacji</label><textarea id="cfg-legal-evidence" rows="2" placeholder="Podstawa prawna, sektor, data, decyzja o zgodności"></textarea></div><div class="notice-mini">NIS2 jest dyrektywą. Dla organizacji w Polsce weryfikuj przede wszystkim ustawę o KSC oraz właściwe akty wykonawcze. Wybór ISO oznacza przegląd orientacyjny; do pełnego audytu potrzebna jest aktualna, legalna kopia normy.</div></div>
           </div>
-          <div class="two-grid space-top"><div class="panel"><h2>4. Obszary, które obejmujesz</h2><p class="muted">Wybierz tylko potrzebne domeny. Zaznaczenie KSC i samego IAM pozwala przeprowadzić celowany audyt dostępu.</p><div id="topic-options" class="topic-grid"></div><div class="thin-divider"></div><h3>Środowiska specjalne</h3><div id="tech-options" class="choice-list"></div></div><div class="panel"><h2>5. Granice badania i poprzednie ustalenia</h2><div class="field"><label for="cfg-scope">Zakres objęty audytem</label><textarea id="cfg-scope" rows="3" placeholder="Jednostki, lokalizacje, domeny, usługi, okres"></textarea></div><div class="field"><label for="cfg-exclusions">Wyłączenia i ich uzasadnienie</label><textarea id="cfg-exclusions" rows="2" placeholder="Co nie jest badane i dlaczego"></textarea></div><div class="field"><label for="cfg-period">Okres poddawany ocenie</label><input id="cfg-period" placeholder="Np. 01.01.2026 - 31.10.2026"></div><div class="field"><label for="cfg-previous">Poprzedni raport / zmiana (do sprawdzenia zmian)</label><input id="cfg-previous" placeholder="AUD-2025-18; CHG-223"></div><div class="field"><label for="cfg-targets">Identyfikatory zadań do ponownego sprawdzenia</label><textarea id="cfg-targets" rows="2" placeholder="Np. F23, F32, F44; każde ID oddziel przecinkiem"></textarea><small>Do ponownego sprawdzenia wybierz konkretne zadania. Poza nimi pozostają kroki obowiązkowe dla rzetelnej dokumentacji.</small></div></div></div>
+          <div class="two-grid space-top" id="setup-scope"><div class="panel"><h2>Obszary, które obejmujesz</h2><p class="muted">Wybierz tylko potrzebne domeny. Zaznaczenie KSC i samego IAM pozwala przeprowadzić celowany audyt dostępu.</p><div id="topic-options" class="topic-grid"></div><div class="thin-divider"></div><h3>Środowiska specjalne</h3><div id="tech-options" class="choice-list"></div></div><div class="panel"><h2>Granice badania i poprzednie ustalenia</h2><div class="field"><label for="cfg-scope">Zakres objęty audytem</label><textarea id="cfg-scope" rows="3" placeholder="Jednostki, lokalizacje, domeny, usługi, okres"></textarea></div><div class="field"><label for="cfg-exclusions">Wyłączenia i ich uzasadnienie</label><textarea id="cfg-exclusions" rows="2" placeholder="Co nie jest badane i dlaczego"></textarea></div><div class="field"><label for="cfg-period">Okres poddawany ocenie</label><input id="cfg-period" placeholder="Np. 01.01.2026 - 31.10.2026"></div><div class="field"><label for="cfg-previous">Poprzedni raport / zmiana (do sprawdzenia zmian)</label><input id="cfg-previous" placeholder="AUD-2025-18; CHG-223"></div><div class="field"><label for="cfg-targets">Identyfikatory zadań do ponownego sprawdzenia</label><textarea id="cfg-targets" rows="2" placeholder="Np. F23, F32, F44; każde ID oddziel przecinkiem"></textarea><small>Do ponownego sprawdzenia wybierz konkretne zadania. Poza nimi pozostają kroki obowiązkowe dla rzetelnej dokumentacji.</small></div></div></div>
           <div class="bottom-action space-top"><div><b>Twój plan jest przeliczany na bieżąco.</b><p class="muted">Możesz także indywidualnie dodać lub usunąć zadania w następnym kroku.</p></div><a href="#plan" class="btn btn-accent">Przejdź do planu i list kontrolnych →</a></div>
         </section>
         <section class="view" id="view-plan" aria-labelledby="plan-heading">
-          <div class="page-head"><div class="kicker">Sprawdzanie w praktyce</div><h1 id="plan-heading">Plan pracy i listy kontrolne</h1><p>Otwórz zadanie, wykonaj sugerowane kroki i zapisz dowody. Status wykonania zadania jest niezależny od oceny zgodności, dzięki czemu „sprawdzono” nie oznacza automatycznie „zgodne”.</p></div>
+          <div class="page-head"><h1 id="plan-heading">Plan pracy i listy kontrolne</h1><p>Otwórz zadanie, wykonaj sugerowane kroki i zapisz dowody. Status wykonania zadania jest niezależny od oceny zgodności, dzięki czemu „sprawdzono” nie oznacza automatycznie „zgodne”.</p></div>
           <div class="plan-overview" id="plan-overview"></div>
           <div class="toolbar"><div class="field"><label for="task-search">Szukaj po tytule, ID lub wymaganiach</label><input id="task-search" type="search" placeholder="Np. MFA, kopia zapasowa, F23"></div><div class="field"><label for="task-filter">Pokazuj</label><select id="task-filter"><option value="all">Wszystkie w planie</option><option value="pending">Niedokończone</option><option value="blocked">Blokady i braki dowodów</option><option value="issues">Niezgodności / częściowe</option></select></div><label class="inline-check"><input type="checkbox" id="show-all-tasks"> Pokaż także zadania poza planem</label></div>
           <div id="stage-list" class="stages"></div>
         </section>
-        <section class="view" id="view-criteria" aria-labelledby="criteria-heading"><div class="page-head"><div class="kicker">Ocena wymagań</div><h1 id="criteria-heading">Macierz wymagań</h1><p>Przypisz osobną ocenę każdemu punktowi kontrolnemu. Połączenia z zadaniami są <b>podpowiedzią do doboru dowodów</b>; nie są pełnym mapowaniem wszystkich klauzul i załączników.</p></div><div class="caution" id="criteria-warning"></div><div class="toolbar"><div class="field"><label for="req-search">Szukaj kryterium</label><input id="req-search" type="search" placeholder="Art. 21, kopia zapasowa, SoA…"></div><div class="field"><label for="req-filter">Filtr</label><select id="req-filter"><option value="all">Wszystkie wybrane kryteria</option><option value="open">Niesprawdzone</option><option value="gaps">Częściowe, niezgodne, brak dowodu</option></select></div></div><label class="inline-check criteria-show-all"><input id="show-all-criteria" type="checkbox"> Pokaż także kryteria wyłączone z programu lub niewybrane w reteście</label><div id="requirements-list" class="requirements-list"></div></section>
-        <section class="view" id="view-evidence" aria-labelledby="evidence-heading"><div class="page-head"><div class="kicker">Dokumentacja dowodów</div><h1 id="evidence-heading">Rejestr dowodów</h1><p>Zapisuj <b>metadane i bezpieczne odwołania</b>. Dowody właściwe przechowuj w repozytorium firmy, zgodnie z uzgodnionymi zasadami poufności i retencji.</p></div><div class="two-grid"><form id="evidence-form" class="panel" autocomplete="off"><h2>Dodaj dowód do rejestru</h2><div class="form-grid"><div class="field"><label for="ev-id">ID dowodu</label><input id="ev-id" name="id" placeholder="Np. E-003" required></div><div class="field"><label for="ev-task">ID zadania</label><input id="ev-task" name="task" placeholder="F23"></div></div><div class="field"><label for="ev-title">Co potwierdza dowód?</label><input id="ev-title" name="title" placeholder="Zanonimizowany raport polityk MFA" required></div><div class="form-grid"><div class="field"><label for="ev-kind">Typ</label><select id="ev-kind" name="kind"><option>Dokument</option><option>Eksport konfiguracji</option><option>Zapis systemowy / log</option><option>Wywiad / protokół</option><option>Wynik testu</option><option>Inne</option></select></div><div class="field"><label for="ev-date">Data pozyskania</label><input type="date" id="ev-date" name="date"></div></div><div class="field"><label for="ev-location">Bezpieczna lokalizacja / referencja</label><input id="ev-location" name="location" placeholder="Repozytorium / AUD-123 / E-003"></div><div class="form-grid"><div class="field"><label for="ev-owner">Dostarczył / właściciel</label><input id="ev-owner" name="owner"></div><div class="field"><label for="ev-class">Klasyfikacja</label><select id="ev-class" name="classification"><option>Wewnętrzne</option><option>Poufne</option><option>Ściśle poufne (tylko metadane)</option><option>Publiczne</option></select></div></div><label class="inline-check"><input type="checkbox" name="verified"> Sprawdzono źródło i autentyczność</label><button class="btn btn-accent" type="submit">+ Zapisz dowód</button></form><div class="panel"><h2>Jak ocenić jakość dowodu?</h2><div class="micro-steps"><div><b>Wiarygodność</b><span>Właściciel źródła, podpis, log i spójna data.</span></div><div><b>Powiązanie</b><span>Kontrola i okres, których dotyczy materiał.</span></div><div><b>Reprezentatywność</b><span>Dobór próbki do populacji, krytyczności i okresu.</span></div><div><b>Bezpieczeństwo</b><span>Minimalizacja danych, bez sekretów, ograniczony dostęp.</span></div></div><div class="notice-mini">Pole „zweryfikowano” oznacza weryfikację pochodzenia dowodu. Nie oznacza, że kontrola przeszła test.</div></div></div><div class="panel space-top"><div class="panel-title"><h2>Indeks dowodów</h2><span id="evidence-count" class="chip"></span></div><div id="evidence-return" hidden class="notice-mini" role="status">Dowód zapisano i powiązano z oceną. <a id="evidence-return-link" href="#audit">Wróć do pytania</a></div><div id="evidence-table"></div></div></section>
-        <section class="view" id="view-findings" aria-labelledby="findings-heading"><div class="page-head"><div class="kicker">Ryzyko i poprawki</div><h1 id="findings-heading">Ustalenia i plan naprawczy</h1><p>Każde ustalenie powinno mieć kryterium, opis obserwacji, dowód, wpływ, właściciela oraz wykonalny plan działania. Ocena 5×5 jest przykładowa i wymaga dostosowania.</p></div><div class="two-grid"><form id="finding-form" class="panel" autocomplete="off"><h2>Nowe ustalenie</h2><div class="form-grid"><div class="field"><label for="fi-task">Zadanie</label><input id="fi-task" name="task" placeholder="F23"></div><div class="field"><label for="fi-criterion">Kryterium / podstawa</label><input id="fi-criterion" name="criterion" placeholder="NIS2 art. 21(2)(j), polityka"></div></div><div class="field"><label for="fi-title">Tytuł problemu</label><input id="fi-title" name="title" placeholder="Np. brak MFA dla części kont administratorów" required></div><div class="field"><label for="fi-observation">Obserwacja i zakres próby</label><textarea id="fi-observation" name="observation" rows="3" required placeholder="Co stwierdzono, na jakiej próbie i w jakim okresie?"></textarea></div><div class="field"><label for="fi-evidence">ID dowodów / referencje</label><input id="fi-evidence" name="evidence" placeholder="E-003, E-004"></div><div class="field"><label for="fi-impacttext">Możliwy wpływ na biznes</label><textarea id="fi-impacttext" name="impactText" rows="2" placeholder="Skutki utraty poufności, integralności, dostępności"></textarea></div><div class="form-grid"><div class="field"><label for="fi-likely">Prawdopodobieństwo 1-5</label><select id="fi-likely" name="likelihood"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div><div class="field"><label for="fi-impact">Wpływ 1-5</label><select id="fi-impact" name="impact"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div></div><div class="field"><label for="fi-action">Działanie naprawcze i kryterium zamknięcia</label><textarea id="fi-action" name="action" rows="3" placeholder="Co ma zostać wdrożone i jak to potem sprawdzisz?"></textarea></div><div class="form-grid"><div class="field"><label for="fi-owner">Odpowiedzialny</label><input id="fi-owner" name="owner"></div><div class="field"><label for="fi-due">Termin</label><input id="fi-due" name="due" type="date"></div></div><button type="submit" class="btn btn-accent">+ Dodaj ustalenie</button></form><div class="panel"><h2>Zasady oceny</h2><div class="risk-legend"><div><span class="risk-mark low"></span> 1-4 Niskie</div><div><span class="risk-mark med"></span> 5-9 Umiarkowane</div><div><span class="risk-mark high"></span> 10-16 Wysokie</div><div><span class="risk-mark critical"></span> 17-25 Krytyczne</div></div><p class="muted">Zapisz konkretne uzasadnienie ryzyka. Podwyższone ryzyko należy eskalować niezwłocznie zgodnie z ustalonymi zasadami, bez czekania na PDF. Formalną akceptację ryzyka podejmuje uprawniony właściciel.</p><div class="notice-mini">Brak dokumentu nie zawsze dowodzi, że kontrola działa źle. Odróżnij „nie oceniono” od „niezgodne”.</div></div></div><section class="panel space-top" aria-labelledby="followup-heading">
-          <h2 id="followup-heading">Działania według właściciela i terminu</h2>
+        <section class="view" id="view-criteria" aria-labelledby="criteria-heading"><div class="page-head"><h1 id="criteria-heading">Macierz wymagań</h1><p>Przypisz osobną ocenę każdemu punktowi kontrolnemu. Połączenia z zadaniami są <b>podpowiedzią do doboru dowodów</b>; nie są pełnym mapowaniem wszystkich klauzul i załączników.</p></div><div class="caution" id="criteria-warning"></div><div class="toolbar"><div class="field"><label for="req-search">Szukaj kryterium</label><input id="req-search" type="search" placeholder="Art. 21, kopia zapasowa, SoA…"></div><div class="field"><label for="req-filter">Filtr</label><select id="req-filter"><option value="all">Wszystkie wybrane kryteria</option><option value="open">Niesprawdzone</option><option value="gaps">Częściowe, niezgodne, brak dowodu</option></select></div></div><label class="inline-check criteria-show-all"><input id="show-all-criteria" type="checkbox"> Pokaż także kryteria wyłączone z programu lub niewybrane w reteście</label><div id="requirements-list" class="requirements-list"></div></section>
+        <section class="view" id="view-evidence" aria-labelledby="evidence-heading">
+          <div class="page-head view-actions"><div><h1 id="evidence-heading">Dowody</h1><p>Prowadź rejestr źródeł i bezpiecznych odwołań do materiałów.</p></div><a class="btn btn-accent" href="#evidence/new">Dodaj dowód</a></div>
+          <section class="panel">
+            <div class="panel-title"><h2>Rejestr dowodów</h2><span id="evidence-count" class="chip"></span></div>
+            <div id="evidence-return" hidden class="notice-mini" role="status">Dowód powiązano z oceną. <a id="evidence-return-link" href="#audit">Wróć do pytania</a></div>
+            <div id="evidence-table"></div>
+          </section>
+          <section class="panel space-top" id="showcase-excerpts" aria-labelledby="showcase-excerpts-heading" hidden>
+            <h2 id="showcase-excerpts-heading">Fragmenty fikcyjnych materiałów</h2>
+            <div id="showcase-excerpt-list"></div>
+          </section>
+          <details class="panel collapsible-panel space-top" id="evidence-editor">
+            <summary>Nowy dowód</summary>
+            <p class="storage-note">Zapisz źródło, datę, zakres próby i odwołanie. Materiał przechowuj w repozytorium firmy. Weryfikacja dotyczy pochodzenia dowodu.</p>
+            <form id="evidence-form" autocomplete="off"><div class="form-grid"><div class="field"><label for="ev-id">ID dowodu</label><input id="ev-id" name="id" placeholder="Np. E-003" required></div><div class="field"><label for="ev-task">ID zadania</label><input id="ev-task" name="task" placeholder="F23"></div></div><div class="field"><label for="ev-title">Co potwierdza dowód?</label><input id="ev-title" name="title" placeholder="Zanonimizowany raport polityk MFA" required></div><div class="form-grid"><div class="field"><label for="ev-kind">Typ</label><select id="ev-kind" name="kind"><option>Dokument</option><option>Eksport konfiguracji</option><option>Zapis systemowy / log</option><option>Wywiad / protokół</option><option>Wynik testu</option><option>Inne</option></select></div><div class="field"><label for="ev-date">Data pozyskania</label><input type="date" id="ev-date" name="date"></div></div><div class="field"><label for="ev-location">Bezpieczna lokalizacja / referencja</label><input id="ev-location" name="location" placeholder="Repozytorium / AUD-123 / E-003"></div><div class="form-grid"><div class="field"><label for="ev-owner">Dostarczył / właściciel</label><input id="ev-owner" name="owner"></div><div class="field"><label for="ev-class">Klasyfikacja</label><select id="ev-class" name="classification"><option>Wewnętrzne</option><option>Poufne</option><option>Ściśle poufne (tylko metadane)</option><option>Publiczne</option></select></div></div><label class="inline-check"><input type="checkbox" name="verified"> Sprawdzono źródło i autentyczność</label><button class="btn btn-accent" type="submit">Zapisz dowód</button></form>
+          </details>
+        </section>
+        <section class="view" id="view-findings" aria-labelledby="findings-heading">
+          <div class="page-head view-actions"><div><h1 id="findings-heading">Ustalenia i działania</h1><p>Ustal wpływ, przypisz właściciela i sprawdź efekt poprawki.</p></div><a class="btn btn-accent" href="#findings/new">Dodaj ustalenie</a></div>
+          <nav class="section-links" aria-label="Widoki ustaleń"><a href="#findings/actions">Działania do wykonania</a><a href="#findings/records">Rejestr ustaleń</a></nav>
+          <section id="findings-actions" class="panel" aria-labelledby="followup-heading">
+          <h2 id="followup-heading">Działania do wykonania</h2>
           <div class="toolbar"><label class="field">Właściciel <select id="followup-owner"></select></label>
             <label class="field">Termin <select id="followup-period"><option value="open">Otwarte działania</option><option value="overdue">Po terminie</option><option value="soon">Od dziś do 7 dni</option><option value="missing">Bez terminu</option><option value="all">Wszystkie, także zamknięte</option></select></label></div>
           <p id="followup-count" class="storage-note" role="status"></p>
           <div id="followup-table"></div>
-        </section><div class="panel space-top"><div class="panel-title"><h2>Rejestr ustaleń i plan działań</h2><span class="chip" id="findings-count"></span></div><div id="findings-list"></div></div></section>
-        <section class="view" id="view-report" aria-labelledby="report-heading"><div class="page-head"><div class="kicker">Wyniki audytu</div><h1 id="report-heading">Raport dla klienta i PDF</h1><p>Przygotuj raport z pytań, dowodów i ustaleń. Format szczegółowy korzysta z planu pracy i macierzy wymagań.</p></div><div class="two-grid"><div class="panel"><h2>Treść i odbiorcy</h2><label class="field">Format raportu <select id="report-format"><option value="learning">Krótki raport z pytań</option><option value="auditor">Raport szczegółowy z planu</option></select></label><div class="field"><label for="rp-class">Klasyfikacja i odbiorcy</label><input id="rp-class" placeholder="Poufne / zarząd, właściciel IT, IOD"></div><div class="field" data-detailed-report hidden><label for="rp-method">Metoda i zasady doboru próby</label><textarea id="rp-method" rows="3" placeholder="Wywiady, przegląd dokumentów, próbki..."></textarea></div><div class="field"><label for="rp-summary">Podsumowanie dla kierownictwa</label><textarea id="rp-summary" rows="4" placeholder="Najważniejsze wnioski, skutki, decyzje..."></textarea></div><div class="field"><label for="rp-limits">Ograniczenia, braki dowodów, wyłączenia</label><textarea id="rp-limits" rows="3" placeholder="Zakres i pewność wniosków..."></textarea></div><div class="field" data-detailed-report hidden><label for="rp-conclusion">Rodzaj konkluzji</label><select id="rp-conclusion"><option value="none">Wnioski jeszcze niezatwierdzone</option><option value="limited">Ocena ograniczona / konieczne dalsze dowody</option><option value="gaps">W badanym zakresie stwierdzono niezgodności lub luki</option><option value="scoped">W badanej próbie nie stwierdzono istotnych odstępstw</option></select></div><div class="field" data-detailed-report hidden><label for="rp-approved">Zatwierdzający i data</label><input id="rp-approved" placeholder="Imię, funkcja, data lub «do zatwierdzenia»"></div><label class="inline-check" data-detailed-report hidden><input id="rp-appendix" type="checkbox" checked> Dołącz pełny aneks techniczny (każde zadanie i kroki)</label></div><div class="panel"><div data-detailed-report hidden><h2>Kontrola jakości przed wydaniem</h2><div id="quality-gates"></div></div><fieldset id="report-modules" class="report-modules">
+        </section>
+          <details class="panel collapsible-panel space-top" id="finding-editor">
+            <summary>Nowe ustalenie</summary>
+            <p class="storage-note">Podaj kryterium, obserwację, dowód i wpływ. Skala 5 × 5 służy do ustalania kolejności działań.</p>
+            <ul class="risk-legend" aria-label="Skala ryzyka"><li><span class="risk-mark low"></span>1–4 Niskie</li><li><span class="risk-mark med"></span>5–9 Umiarkowane</li><li><span class="risk-mark high"></span>10–16 Wysokie</li><li><span class="risk-mark critical"></span>17–25 Krytyczne</li></ul>
+            <form id="finding-form" autocomplete="off"><div class="form-grid"><div class="field"><label for="fi-task">Zadanie</label><input id="fi-task" name="task" placeholder="F23"></div><div class="field"><label for="fi-criterion">Kryterium / podstawa</label><input id="fi-criterion" name="criterion" placeholder="NIS2 art. 21(2)(j), polityka"></div></div><div class="field"><label for="fi-title">Tytuł problemu</label><input id="fi-title" name="title" placeholder="Np. brak MFA dla części kont administratorów" required></div><div class="field"><label for="fi-observation">Obserwacja i zakres próby</label><textarea id="fi-observation" name="observation" rows="3" required placeholder="Co stwierdzono, na jakiej próbie i w jakim okresie?"></textarea></div><div class="field"><label for="fi-evidence">ID dowodów / referencje</label><input id="fi-evidence" name="evidence" placeholder="E-003, E-004"></div><div class="field"><label for="fi-impacttext">Możliwy wpływ na biznes</label><textarea id="fi-impacttext" name="impactText" rows="2" placeholder="Skutki utraty poufności, integralności, dostępności"></textarea></div><div class="form-grid"><div class="field"><label for="fi-likely">Prawdopodobieństwo 1-5</label><select id="fi-likely" name="likelihood"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div><div class="field"><label for="fi-impact">Wpływ 1-5</label><select id="fi-impact" name="impact"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div></div><div class="field"><label for="fi-action">Działanie naprawcze i kryterium zamknięcia</label><textarea id="fi-action" name="action" rows="3" placeholder="Co ma zostać wdrożone i jak to potem sprawdzisz?"></textarea></div><div class="form-grid"><div class="field"><label for="fi-owner">Odpowiedzialny</label><input id="fi-owner" name="owner"></div><div class="field"><label for="fi-due">Termin</label><input id="fi-due" name="due" type="date"></div></div><button type="submit" class="btn btn-accent">Zapisz ustalenie</button></form>
+          </details>
+          <section class="panel space-top" id="findings-records"><div class="panel-title"><h2>Rejestr ustaleń</h2><span class="chip" id="findings-count"></span></div><div id="findings-list"></div></section>
+        </section>
+        <section class="view" id="view-report" aria-labelledby="report-heading"><div class="page-head"><h1 id="report-heading">Raport</h1><p>Wybierz zakres, dopisz wnioski i sprawdź podgląd przed eksportem.</p></div><div class="panel showcase-report" id="showcase-report" hidden><h2>Audyt przykładowy</h2><p>Raport jest już wypełniony. Porównaj opisaną lukę z oceną, dowodem i wynikiem ponownego sprawdzenia.</p>
+          <div class="section-links"><a href="#prepare">Notatki z wywiadu</a><a href="#audit/BAZ-1/BAZ-ACC-03">Ocena MFA w poczcie</a><a href="#evidence">Dowody i przykładowe materiały</a><a href="#findings">Ustalenia i działania</a></div>
+        </div><div class="report-layout"><div class="panel report-editor"><h2>Treść i odbiorcy</h2><label class="field">Format raportu <select id="report-format"><option value="learning">Krótki raport z pytań</option><option value="auditor">Raport szczegółowy z planu</option></select></label><div class="field"><label for="rp-class">Klasyfikacja i odbiorcy</label><input id="rp-class" placeholder="Poufne / zarząd, właściciel IT, IOD"></div><div class="field" data-detailed-report hidden><label for="rp-method">Metoda i zasady doboru próby</label><textarea id="rp-method" rows="3" placeholder="Wywiady, przegląd dokumentów, próbki..."></textarea></div><div class="field"><label for="rp-summary">Podsumowanie dla kierownictwa</label><textarea id="rp-summary" rows="4" placeholder="Najważniejsze wnioski, skutki, decyzje..."></textarea></div><div class="field"><label for="rp-limits">Ograniczenia, braki dowodów, wyłączenia</label><textarea id="rp-limits" rows="3" placeholder="Zakres i pewność wniosków..."></textarea></div><div class="field" data-detailed-report hidden><label for="rp-conclusion">Rodzaj konkluzji</label><select id="rp-conclusion"><option value="none">Wnioski jeszcze niezatwierdzone</option><option value="limited">Ocena ograniczona / konieczne dalsze dowody</option><option value="gaps">W badanym zakresie stwierdzono niezgodności lub luki</option><option value="scoped">W badanej próbie nie stwierdzono istotnych odstępstw</option></select></div><div class="field" data-detailed-report hidden><label for="rp-approved">Zatwierdzający i data</label><input id="rp-approved" placeholder="Imię, funkcja, data lub «do zatwierdzenia»"></div><label class="inline-check" data-detailed-report hidden><input id="rp-appendix" type="checkbox" checked> Dołącz pełny aneks techniczny (każde zadanie i kroki)</label></div><div class="panel report-options"><div data-detailed-report hidden><h2>Kontrola jakości przed wydaniem</h2><div id="quality-gates"></div></div><fieldset id="report-modules" class="report-modules">
             <legend>Moduły w krótkim raporcie</legend>
             <p class="storage-note">Każdy moduł ma osobny wynik. Raport zawiera także ustalenia bez przypisania do modułu. Lista dowodów obejmuje pozycje powiązane z tym zakresem.</p>
             <label class="field">Zakres raportu <select id="report-module-scope"><option value="all">Wszystkie włączone moduły</option><option value="active">Tylko otwarty moduł</option><option value="custom">Własny wybór modułów</option></select></label>
             <div id="report-module-options"></div>
-          </fieldset><div class="thin-divider"></div><div class="button-column"><button class="btn btn-accent" id="generate-pdf" type="button">▤ Generuj / zapisz PDF</button><button class="btn btn-light" id="download-html-report" type="button">↓ Pobierz samodzielny raport HTML</button><button class="btn btn-light" id="export-csv" type="button" data-detailed-report hidden>↓ Pobierz CSV zadań</button><button class="btn btn-light" id="export-json" type="button">↓ Kopia całego projektu JSON</button><a href="#projects" class="btn btn-light">Otwórz projekty i import JSON</a></div><div class="notice-mini">Aby zapisać PDF, wybierz w oknie drukowania <b>„Zapisz jako PDF”</b>. Działa bez internetu, bez przesyłania informacji na zewnętrzny serwer. Wyłącz nagłówki/stopki przeglądarki, jeśli chcesz czysty dokument.</div></div></div><div class="panel space-top report-preview-panel"><div class="panel-title"><h2>Podgląd raportu</h2><span class="chip">aktualne dane</span></div><div class="report-preview" id="report-preview"></div></div></section>
-        <section class="view" id="view-library" aria-labelledby="library-heading"><div class="page-head"><div class="kicker">Materiały do pobrania</div><h1 id="library-heading">Formularze, wzory i materiały</h1><p>Dziesięć edytowalnych formularzy PDF AcroForm i odpowiedniki Markdown. Można ich używać osobno od aplikacji, np. przy pracy w środowiskach z ograniczonym dostępem.</p></div><div id="docs-grid" class="docs-grid"></div><div class="caution"><b>Podpisy:</b> formularze nie zastępują podpisu elektronicznego, mandatów umownych ani urzędowych wzorów, jeśli w danej sprawie są wymagane.</div></section>
-        <section class="view" id="view-help" aria-labelledby="help-heading"><div class="page-head"><div class="kicker">Wskazówki do audytu</div><h1 id="help-heading">Jak korzystać i na co patrzeć?</h1><p>Praktyczne wskazówki dla początkujących i zespołów doświadczonych audytorów. Bez zamieniania profesjonalnej oceny na bezrefleksyjne odhaczanie.</p></div><div id="help-grid" class="help-grid"></div></section>
-        <section class="view" id="view-sources" aria-labelledby="sources-heading"><div class="page-head"><div class="kicker">ŹRÓDŁA / 04.11.2026</div><h1 id="sources-heading">Podstawy, źródła i zastrzeżenia</h1><p>Materiały pierwotne, oficjalne komunikaty i standardy. Odnośniki otwierają się po kliknięciu; aplikacja nie korzysta z połączenia internetowego podczas normalnej pracy.</p></div><div class="caution"><b>Aktualizuj przed audytem:</b> ustawa o KSC i akty wykonawcze, kryteria sektorowe, kwalifikacja podmiotu, umowy oraz licencjonowane normy. Sama macierz jest przewodnikiem i nie stanowi kompletnego opracowania każdego rozporządzenia lub normy.</div><div id="source-cards" class="sources-grid"></div></section>
+          </fieldset><div class="thin-divider"></div><div class="button-column"><button class="btn btn-accent" id="generate-pdf" type="button">Drukuj / zapisz PDF</button><button class="btn btn-light" id="download-html-report" type="button">Pobierz raport HTML</button><button class="btn btn-light" id="export-csv" type="button" data-detailed-report hidden>Pobierz CSV zadań</button><button class="btn btn-light" id="export-json" type="button">Pobierz kopię projektu JSON</button><a href="#projects" class="btn btn-light">Otwórz projekty</a></div><p class="storage-note">W oknie drukowania wybierz <b>„Zapisz jako PDF”</b>.</p></div><div class="panel report-preview-panel"><div class="panel-title"><h2>Podgląd raportu</h2></div><div class="report-preview" id="report-preview"></div></div></div></section>
+        <section class="view" id="view-resources" aria-labelledby="resources-heading">
+          <div class="page-head"><h1 id="resources-heading">Materiały pomocnicze</h1><p>Raporty, poradniki i arkusze do przygotowania i przeprowadzenia pierwszego audytu IT.</p></div>
+          <section class="panel resource-demo" aria-labelledby="resource-demo-heading">
+            <div><h2 id="resource-demo-heading">Wypełniony audyt fikcyjnej hurtowni</h2><p>Prześledź zakres, notatki z rozmów, oceny, dowody oraz poprawkę potwierdzoną po ponownym sprawdzeniu.</p></div>
+            <div class="button-row"><button data-open-showcase type="button" class="btn btn-accent">Otwórz wypełniony przykład</button><a class="btn btn-light" href="#library">Formularze i wzory</a></div>
+          </section>
+          <div id="resource-groups"></div>
+        </section>
+        <section class="view" id="view-library" aria-labelledby="library-heading"><div class="page-head"><h1 id="library-heading">Formularze, wzory i materiały</h1><p>Dziesięć edytowalnych formularzy PDF AcroForm i odpowiedniki Markdown. Można ich używać osobno od aplikacji, np. przy pracy w środowiskach z ograniczonym dostępem.</p></div><div id="docs-grid" class="docs-grid"></div><div class="caution"><b>Podpisy:</b> formularze nie zastępują podpisu elektronicznego, mandatów umownych ani urzędowych wzorów, jeśli w danej sprawie są wymagane.</div></section>
+        <section class="view" id="view-help" aria-labelledby="help-heading"><div class="page-head"><h1 id="help-heading">Jak audytować?</h1><p>Praktyczne wskazówki dla początkujących i zespołów doświadczonych audytorów. Bez zamieniania profesjonalnej oceny na bezrefleksyjne odhaczanie.</p></div><div id="help-grid" class="help-grid"></div></section>
+        <section class="view" id="view-sources" aria-labelledby="sources-heading"><div class="page-head"><h1 id="sources-heading">Źródła</h1><p>Materiały pierwotne, oficjalne komunikaty i standardy. Odnośniki otwierają się po kliknięciu; aplikacja nie korzysta z połączenia internetowego podczas normalnej pracy.</p></div><div class="caution"><b>Aktualizuj przed audytem:</b> ustawa o KSC i akty wykonawcze, kryteria sektorowe, kwalifikacja podmiotu, umowy oraz licencjonowane normy. Sama macierz jest przewodnikiem i nie stanowi kompletnego opracowania każdego rozporządzenia lub normy.</div><div id="source-cards" class="sources-grid"></div></section>
       </main>
     </div>
   </div>

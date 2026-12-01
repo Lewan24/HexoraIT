@@ -1,6 +1,7 @@
 /* Walidacja projektów schematu 2. Bez dostępu do DOM i pamięci przeglądarki. */
 (() => {
   'use strict';
+  const {normalizeIntake}=window.AUDIT_INTAKE;
   const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const text = value => typeof value === 'string' ? value : '';
   const choice = (value, allowed, fallback) => allowed.includes(value) ? value : fallback;
@@ -300,7 +301,7 @@
   function newProject(legacy,id,mode='learning') {
     if (!idPattern.test(text(id))) throw Error('Nieprawidłowy identyfikator projektu.');
     // W schemacie 3 pole mode zachowuje preferowany format raportu.
-    return { ...legacy, schema:3, id, mode, auditDate:'', demo:false,
+    return { ...legacy, schema:3, id, mode, auditDate:'', demo:false, intake:null,
       learning:{ selected:null, programs:{}, reportPrograms:'all', pausedPrograms:[], preparation:{}, consent:'', step:0 } };
   }
 
@@ -313,7 +314,7 @@
         !['learning','auditor'].includes(project.mode))
       throw Error('Nieprawidłowy projekt w formacie 3.');
     return { ...normalizeLegacy({ ...project,schema:2 }), schema:3, id:project.id, mode:project.mode,
-      auditDate:dateOnly(project.auditDate), demo:project.demo===true, learning:normalizeLearning(project.learning) };
+      auditDate:dateOnly(project.auditDate), demo:project.demo===true, ...(project.demo===true&&project.demoKind==='showcase'?{demoKind:'showcase'}:{}), intake:normalizeIntake(project.intake), learning:normalizeLearning(project.learning) };
   }
 
   function normalizeWorkspace(value,normalizeLegacy) {

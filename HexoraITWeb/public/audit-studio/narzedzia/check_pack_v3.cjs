@@ -9,13 +9,19 @@ const assert = require('node:assert/strict');
 
 const root = path.resolve(__dirname,'..');
 const read = file => fs.readFileSync(path.join(root,file),'utf8');
-const context = vm.createContext({window:{}});
-for (const file of ['audit-data','playbook-data','templates-data','demo-data','project-data']) {
+const context = vm.createContext({window:{},structuredClone});
+for (const file of ['audit-data','playbook-data','templates-data','demo-data','intake-data','project-data','showcase-data','resources-data','learning-support']) {
   vm.runInContext(read('assets/'+file+'.js'),context,{filename:file+'.js'});
 }
 const {AUDIT_DATA:original,AUDIT_GUIDE:guide,AUDIT_TEMPLATES:catalog,AUDIT_DEMO:demo} = context.window;
-const {results} = context.window.AUDIT_PROJECT_DATA;
+const {results,newProject,reviewAnswer,latestClosingDecision} = context.window.AUDIT_PROJECT_DATA;
 const {templates} = catalog;
+const {industries,systems,recommend}=context.window.AUDIT_INTAKE;
+const activityIds=industries.flatMap(([,items])=>items.map(([id])=>id));
+assert.ok(activityIds.length>=60);
+assert.equal(new Set(activityIds).size,activityIds.length,'Powtórzone kategorie rozpoznania');
+const proposed=recommend({activities:activityIds,systems:systems.map(([id])=>id),isoGoal:'yes'});
+for(const id of proposed.modules)assert.ok(templates.some(template=>template.id===id),'Brak sugerowanego modułu '+id);
 const taskIds = new Set(original.stages.flatMap(stage=>stage.tasks.map(task=>task.id)));
 const sources = new Set(original.sources.map(item=>item.id));
 assert.equal(sources.size,original.sources.length,'Zduplikowane identyfikatory źródeł');
@@ -73,12 +79,50 @@ for (const item of demo.answers) {
   assert.ok(Object.hasOwn(results,item.status),'Niepoprawna ocena w kluczu '+item.id);
 }
 
+const example = newProject({config:{},report:{},evidence:[],findings:[]},'example');
+context.window.populateAuditShowcase(example);
+assert.equal(example.demoKind,'showcase');
+const program = example.learning.programs[example.learning.selected];
+const evidence = example.evidence.map(item=>item.id);
+unique(evidence,'Dowody wypełnionego przykładu');
+assert.equal(Object.keys(program.answers).length,13);
+for(const [id,answer] of Object.entries(program.answers)){
+  const question=program.template.questions.find(item=>item.id===id);
+  assert.ok(question,'Brak pytania '+id);
+  assert.equal(example.evidence.find(item=>item.id===answer.evidence)?.task,id);
+  assert.equal(reviewAnswer(question,answer,evidence).issues.length,0);
+}
+assert.equal(example.findings.length,4);
+for(const finding of example.findings){
+  assert.equal(finding.programKey,example.learning.selected);
+  assert.equal(program.answers[finding.questionId].evidence,finding.evidence);
+}
+const closing=latestClosingDecision(example.findings[0]);
+assert.ok(closing&&evidence.includes(closing.evidence)&&closing.evidence!==example.findings[0].evidence);
+for(const [id] of context.window.AUDIT_SHOWCASE_EXCERPTS)assert.ok(evidence.includes(id));
+
+const {inline,terms}=context.window.AUDIT_SUPPORT;
+unique(terms.map(([id])=>id),'Hasła słowniczka');
+const marked=inline('<tag> MFA, RTO/RPO i dane o SaaS. mfa',value=>value.replaceAll('<','&lt;').replaceAll('>','&gt;'));
+assert.ok(marked.startsWith('&lt;tag&gt;'));
+assert.deepEqual([...marked.matchAll(/data-help-key="([^"]+)"/g)].map(item=>item[1]),['mfa','rto','rpo','saas']);
+const resources=context.window.AUDIT_RESOURCES.flatMap(([,items])=>items);
+unique(resources.map(([, , ,url])=>url),'Materiały pomocnicze');
+for(const [source,title,description,url] of resources){
+  assert.ok([source,title,description,url].every(text));
+  assert.ok(url.startsWith('https://')||fs.existsSync(path.resolve(root,url)),'Brak materiału '+title);
+}
+
 const html = read('index.html');
 assert.ok(html.includes("connect-src 'none'"));
 const includes = [...html.matchAll(/<script[^>]*\bsrc="([^"]+)"/g)].map(match=>match[1]);
 for (const file of includes) assert.ok(file.startsWith('assets/')&&fs.existsSync(path.join(root,file)),'Brak lokalnego skryptu '+file);
-for (const name of ['project-data','templates-data','demo-data','learning-ui','followup-ui']) {
+for (const name of ['intake-data','intake-ui','project-data','templates-data','demo-data','showcase-data','resources-data','learning-support','learning-ui','followup-ui']) {
   assert.ok(includes.indexOf('assets/'+name+'.js')>=0&&includes.indexOf('assets/'+name+'.js')<includes.indexOf('assets/app-v2.js'),
     'Niewłaściwa kolejność załadowania '+name);
 }
+assert.ok(includes.indexOf('assets/intake-data.js')<includes.indexOf('assets/project-data.js'));
+assert.ok(includes.indexOf('assets/learning-support.js')<includes.indexOf('assets/learning-ui.js'));
+assert.ok(includes.indexOf('assets/templates-data.js')<includes.indexOf('assets/intake-ui.js'));
+console.log('OK: '+activityIds.length+' kategorii działalności.');
 console.log('OK: '+templates.length+' szablonów, '+allQuestions.length+' pytań do odczytu, '+demo.answers.length+' odpowiedzi ćwiczenia.');

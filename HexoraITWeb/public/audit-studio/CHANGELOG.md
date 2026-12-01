@@ -1,5 +1,23 @@
 # Historia zmian
 
+## CyberAudit Studio 2.6
+
+- Lekko przyciemniona paleta interfejsu i zakładka Materiały pomocnicze z przykładami raportów oraz poradnikami.
+- Wypełniony audyt fikcyjnej hurtowni z wywiadem, ocenami, dowodami, ustaleniami i ponownym sprawdzeniem poprawki.
+- Objaśnienia pojęć i wskazówki przy polach formularzy. Dostępne także z klawiatury i na ekranie dotykowym.
+
+## CyberAudit Studio 2.5
+
+- Jasny układ roboczy, nawigacja według etapów, skróty do sekcji i pulpit z podsumowaniem projektu.
+- Menu zapisu i kopii w nagłówku, wspólny pasek filtrów pytań oraz rejestry dowodów i ustaleń z otwieranymi formularzami.
+- Uporządkowany edytor, podgląd i opcje eksportu raportu.
+
+## CyberAudit Studio 2.4
+
+- Rozpoznanie firmy przed audytem z wyszukiwaniem w 75 kategoriach działalności, obliczaniem wielkości i wstępnym wynikiem KSC.
+- Plan przeglądu dobrany do usług, systemów, danych i wskazanych wymagań. Rozpoznanie prowadzi do nowego projektu lub włącza sugerowane moduły w bieżącym projekcie.
+- Pytania o niezależność i kwalifikacje wykonawcy audytu ustawowego oraz konflikt interesów w przeglądzie wstępnym.
+
 ## CyberAudit Studio 2.3
 
 - Stan docelowy i roboczy priorytet na każdej karcie pytania. Liczniki potwierdzonych celów, luk i ocen bez pełnej dokumentacji zastępują punktowy procent. Krótki raport pokazuje te same wyniki i wyjaśnia zakres przeglądu.
