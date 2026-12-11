@@ -198,8 +198,7 @@ export default function KnowledgeBase() {
   const [query, setQuery] = useState('')
   const [catFilter, setCatFilter] = useState<string>('All')
   const [starOnly, setStarOnly] = useState(false)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
+  const { selectedId, mobileDetailOpen, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
   const [modal, setModal] = useState<{ open: boolean; initial?: KnowledgeArticle }>({ open: false })
 
   const categories = ['All', ...Array.from(new Set(knowledgeArticles.map(a => a.category)))]
@@ -223,10 +222,6 @@ export default function KnowledgeBase() {
     } else {
       const before = new Set(knowledgeArticles.map(a => a.id))
       await addKnowledge(data)
-      // select the newly created article once it lands in state
-      setTimeout(() => {
-        setSelectedId(prev => prev)
-      }, 0)
       void before
     }
     setModal({ open: false })
@@ -234,14 +229,12 @@ export default function KnowledgeBase() {
 
   const handleDelete = async (id: string) => {
     await deleteKnowledge(id)
-    setSelectedId(filtered.find(a => a.id !== id)?.id ?? null)
-    setMobileDetailOpen(false)
+    removeRecord(id)
     setModal({ open: false })
   }
 
   const selectArticle = (a: KnowledgeArticle) => {
-    setSelectedId(a.id)
-    setMobileDetailOpen(true)
+    openRecord(a.id)
   }
 
   if (isLoading) {
@@ -253,11 +246,11 @@ export default function KnowledgeBase() {
   }
 
   return (
-    <div className="p-6 max-w-[1200px] h-full flex flex-col">
+    <div className="flex flex-col">
       {/* Header */}
-      <div className="flex items-start justify-between mb-5 gap-4 flex-shrink-0">
+      <div className="flex flex-wrap items-start justify-between mb-5 gap-3 flex-shrink-0">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">{tr("Knowledge Base")}</h1>
+          <h1 className="workspace-title text-ink-primary">{tr("Knowledge Base")}</h1>
           <p className="text-xs text-ink-muted mt-0.5">{knowledgeArticles.length}  {tr("articles")}</p>
         </div>
         <button onClick={() => setModal({ open: true })}
@@ -322,7 +315,7 @@ export default function KnowledgeBase() {
         {/* Article detail */}
         <div className={`lg:col-span-3 ${mobileDetailOpen ? 'flex flex-col' : 'hidden lg:flex flex-col'}`}>
           {mobileDetailOpen && (
-            <button onClick={() => setMobileDetailOpen(false)}
+            <button onClick={closeRecord}
               className="lg:hidden flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 mb-3 transition-colors flex-shrink-0">
               <ArrowLeft size={14} />  {tr("Back to articles")} </button>
           )}
@@ -390,3 +383,4 @@ export default function KnowledgeBase() {
     </div>
   )
 }
+import { useWorkspaceRecord } from '../lib/workspaceHistory'

@@ -17,6 +17,8 @@ public class Asset : BaseEntity
 
 public class PasswordEntry : BaseEntity
 {
+    public Guid? FolderId { get; set; }
+    public DateTime? DeletedAt { get; set; }
     public string Name { get; set; } = "";
     public string Username { get; set; } = "";
     public byte[] EncryptedPassword { get; set; } = [];
@@ -26,6 +28,14 @@ public class PasswordEntry : BaseEntity
     public PasswordStrength Strength { get; set; }
     public bool Starred { get; set; }
     public string Notes { get; set; } = "";
+}
+
+public sealed class PasswordFolder
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid OrganizationId { get; set; }
+    public Guid? ParentId { get; set; }
+    public string Name { get; set; } = "";
 }
 
 public class Subnet : BaseEntity

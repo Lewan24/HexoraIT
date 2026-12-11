@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
 using HexoraITApi.Api.Interfaces;
+using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
@@ -15,8 +14,8 @@ public interface IFileExplorerService
     Task<ApiOperationResult> GetFoldersAsync(Guid organizationId, Guid? parentFolderId, PaginationParameters? pagination, CancellationToken token = default);
     Task<ApiOperationResult> CreateFolderAsync(Guid organizationId, CreateFolderDto dto, CancellationToken token = default);
     Task<ApiOperationResult> DeleteFolderAsync(Guid id, CancellationToken token = default);
-    Task<ApiOperationResult> GetFilesAsync(Guid organizationId, Guid? folderId, PaginationParameters? pagination, CancellationToken token = default);
-    Task<ApiOperationResult> UploadAsync(Guid organizationId, Guid? folderId, IFormFile file, CancellationToken token = default);
+    Task<ApiOperationResult> GetFilesAsync(Guid organizationId, Guid? folderId, PaginationParameters? pagination, CancellationToken token = default, bool networkProjects = false);
+    Task<ApiOperationResult> UploadAsync(Guid organizationId, Guid? folderId, IFormFile file, CancellationToken token = default, bool networkProject = false);
     Task<ApiOperationResult> ReplaceAsync(Guid id, IFormFile file, CancellationToken token = default, string? revision = null);
     Task<ApiOperationResult> GetContentAsync(Guid id, bool download, CancellationToken token = default);
     Task<ApiOperationResult> DeleteFileAsync(Guid id, CancellationToken token = default);
@@ -26,7 +25,7 @@ public interface IFileExplorerService
     Task<ApiOperationResult> MoveFileAsync(Guid id, MoveFileDto dto, CancellationToken token = default);
 }
 
-public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurrentUserContext userContext,
+public sealed class FileExplorerService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext,
     IFileStorage storage, ILogger<FileExplorerService> logger) : IFileExplorerService
 {
     public async Task<ApiOperationResult> GetFoldersAsync(Guid organizationId, Guid? parentFolderId, PaginationParameters? pagination, CancellationToken token = default)
@@ -35,8 +34,9 @@ public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurren
         if (!Pagination.TryResolve(pagination, out var window)) return new(StatusCodes.Status400BadRequest, "Both page and pageSize must be supplied together.");
         var query = db.FileFolders.Where(folder => folder.OrganizationId == organizationId && folder.ParentFolderId == parentFolderId);
         var total = await query.CountAsync(token);
-        var items = await query.OrderBy(folder => folder.SortIndex ?? int.MaxValue).ThenBy(folder => folder.Id).Skip(window.Offset).Take(window.PageSize)
-            .ProjectTo<FileFolderDto>(mapper.ConfigurationProvider).ToListAsync(token);
+        var page = query.OrderBy(folder => folder.SortIndex ?? int.MaxValue).ThenBy(folder => folder.Id)
+            .Skip(window.Offset).Take(window.PageSize);
+        var items = await mapper.Project(page).ToListAsync(token);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
 
@@ -48,7 +48,7 @@ public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurren
             return new(StatusCodes.Status400BadRequest, "Parent folder does not exist in this organization.");
         var folder = new FileFolder { OrganizationId = organizationId, Name = dto.Name.Trim(), ParentFolderId = dto.ParentFolderId };
         db.FileFolders.Add(folder); await db.SaveChangesAsync(token);
-        return new(StatusCodes.Status200OK, mapper.Map<FileFolderDto>(folder));
+        return new(StatusCodes.Status200OK, mapper.ToDto(folder));
     }
 
     public async Task<ApiOperationResult> DeleteFolderAsync(Guid id, CancellationToken token = default)
@@ -73,22 +73,34 @@ public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurren
         return new(StatusCodes.Status204NoContent);
     }
 
-    public async Task<ApiOperationResult> GetFilesAsync(Guid organizationId, Guid? folderId, PaginationParameters? pagination, CancellationToken token = default)
+    public async Task<ApiOperationResult> GetFilesAsync(Guid organizationId, Guid? folderId, PaginationParameters? pagination, CancellationToken token = default, bool networkProjects = false)
     {
         if (!await userContext.HasPermissionAsync(organizationId, "files")) return new(StatusCodes.Status403Forbidden);
         if (!Pagination.TryResolve(pagination, out var window)) return new(StatusCodes.Status400BadRequest, "Both page and pageSize must be supplied together.");
-        var query = db.StoredFiles.Where(file => file.OrganizationId == organizationId &&
-            (file.FolderId == folderId || (folderId == null && !db.FileFolders.Any(folder => folder.Id == file.FolderId && folder.OrganizationId == organizationId))));
+        var query = db.StoredFiles.Where(file => file.OrganizationId == organizationId);
+        query = networkProjects
+            ? query.Where(file => file.MimeType == NetworkProjectFile.ContentType)
+            : query.Where(file => file.MimeType != NetworkProjectFile.ContentType &&
+                (file.FolderId == folderId || (folderId == null && !db.FileFolders.Any(folder => folder.Id == file.FolderId && folder.OrganizationId == organizationId))));
         var total = await query.CountAsync(token);
-        var items = await query.OrderBy(file => file.SortIndex ?? int.MaxValue).ThenBy(file => file.Id).Skip(window.Offset).Take(window.PageSize)
-            .ProjectTo<StoredFileDto>(mapper.ConfigurationProvider).ToListAsync(token);
+        var page = query.OrderBy(file => file.SortIndex ?? int.MaxValue).ThenBy(file => file.Id)
+            .Skip(window.Offset).Take(window.PageSize);
+        var items = await mapper.Project(page).ToListAsync(token);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
 
-    public async Task<ApiOperationResult> UploadAsync(Guid organizationId, Guid? folderId, IFormFile file, CancellationToken token = default)
+    public async Task<ApiOperationResult> UploadAsync(Guid organizationId, Guid? folderId, IFormFile file, CancellationToken token = default, bool networkProject = false)
     {
         if (!await userContext.HasPermissionAsync(organizationId, "files", true)) return new(StatusCodes.Status403Forbidden);
-        ValidatedUpload validated; try { validated = await FileUploadSecurity.ValidateAsync(file, FileUploadSecurity.MaxFileBytes, token); } catch (InvalidDataException ex) { return new(StatusCodes.Status400BadRequest, ex.Message); }
+        if (networkProject && folderId is not null) return new(StatusCodes.Status400BadRequest, "Network projects are stored in the network project library.");
+        ValidatedUpload validated;
+        try
+        {
+            validated = networkProject
+                ? await NetworkProjectFile.ValidateAsync(file, token)
+                : await FileUploadSecurity.ValidateAsync(file, FileUploadSecurity.MaxFileBytes, token);
+        }
+        catch (InvalidDataException ex) { return new(StatusCodes.Status400BadRequest, ex.Message); }
         if (folderId is { } target && !await db.FileFolders.AnyAsync(folder => folder.Id == target && folder.OrganizationId == organizationId, token))
             return new(StatusCodes.Status400BadRequest, "Target folder does not exist.");
         await using var content = file.OpenReadStream();
@@ -96,7 +108,7 @@ public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurren
         var stored = new StoredFile { OrganizationId = organizationId, Name = validated.FileName, MimeType = validated.ContentType, Size = file.Length, BlobPath = path, FolderId = folderId };
         db.StoredFiles.Add(stored);
         try { await db.SaveChangesAsync(token); } catch { await DeleteBlobSafelyAsync(path, "after a database failure"); throw; }
-        return new(StatusCodes.Status200OK, mapper.Map<StoredFileDto>(stored));
+        return new(StatusCodes.Status200OK, mapper.ToDto(stored));
     }
 
     public async Task<ApiOperationResult> ReplaceAsync(Guid id, IFormFile file, CancellationToken token = default, string? revision = null)
@@ -105,21 +117,23 @@ public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurren
         if (stored is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(stored.OrganizationId, "files", true, stored.Id))
             return new(StatusCodes.Status403Forbidden);
+        var networkProject = stored.MimeType == NetworkProjectFile.ContentType;
         var editing = revision is not null;
-        if (editing && (revision != ContentRevision(stored) || file.FileName != stored.Name))
+        if (editing && (revision != ContentRevision(stored) || (!networkProject && file.FileName != stored.Name)))
             return ContentConflict();
         ValidatedUpload validated;
         try
         {
-            validated = await FileUploadSecurity.ValidateAsync(file, FileUploadSecurity.MaxFileBytes, token,
-                allowEmptyText: editing);
+            validated = networkProject
+                ? await NetworkProjectFile.ValidateAsync(file, token)
+                : await FileUploadSecurity.ValidateAsync(file, FileUploadSecurity.MaxFileBytes, token, allowEmptyText: editing);
         }
         catch (InvalidDataException ex) { return new(StatusCodes.Status400BadRequest, ex.Message); }
         await using var content = file.OpenReadStream();
         var path = await storage.SaveAsync(content, validated.FileName, validated.ContentType);
         var previousPath = stored.BlobPath;
         stored.BlobPath = path;
-        if (!editing) stored.Name = validated.FileName;
+        if (!editing && !networkProject) stored.Name = validated.FileName;
         stored.MimeType = validated.ContentType;
         stored.Size = file.Length;
         try { await db.SaveChangesAsync(token); }
@@ -130,7 +144,7 @@ public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurren
         }
         catch { await DeleteBlobSafelyAsync(path, "after a replacement database failure"); throw; }
         await DeleteBlobSafelyAsync(previousPath, "after replacing its content");
-        return new(StatusCodes.Status200OK, mapper.Map<StoredFileDto>(stored));
+        return new(StatusCodes.Status200OK, mapper.ToDto(stored));
     }
 
     public async Task<ApiOperationResult> GetContentAsync(Guid id, bool download, CancellationToken token = default)
@@ -181,13 +195,20 @@ public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurren
         var file = await db.StoredFiles.FirstOrDefaultAsync(item => item.Id == id, token); if (file is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(file.OrganizationId, "files", true, file.Id)) return new(StatusCodes.Status403Forbidden);
         if (string.IsNullOrWhiteSpace(dto.Name)) return new(StatusCodes.Status400BadRequest, "File name is required.");
-        file.Name = dto.Name.Trim(); await db.SaveChangesAsync(token); return new(StatusCodes.Status204NoContent);
+        var name = dto.Name.Trim();
+        if (file.MimeType == NetworkProjectFile.ContentType)
+        {
+            try { name = NetworkProjectFile.ValidateName(name); }
+            catch (InvalidDataException ex) { return new(StatusCodes.Status400BadRequest, ex.Message); }
+        }
+        file.Name = name; await db.SaveChangesAsync(token); return new(StatusCodes.Status204NoContent);
     }
 
     public async Task<ApiOperationResult> MoveFileAsync(Guid id, MoveFileDto dto, CancellationToken token = default)
     {
         var file = await db.StoredFiles.FirstOrDefaultAsync(item => item.Id == id, token); if (file is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(file.OrganizationId, "files", true, file.Id)) return new(StatusCodes.Status403Forbidden);
+        if (file.MimeType == NetworkProjectFile.ContentType) return new(StatusCodes.Status400BadRequest, "Network projects are stored in the network project library.");
         if (dto.NewFolderId is { } target && !await db.FileFolders.AnyAsync(folder => folder.Id == target && folder.OrganizationId == file.OrganizationId, token))
             return new(StatusCodes.Status400BadRequest, "Target folder does not exist.");
         file.FolderId = dto.NewFolderId; await db.SaveChangesAsync(token); return new(StatusCodes.Status204NoContent);

@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
 
-function provider({ loadOrganizationData = true, failLoading = false } = {}) {
+function provider({ loadOrganizationData = true, failLoading = false, resourceData = {} } = {}) {
   let source = fs.readFileSync(new URL('../src/context/AppProvider.tsx', import.meta.url), 'utf8')
   const parsed = ts.createSourceFile('AppProvider.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   for (const node of [...parsed.statements].reverse()) if (ts.isImportDeclaration(node)) source = source.slice(0, node.pos) + source.slice(node.end)
@@ -21,7 +21,13 @@ function provider({ loadOrganizationData = true, failLoading = false } = {}) {
     useState(initial) { const index = slot++; if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial; return [states[index], value => mutations.push({ index, value })] },
     localStorage: { getItem: () => 'current', setItem() {} }, tr: value => value,
     hasPermission: () => true, queueMicrotask: callback => callback(), setTimeout: () => 0, uuidv7: () => "toast-id",
-    ...Object.fromEntries(["assetsApi", "passwordsApi", "subnetsApi", "licensesApi", "contactsApi", "contractsApi", "plansApi", "incidentsApi", "knowledgeApi", "tasksApi", "projectsApi", "groupsApi", "warrantyApi", "diagramApi"].map(name => [name, { getAll: () => Promise.reject(Error("offline")), get: () => Promise.reject(Error("offline")) }])),
+    ...Object.fromEntries(["assetsApi", "passwordsApi", "subnetsApi", "licensesApi", "contactsApi", "contractsApi", "plansApi", "incidentsApi", "knowledgeApi", "tasksApi", "projectsApi", "groupsApi", "warrantyApi"].map(name => [name, {
+      getAll: async () => {
+        if (name in resourceData) return resourceData[name]
+        throw Error("offline")
+      },
+      get: () => Promise.reject(Error("offline")),
+    }])),
   })
   vm.runInContext(ts.transpileModule(source, { fileName: 'AppProvider.tsx', compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ESNext } }).outputText, context)
   const value = context.AppProvider({ children: null, loadOrganizationData }).props.value
@@ -56,4 +62,14 @@ test('a failed resource request clears loading and never exposes previous organi
   assert.ok(mutations.some(change => change.index === 6 && change.value === false), 'the spinner stops')
   const data = mutations.filter(change => change.index === 4).at(-1).value
   assert.ok(Object.values(data).every(collection => collection.length === 0))
+})
+
+test('a failed resource request preserves the successfully fetched vault list', async () => {
+  const entry = { id: 'existing-vault-entry' }
+  const { mutations, effects } = provider({ failLoading: true, resourceData: { passwordsApi: [entry] } })
+  effects.find(callback => callback.toString().includes('Promise.all'))()
+  await new Promise(resolve => setImmediate(resolve))
+  const data = mutations.filter(change => change.index === 4).at(-1).value
+  assert.deepEqual(Array.from(data.passwords), [entry])
+  assert.equal(data.assets.length, 0)
 })

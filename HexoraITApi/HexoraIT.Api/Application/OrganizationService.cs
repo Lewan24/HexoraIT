@@ -1,4 +1,4 @@
-using AutoMapper;
+using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
@@ -21,7 +21,7 @@ public interface IOrganizationService
     Task<ApiOperationResult> RestoreAsync(Guid id, CancellationToken token = default);
 }
 
-public sealed class OrganizationService(AppDbContext db, IMapper mapper, ICurrentUserContext userContext, INotificationService? notifications = null) : IOrganizationService
+public sealed class OrganizationService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext, INotificationService? notifications = null) : IOrganizationService
 {
     public async Task<ApiOperationResult> GetAllAsync(PaginationParameters? pagination, CancellationToken token = default)
     {
@@ -56,7 +56,7 @@ public sealed class OrganizationService(AppDbContext db, IMapper mapper, ICurren
     {
         if (!await userContext.HasAccessAsync(id)) return new(StatusCodes.Status403Forbidden);
         var item = await db.Organizations.FirstOrDefaultAsync(org => org.Id == id, token);
-        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.Map<OrganizationDto>(item));
+        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.ToDto(item));
     }
 
     public async Task<ApiOperationResult> CreateAsync(CreateOrganizationDto dto, CancellationToken token = default)
@@ -64,13 +64,13 @@ public sealed class OrganizationService(AppDbContext db, IMapper mapper, ICurren
         if (await IsClientAsync(token)) return new(StatusCodes.Status403Forbidden);
         if (dto.HiddenModules is not null && !OrganizationCustomizationService.ValidModules(dto.HiddenModules))
             return new(StatusCodes.Status400BadRequest, "Invalid organization modules.");
-        var item = mapper.Map<Organization>(dto);
+        var item = mapper.Create(dto);
         item.HiddenModules = dto.HiddenModules?.Distinct().Order().ToList()
             ?? OrganizationCustomizationService.DefaultHiddenModules(dto.IsTemporary);
         db.Organizations.Add(item);
         db.UserOrganizations.Add(new UserOrganization { UserId = userContext.UserId, OrganizationId = item.Id, Role = OrgRole.Owner });
         await db.SaveChangesAsync(token);
-        return new(StatusCodes.Status201Created, mapper.Map<OrganizationDto>(item), $"/api/organizations/{item.Id}");
+        return new(StatusCodes.Status201Created, mapper.ToDto(item), $"/api/organizations/{item.Id}");
     }
 
     public async Task<ApiOperationResult> UpdateAsync(Guid id, UpdateOrganizationDto dto, CancellationToken token = default)
@@ -78,7 +78,7 @@ public sealed class OrganizationService(AppDbContext db, IMapper mapper, ICurren
         if (await userContext.GetRoleAsync(id) is not (OrgRole.Admin or OrgRole.Owner)) return new(StatusCodes.Status403Forbidden);
         var item = await db.Organizations.FirstOrDefaultAsync(org => org.Id == id, token);
         if (item is null) return new(StatusCodes.Status404NotFound);
-        mapper.Map(dto, item); await db.SaveChangesAsync(token); return new(StatusCodes.Status204NoContent);
+        mapper.Update(dto, item); await db.SaveChangesAsync(token); return new(StatusCodes.Status204NoContent);
     }
 
     public async Task<ApiOperationResult> GetMembersAsync(Guid id, PaginationParameters? pagination, CancellationToken token = default)

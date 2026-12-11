@@ -1,12 +1,10 @@
-﻿using AutoMapper;
-using HexoraIT.Tests.Fakes;
+﻿using HexoraIT.Tests.Fakes;
 using HexoraITApi.Api.Interfaces;
 using HexoraITApi.Domain;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace HexoraIT.Tests;
 
@@ -14,7 +12,7 @@ public class TestFixture : IDisposable
 {
     private readonly SqliteConnection _connection;
     public AppDbContext Db { get; }
-    public IMapper Mapper { get; }
+    public AppMapper Mapper { get; } = new();
     public FakeCurrentUserIdProvider IdProvider { get; }
     public DbCurrentUserContext UserContext { get; }
     public IPasswordCipher Cipher { get; } = new FakePasswordCipher();
@@ -34,9 +32,6 @@ public class TestFixture : IDisposable
         Db.Database.EnsureCreated();
 
         UserContext = new DbCurrentUserContext(Db, IdProvider);
-
-        var mapperConfig = new MapperConfiguration(cfg => cfg.AddProfile<AppMappingProfile>(), new LoggerFactory());
-        Mapper = mapperConfig.CreateMapper();
     }
 
     public (User user, Organization org) SeedUserWithOrg(OrgRole role = OrgRole.Owner)

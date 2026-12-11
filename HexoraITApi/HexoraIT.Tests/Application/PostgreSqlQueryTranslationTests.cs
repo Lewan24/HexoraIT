@@ -1,12 +1,9 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
 using FluentAssertions;
 using HexoraIT.Tests.Fakes;
 using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Infrastructure;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace HexoraIT.Tests.Application;
 
@@ -19,9 +16,7 @@ public sealed class PostgreSqlQueryTranslationTests
             .UseNpgsql("Host=127.0.0.1;Database=translation_only;Username=translation_only;Password=translation_only")
             .Options;
         using var db = new AppDbContext(options, new FakeCurrentUserIdProvider { UserId = Guid.NewGuid() });
-        var mapperConfiguration = new MapperConfiguration(
-            configuration => configuration.AddProfile<AppMappingProfile>(),
-            new LoggerFactory());
+        var mapper = new AppMapper();
 
         var queries = new (string Name, IQueryable Query)[]
         {
@@ -32,19 +27,19 @@ public sealed class PostgreSqlQueryTranslationTests
             ("organization members", db.UserOrganizations
                 .Select(item => new OrgMemberDto(item.UserId, item.User.Email, item.User.DisplayName, item.Role,
                     item.CustomRoleId, item.CustomRole == null ? null : item.CustomRole.Name, item.User.SystemRole))),
-            ("assets", db.Assets.ProjectTo<AssetDto>(mapperConfiguration)),
-            ("passwords", db.Passwords.ProjectTo<PasswordListDto>(mapperConfiguration)),
-            ("subnets", db.Subnets.ProjectTo<SubnetDto>(mapperConfiguration)),
-            ("licenses", db.Licenses.ProjectTo<LicenseDto>(mapperConfiguration)),
-            ("contacts", db.Contacts.ProjectTo<ContactDto>(mapperConfiguration)),
-            ("plans", db.Plans.ProjectTo<PlanDto>(mapperConfiguration)),
-            ("incidents", db.Incidents.ProjectTo<IncidentDto>(mapperConfiguration)),
-            ("knowledge", db.KnowledgeArticles.ProjectTo<KnowledgeArticleDto>(mapperConfiguration)),
-            ("projects", db.Projects.ProjectTo<ProjectDto>(mapperConfiguration)),
-            ("tasks", db.Tasks.ProjectTo<WorkTaskDto>(mapperConfiguration)),
-            ("groups", db.Groups.ProjectTo<GroupDto>(mapperConfiguration)),
-            ("folders", db.FileFolders.ProjectTo<FileFolderDto>(mapperConfiguration)),
-            ("files", db.StoredFiles.ProjectTo<StoredFileDto>(mapperConfiguration)),
+            ("assets", mapper.Project(db.Assets)),
+            ("passwords", mapper.Project(db.Passwords)),
+            ("subnets", mapper.Project(db.Subnets)),
+            ("licenses", mapper.Project(db.Licenses)),
+            ("contacts", mapper.Project(db.Contacts)),
+            ("plans", mapper.Project(db.Plans)),
+            ("incidents", mapper.Project(db.Incidents)),
+            ("knowledge", mapper.Project(db.KnowledgeArticles)),
+            ("projects", mapper.Project(db.Projects)),
+            ("tasks", mapper.Project(db.Tasks)),
+            ("groups", mapper.Project(db.Groups)),
+            ("folders", mapper.Project(db.FileFolders)),
+            ("files", mapper.Project(db.StoredFiles)),
             ("contracts", db.Contracts.Select(item => new ContractDto(item.Id, item.Name, item.Vendor, item.Category, item.StartDate, item.EndDate, item.Value, item.Currency,
                 item.AutoRenew, item.Notes, item.Starred, item.Status, item.DocumentName == null ? null : new(item.DocumentName, item.DocumentMimeType ?? "", item.DocumentSize ?? 0), item.SortIndex))),
             ("warranties", db.WarrantyItems.Select(item => new WarrantyItemDto(item.Id, item.Name, item.Vendor, item.SerialNumber, item.PurchaseDate, item.WarrantyEndDate,

@@ -7,12 +7,12 @@ import { useAuth } from '../context/useAuth'
 import { canManageOrganization } from '../lib/organizationLifecycle'
 import OrganizationCreateModal from './OrganizationCreateModal'
 import OrganizationArchiveButton from './OrganizationArchiveButton'
-import type { View } from '../App'
+import type { NavigateWorkspace, View } from '../App'
 import type { OrgMembership } from '../api/types'
 
 type Filter = 'active' | 'temporary' | 'permanent' | 'archived'
 
-export default function OrganizationHub({ navigate }: { navigate: (view: View) => void }) {
+export default function OrganizationHub({ navigate }: { navigate: NavigateWorkspace }) {
   useLocale()
   const { user } = useAuth()
   const { orgs, currentOrg, switchOrg, orgsLoading, orgsError, refreshOrgs } = useApp()
@@ -28,11 +28,14 @@ export default function OrganizationHub({ navigate }: { navigate: (view: View) =
   const query = search.trim().toLocaleLowerCase()
   const visible = source.filter(org => `${org.name} ${org.description}`.toLocaleLowerCase().includes(query))
     .sort((a, b) => a.name.localeCompare(b.name, locale()))
-  const open = (org: OrgMembership, view: View = 'dashboard') => { switchOrg(org.id); navigate(view) }
+  const open = (org: OrgMembership, view: View = 'dashboard') => {
+    switchOrg(org.id)
+    navigate(view, undefined, { organizationId: org.id })
+  }
   const selectFilter = (next: Filter) => { setFilter(next); setLimit(12) }
-  return <div className="mx-auto max-w-[1400px] space-y-7 p-4 sm:p-6 lg:p-8">
+  return <div className="space-y-7">
     <header className="flex flex-wrap items-end justify-between gap-4">
-      <div><p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-blue-400">{tr('Your workspace')}</p><h1 className="text-2xl font-semibold tracking-tight text-ink-primary sm:text-3xl">{tr('Organizations')}</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">{tr('Choose a company, continue an assignment, or return to an archived engagement.')}</p>{user?.displayName && <p className="mt-2 text-xs text-ink-muted">{user.displayName}</p>}</div>
+      <div><p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-blue-400">{tr('Your workspace')}</p><h1 className="workspace-title text-ink-primary">{tr('Organizations')}</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">{tr('Choose a company, continue an assignment, or return to an archived engagement.')}</p>{user?.displayName && <p className="mt-2 text-xs text-ink-muted">{user.displayName}</p>}</div>
       <button onClick={() => setCreateOpen(true)} className="flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-blue-500/10 hover:bg-blue-400"><Plus size={16} />{tr('New Organization')}</button>
     </header>
     {orgsError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/25 bg-red-500/5 p-4 text-sm text-red-400"><span>{orgsError}</span><button onClick={() => void refreshOrgs()} className="rounded-lg border border-red-500/25 px-3 py-1.5">{tr('Retry')}</button></div>}

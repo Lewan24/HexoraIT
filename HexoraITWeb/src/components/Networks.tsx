@@ -618,11 +618,11 @@ export default function Networks() {
   }
 
   return (
-    <div className="p-6 max-w-[1100px]">
+    <div>
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start justify-between mb-6 gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">{tr("Networks")}</h1>
+          <h1 className="workspace-title text-ink-primary">{tr("Networks")}</h1>
           <p className="text-xs text-ink-muted mt-0.5 font-mono">
             {currentOrg ? tr("{{value1}} · ", { value1: currentOrg.name }) : ''}{subnets.length}  {tr("subnet")}{subnets.length !== 1 ? tr("s") : ''} · {totalIPs}  {tr("IPs tracked ·")} {usedIPs}  {tr("in use")} </p>
         </div>

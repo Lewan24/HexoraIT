@@ -1,4 +1,4 @@
-using AutoMapper;
+using HexoraITApi.Domain;
 using HexoraITApi.Api.Interfaces;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
@@ -19,7 +19,7 @@ public interface IWarrantyService
     Task<ApiOperationResult> DownloadDocumentAsync(Guid id, CancellationToken token = default);
 }
 
-public sealed class WarrantyService(AppDbContext db, IMapper mapper, ICurrentUserContext userContext, IFileStorage storage,
+public sealed class WarrantyService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext, IFileStorage storage,
     ILogger<WarrantyService> logger) : IWarrantyService
 {
     public async Task<ApiOperationResult> GetAllAsync(Guid? organizationId, PaginationParameters? pagination, CancellationToken token = default)
@@ -35,16 +35,16 @@ public sealed class WarrantyService(AppDbContext db, IMapper mapper, ICurrentUse
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
     public async Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken token = default)
-    { var item = await db.WarrantyItems.FirstOrDefaultAsync(x => x.Id == id, token); return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.Map<WarrantyItemDto>(item)); }
+    { var item = await db.WarrantyItems.FirstOrDefaultAsync(x => x.Id == id, token); return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.ToDto(item)); }
     public async Task<ApiOperationResult> CreateAsync(Guid organizationId, CreateWarrantyItemDto dto, CancellationToken token = default)
     {
         if (!await userContext.HasPermissionAsync(organizationId, "warranty", true)) return new(StatusCodes.Status403Forbidden);
         if (!Guid.TryParse(dto.Id, out var requestedId)) return new(StatusCodes.Status400BadRequest, "Warranty id must be a valid GUID.");
         if (await db.WarrantyItems.AnyAsync(item => item.Id == requestedId, token)) return new(StatusCodes.Status409Conflict, "An item with this id already exists.");
         if (!await AssetIsAvailableAsync(organizationId, dto.AssetId, token)) return new(StatusCodes.Status400BadRequest, "Warranty references an unavailable asset.");
-        var item = mapper.Map<WarrantyItem>(dto); item.OrganizationId = organizationId; item.Status = CalculateStatus(item.WarrantyEndDate);
+        var item = mapper.Create(dto); item.OrganizationId = organizationId; item.Status = CalculateStatus(item.WarrantyEndDate);
         db.WarrantyItems.Add(item); await db.SaveChangesAsync(token);
-        return new(StatusCodes.Status201Created, mapper.Map<WarrantyItemDto>(item), $"/api/warranties/{item.Id}");
+        return new(StatusCodes.Status201Created, mapper.ToDto(item), $"/api/warranties/{item.Id}");
     }
     public async Task<ApiOperationResult> UpdateAsync(Guid id, UpdateWarrantyItemDto dto, CancellationToken token = default)
     {
@@ -52,7 +52,7 @@ public sealed class WarrantyService(AppDbContext db, IMapper mapper, ICurrentUse
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "warranty", true, item.Id)) return new(StatusCodes.Status403Forbidden);
         if (!Guid.TryParse(dto.Id, out var dtoId) || dtoId != id) return new(StatusCodes.Status400BadRequest, "Warranty id must match the route id.");
         if (!await AssetIsAvailableAsync(item.OrganizationId, dto.AssetId, token)) return new(StatusCodes.Status400BadRequest, "Warranty references an unavailable asset.");
-        mapper.Map(dto, item); item.Status = CalculateStatus(item.WarrantyEndDate); await db.SaveChangesAsync(token); return new(StatusCodes.Status204NoContent);
+        mapper.Update(dto, item); item.Status = CalculateStatus(item.WarrantyEndDate); await db.SaveChangesAsync(token); return new(StatusCodes.Status204NoContent);
     }
     public async Task<ApiOperationResult> DeleteAsync(Guid id, CancellationToken token = default)
     {
@@ -78,7 +78,7 @@ public sealed class WarrantyService(AppDbContext db, IMapper mapper, ICurrentUse
         item.DocumentName = validated.FileName; item.DocumentMimeType = validated.ContentType; item.DocumentSize = file.Length; item.DocumentBlobPath = path;
         try { await db.SaveChangesAsync(token); } catch { await DeleteBlobSafelyAsync(path, "after a database failure"); throw; }
         if (oldPath is not null) await DeleteBlobSafelyAsync(oldPath, "after replacing it");
-        return new(StatusCodes.Status200OK, mapper.Map<WarrantyItemDto>(item));
+        return new(StatusCodes.Status200OK, mapper.ToDto(item));
     }
     public async Task<ApiOperationResult> DownloadDocumentAsync(Guid id, CancellationToken token = default)
     {

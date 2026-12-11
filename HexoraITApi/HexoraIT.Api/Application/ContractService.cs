@@ -1,4 +1,4 @@
-using AutoMapper;
+using HexoraITApi.Domain;
 using HexoraITApi.Api.Interfaces;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
@@ -19,7 +19,7 @@ public interface IContractService
     Task<ApiOperationResult> DownloadDocumentAsync(Guid id, CancellationToken token = default);
 }
 
-public sealed class ContractService(AppDbContext db, IMapper mapper, ICurrentUserContext userContext, IFileStorage storage,
+public sealed class ContractService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext, IFileStorage storage,
     ILogger<ContractService> logger) : IContractService
 {
     public async Task<ApiOperationResult> GetAllAsync(Guid? organizationId, PaginationParameters? pagination, CancellationToken token = default)
@@ -35,19 +35,19 @@ public sealed class ContractService(AppDbContext db, IMapper mapper, ICurrentUse
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
     public async Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken token = default)
-    { var item = await db.Contracts.FirstOrDefaultAsync(x => x.Id == id, token); return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.Map<ContractDto>(item)); }
+    { var item = await db.Contracts.FirstOrDefaultAsync(x => x.Id == id, token); return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.ToDto(item)); }
     public async Task<ApiOperationResult> CreateAsync(Guid organizationId, CreateContractDto dto, CancellationToken token = default)
     {
         if (!await userContext.HasPermissionAsync(organizationId, "contracts", true)) return new(StatusCodes.Status403Forbidden);
-        var item = mapper.Map<Contract>(dto); item.OrganizationId = organizationId; item.Status = CalculateStatus(item.EndDate);
+        var item = mapper.Create(dto); item.OrganizationId = organizationId; item.Status = CalculateStatus(item.EndDate);
         db.Contracts.Add(item); await db.SaveChangesAsync(token);
-        return new(StatusCodes.Status201Created, mapper.Map<ContractDto>(item), $"/api/contracts/{item.Id}");
+        return new(StatusCodes.Status201Created, mapper.ToDto(item), $"/api/contracts/{item.Id}");
     }
     public async Task<ApiOperationResult> UpdateAsync(Guid id, UpdateContractDto dto, CancellationToken token = default)
     {
         var item = await db.Contracts.FirstOrDefaultAsync(x => x.Id == id, token); if (item is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "contracts", true, item.Id)) return new(StatusCodes.Status403Forbidden);
-        mapper.Map(dto, item); item.Status = CalculateStatus(item.EndDate); await db.SaveChangesAsync(token); return new(StatusCodes.Status204NoContent);
+        mapper.Update(dto, item); item.Status = CalculateStatus(item.EndDate); await db.SaveChangesAsync(token); return new(StatusCodes.Status204NoContent);
     }
     public async Task<ApiOperationResult> DeleteAsync(Guid id, CancellationToken token = default)
     {
@@ -74,7 +74,7 @@ public sealed class ContractService(AppDbContext db, IMapper mapper, ICurrentUse
         item.DocumentName = validated.FileName; item.DocumentMimeType = validated.ContentType; item.DocumentSize = file.Length; item.DocumentBlobPath = path;
         try { await db.SaveChangesAsync(token); } catch { await DeleteBlobSafelyAsync(path, "after a database failure"); throw; }
         if (oldPath is not null) await DeleteBlobSafelyAsync(oldPath, "after replacing it");
-        return new(StatusCodes.Status200OK, mapper.Map<ContractDto>(item));
+        return new(StatusCodes.Status200OK, mapper.ToDto(item));
     }
     public async Task<ApiOperationResult> DownloadDocumentAsync(Guid id, CancellationToken token = default)
     {

@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
@@ -17,7 +16,7 @@ public interface IWorkTaskService
     Task<ApiOperationResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
-public sealed class WorkTaskService(AppDbContext db, IMapper mapper, ICurrentUserContext userContext, INotificationService? notifications = null) : IWorkTaskService
+public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext, INotificationService? notifications = null) : IWorkTaskService
 {
     public async Task<ApiOperationResult> GetAllAsync(Guid? organizationId, Guid? projectId, PaginationParameters? pagination, CancellationToken cancellationToken = default)
     {
@@ -27,22 +26,23 @@ public sealed class WorkTaskService(AppDbContext db, IMapper mapper, ICurrentUse
         if (organizationId is { } id) query = query.Where(item => item.OrganizationId == id);
         if (projectId is { } project) query = query.Where(item => item.ProjectId == project);
         var total = await query.CountAsync(cancellationToken);
-        var items = await query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id).Skip(window.Offset).Take(window.PageSize)
-            .ProjectTo<WorkTaskDto>(mapper.ConfigurationProvider).ToListAsync(cancellationToken);
+        var page = query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id)
+            .Skip(window.Offset).Take(window.PageSize);
+        var items = await mapper.Project(page).ToListAsync(cancellationToken);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
 
     public async Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var item = await db.Tasks.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
-        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.Map<WorkTaskDto>(item));
+        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.ToDto(item));
     }
 
     public async Task<ApiOperationResult> CreateAsync(Guid organizationId, CreateWorkTaskDto dto, CancellationToken cancellationToken = default)
     {
         if (!await userContext.HasPermissionAsync(organizationId, "tasks", write: true)) return new(StatusCodes.Status403Forbidden);
         if (!await ProjectIsAvailableAsync(organizationId, dto.ProjectId, cancellationToken)) return new(StatusCodes.Status400BadRequest, "Project is not available in this organization.");
-        var item = mapper.Map<WorkTask>(dto);
+        var item = mapper.Create(dto);
         item.OrganizationId = organizationId;
         item.CreatedAt = DateTime.UtcNow;
         item.CreatedByUserId = userContext.UserId;
@@ -52,7 +52,7 @@ public sealed class WorkTaskService(AppDbContext db, IMapper mapper, ICurrentUse
         if (notifications is not null && await db.Users.AnyAsync(user => user.Id == userContext.UserId && user.SystemRole == SystemRole.Client, cancellationToken))
             await notifications.NotifyAsync(organizationId, "client_task_created", $"New client task: {item.Title}",
                 $"Client {item.CreatedByName} created task '{item.Title}'.", cancellationToken);
-        return new(StatusCodes.Status201Created, mapper.Map<WorkTaskDto>(item), $"/api/tasks/{item.Id}");
+        return new(StatusCodes.Status201Created, mapper.ToDto(item), $"/api/tasks/{item.Id}");
     }
 
     public async Task<ApiOperationResult> UpdateAsync(Guid id, UpdateWorkTaskDto dto, CancellationToken cancellationToken = default)
@@ -61,7 +61,7 @@ public sealed class WorkTaskService(AppDbContext db, IMapper mapper, ICurrentUse
         if (item is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "tasks", true, item.Id)) return new(StatusCodes.Status403Forbidden);
         if (!await ProjectIsAvailableAsync(item.OrganizationId, dto.ProjectId, cancellationToken)) return new(StatusCodes.Status400BadRequest, "Project is not available in this organization.");
-        mapper.Map(dto, item);
+        mapper.Update(dto, item);
         await db.SaveChangesAsync(cancellationToken);
         return new(StatusCodes.Status204NoContent);
     }

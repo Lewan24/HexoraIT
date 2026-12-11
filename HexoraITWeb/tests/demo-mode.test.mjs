@@ -97,6 +97,33 @@ test("demo user and administrator keep distinct system roles", async () => {
   )
 })
 
+test('demo vault keeps nested folders, hides trashed passwords and restores the original credential', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const [organization] = await mockApi.request('GET', '/organizations')
+  const query = `?organizationId=${organization.id}`
+  const post = (path, body) => mockApi.request('POST', path, JSON.stringify(body))
+  const parent = await post(`/passwords/folders${query}`, { name: 'Environment' })
+  const [entry] = await post(`/passwords/import${query}`, [{
+    name: 'Service', username: 'login', password: 'test secret', category: 'Other', folderId: parent.id, folderPath: ['Nested'],
+  }])
+  assert.equal(entry.password, undefined)
+  const folders = await mockApi.request('GET', `/passwords/folders${query}`)
+  assert.equal(folders.find(folder => folder.id === entry.folderId).parentId, parent.id)
+  await mockApi.request('DELETE', `/passwords/folders/${parent.id}${query}`)
+  const moved = await mockApi.request('GET', `/passwords/folders${query}`)
+  assert.equal(moved.find(folder => folder.id === entry.folderId).parentId, null)
+  await mockApi.request('DELETE', `/passwords/${entry.id}`)
+  assert.ok(!(await mockApi.request('GET', `/passwords${query}`)).some(item => item.id === entry.id))
+  await assert.rejects(() => mockApi.request('GET', `/passwords/${entry.id}/reveal`), error => error.status === 404)
+  const [deleted] = await mockApi.request('GET', `/passwords/trash${query}`)
+  assert.equal(deleted.password, undefined)
+  assert.ok(deleted.deletedAt)
+  const restored = await post(`/passwords/trash/${entry.id}/restore`)
+  assert.equal(restored.folderId, entry.folderId)
+  assert.equal(await mockApi.request('GET', `/passwords/${entry.id}/reveal`), 'test secret')
+})
+
 test('temporary organization modules and documentation survive archiving and reactivation', async () => {
   localStorage.clear()
   await signIn('admin@hexorait.local', 'DemoAdmin123!')

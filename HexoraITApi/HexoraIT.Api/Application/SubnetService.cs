@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
@@ -20,7 +19,7 @@ public interface ISubnetService
     Task<ApiOperationResult> DeleteIpAsync(Guid subnetId, Guid entryId, CancellationToken cancellationToken = default);
 }
 
-public sealed class SubnetService(AppDbContext db, IMapper mapper, ICurrentUserContext userContext) : ISubnetService
+public sealed class SubnetService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext) : ISubnetService
 {
     public async Task<ApiOperationResult> GetAllAsync(Guid? organizationId, PaginationParameters? pagination, CancellationToken cancellationToken = default)
     {
@@ -29,15 +28,16 @@ public sealed class SubnetService(AppDbContext db, IMapper mapper, ICurrentUserC
         var query = db.Subnets.AsQueryable();
         if (organizationId is { } id) query = query.Where(item => item.OrganizationId == id);
         var total = await query.CountAsync(cancellationToken);
-        var items = await query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id).Skip(window.Offset).Take(window.PageSize)
-            .ProjectTo<SubnetDto>(mapper.ConfigurationProvider).ToListAsync(cancellationToken);
+        var page = query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id)
+            .Skip(window.Offset).Take(window.PageSize);
+        var items = await mapper.Project(page).ToListAsync(cancellationToken);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
 
     public async Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var item = await db.Subnets.Include(subnet => subnet.Ips).FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
-        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.Map<SubnetDto>(item));
+        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.ToDto(item));
     }
 
     public async Task<ApiOperationResult> CreateAsync(Guid organizationId, CreateSubnetDto dto, CancellationToken cancellationToken = default)
@@ -45,13 +45,13 @@ public sealed class SubnetService(AppDbContext db, IMapper mapper, ICurrentUserC
         if (!await userContext.HasPermissionAsync(organizationId, "networks", write: true)) return new(StatusCodes.Status403Forbidden);
         if (!IpSubnetRange.TryParse(dto.Cidr, out _)) return new(StatusCodes.Status400BadRequest, "Enter a valid IPv4 or IPv6 CIDR.");
         if (!IpSubnetRange.TryDhcpRange(dto.Cidr, dto.DhcpStart, dto.DhcpEnd, out var first, out var last)) return InvalidDhcp();
-        var item = mapper.Map<Subnet>(dto);
+        var item = mapper.Create(dto);
         item.DhcpStart = first;
         item.DhcpEnd = last;
         item.OrganizationId = organizationId;
         db.Subnets.Add(item);
         await db.SaveChangesAsync(cancellationToken);
-        return new(StatusCodes.Status201Created, mapper.Map<SubnetDto>(item), $"/api/subnets/{item.Id}");
+        return new(StatusCodes.Status201Created, mapper.ToDto(item), $"/api/subnets/{item.Id}");
     }
 
     public async Task<ApiOperationResult> UpdateAsync(Guid id, UpdateSubnetDto dto, CancellationToken cancellationToken = default)
@@ -65,7 +65,7 @@ public sealed class SubnetService(AppDbContext db, IMapper mapper, ICurrentUserC
         var start = dto.DhcpStart is null && dto.DhcpEnd is null ? item.DhcpStart : dto.DhcpStart;
         var end = dto.DhcpStart is null && dto.DhcpEnd is null ? item.DhcpEnd : dto.DhcpEnd;
         if (!IpSubnetRange.TryDhcpRange(dto.Cidr, start, end, out var first, out var last)) return InvalidDhcp();
-        mapper.Map(dto, item);
+        mapper.Update(dto, item);
         item.DhcpStart = first;
         item.DhcpEnd = last;
         item.SyncRevision++;
@@ -91,13 +91,13 @@ public sealed class SubnetService(AppDbContext db, IMapper mapper, ICurrentUserC
         if (!await AssetIsAvailableAsync(subnet.OrganizationId, dto.AssetId, cancellationToken)) return new(StatusCodes.Status400BadRequest, "IP entry references an unavailable asset.");
         var (ip, error) = await ResolveEntryAddressAsync(subnet, dto.Ip, null, cancellationToken);
         if (error is not null) return error;
-        var entry = mapper.Map<IPEntry>(dto);
+        var entry = mapper.Create(dto);
         entry.Ip = ip;
         entry.SubnetId = subnetId;
         db.IPEntries.Add(entry);
         subnet.SyncRevision++;
         if (!await SaveIpChangesAsync(cancellationToken)) return ConcurrentIpChange();
-        return new(StatusCodes.Status200OK, mapper.Map<IPEntryDto>(entry));
+        return new(StatusCodes.Status200OK, mapper.ToDto(entry));
     }
 
     public async Task<ApiOperationResult> ReserveIpsAsync(Guid subnetId, ReserveIpEntriesDto dto, CancellationToken cancellationToken = default)
@@ -150,7 +150,7 @@ public sealed class SubnetService(AppDbContext db, IMapper mapper, ICurrentUserC
         }
         subnet.SyncRevision++;
         if (!await SaveIpChangesAsync(cancellationToken)) return ConcurrentIpChange();
-        return new(StatusCodes.Status200OK, reservations.Select(item => mapper.Map<IPEntryDto>(item.Entry)).ToList());
+        return new(StatusCodes.Status200OK, reservations.Select(item => mapper.ToDto(item.Entry)).ToList());
     }
 
     public async Task<ApiOperationResult> UpdateIpAsync(Guid subnetId, Guid entryId, UpdateIPEntryDto dto, CancellationToken cancellationToken = default)
@@ -163,7 +163,7 @@ public sealed class SubnetService(AppDbContext db, IMapper mapper, ICurrentUserC
         if (!await AssetIsAvailableAsync(subnet.OrganizationId, dto.AssetId, cancellationToken)) return new(StatusCodes.Status400BadRequest, "IP entry references an unavailable asset.");
         var (ip, error) = await ResolveEntryAddressAsync(subnet, dto.Ip, entry, cancellationToken);
         if (error is not null) return error;
-        mapper.Map(dto, entry);
+        mapper.Update(dto, entry);
         entry.Ip = ip;
         entry.IsAutoManaged = false;
         subnet.SyncRevision++;

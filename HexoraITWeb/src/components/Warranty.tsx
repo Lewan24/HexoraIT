@@ -229,20 +229,20 @@ function WarrantyDetail({ item, onBack, onEdit, onDelete }: {
   }
 
   return (
-    <div className="p-4 sm:p-6 max-w-2xl">
+    <div className="mx-auto max-w-4xl p-4 sm:p-6">
       {onBack && (
-        <button onClick={onBack} className="flex items-center gap-1.5 text-xs text-ink-muted hover:text-ink-primary transition-colors mb-4">
+        <button onClick={onBack} className="flex items-center gap-1.5 text-xs text-ink-muted hover:text-ink-primary transition-colors mb-4 @min-[44rem]/split:hidden">
           <ArrowLeft size={13} />  {tr("Back to list")} </button>
       )}
 
       {/* Header */}
-      <div className="flex items-start justify-between mb-5 gap-3">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-navy-700 border border-edge-default flex items-center justify-center flex-shrink-0">
             <Shield size={16} className="text-cyan-400" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-semibold text-ink-primary truncate"><RecordIndex index={item.sortIndex} />{item.name}</h1>
+            <h2 className="text-lg font-semibold text-ink-primary wrap-anywhere"><RecordIndex index={item.sortIndex} />{item.name}</h2>
             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
               <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border flex items-center gap-1 ${statusInfo.badge}`}>
                 <StatusIcon size={9} />{tr(statusInfo.label)}
@@ -387,10 +387,7 @@ export default function Warranty() {
 
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('All')
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => warrantyItems[0]?.id ?? null
-  )
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
+  const { selectedId, mobileDetailOpen, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
   const [addOpen, setAddOpen] = useState(false)
   const [editItem, setEditItem] = useState<WarrantyItem | null>(null)
 
@@ -404,19 +401,13 @@ export default function Warranty() {
   const effectiveSelectedId = selectedId ?? warrantyItems[0]?.id
   const selected = warrantyItems.find(w => w.id === effectiveSelectedId) ?? null
 
-  const selectItem = (id: string) => {
-    setSelectedId(id)
-    setMobileDetailOpen(true)
-  }
+  const selectItem = openRecord
 
   const handleDelete = async (id = selected?.id) => {
     if (!id) return
     await deleteWarranty(id)
     toast(tr("Warranty deleted"))
-    if (selected?.id === id) {
-      setMobileDetailOpen(false)
-      setSelectedId(null)
-    }
+    removeRecord(id)
   }
 
   if (isLoading) {
@@ -427,20 +418,21 @@ export default function Warranty() {
     )
   }
 
-  return (
-    <div className="flex h-full">
+  return (<>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 className="workspace-title">{tr("Warranty Tracker")}</h1>
+        <p className="mt-1 text-sm text-ink-muted">{warrantyItems.length}  {tr("items")}</p>
+      </div>
+      <button onClick={() => setAddOpen(true)} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-blue-500 px-3 text-sm font-medium text-white transition-colors hover:bg-blue-400" title={tr("Add warranty")}>
+        <Plus size={14} aria-hidden="true" />{tr("Add warranty")}
+      </button>
+    </header>
+
+    <div className="workspace-panel @container/split rounded-xl border border-edge-subtle bg-navy-900/50">
       {/* List Panel */}
-      <div className={`flex flex-col border-r border-edge-subtle bg-navy-900 flex-shrink-0 w-full md:w-72 ${mobileDetailOpen ? 'hidden md:flex' : 'flex'}`}>
-        <div className="px-4 pt-4 pb-3 border-b border-edge-subtle flex-shrink-0">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h2 className="text-sm font-semibold text-ink-primary">{tr("Warranty Tracker")}</h2>
-              <p className="text-[10px] text-ink-muted mt-0.5 font-mono">{warrantyItems.length}  {tr("items")}</p>
-            </div>
-            <button onClick={() => setAddOpen(true)} className="p-1.5 rounded-lg bg-blue-500 hover:bg-blue-400 active:scale-95 text-white transition-all" title={tr("Add warranty")}>
-              <Plus size={14} />
-            </button>
-          </div>
+      <div className={`flex flex-col rounded-xl border-edge-subtle bg-navy-900 @min-[44rem]/split:rounded-r-none @min-[44rem]/split:border-r flex-shrink-0 w-full @min-[44rem]/split:w-72 ${mobileDetailOpen ? 'hidden @min-[44rem]/split:flex' : 'flex'}`}>
+        <div className="px-4 py-3 border-b border-edge-subtle flex-shrink-0">
           <div className="relative">
             <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none" />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder={tr("Search warranties…")}
@@ -458,7 +450,7 @@ export default function Warranty() {
           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-edge-subtle">
+        <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-edge-subtle">
           {filtered.length === 0 && (
             <div className="flex flex-col items-center justify-center py-10 gap-3">
               <Shield size={22} className="text-ink-muted opacity-40" />
@@ -471,9 +463,9 @@ export default function Warranty() {
             const s = STATUS_STYLES[w.status]
             return (
               <div key={w.id} {...contextItem('warranty', w.id, w.name, { open: tr('Open details') })} onClick={() => selectItem(w.id)}
-                className={`w-full px-4 py-3 text-left transition-all hover:bg-navy-800/80 cursor-pointer ${effectiveSelectedId === w.id ? 'bg-navy-800 md:border-r-2 md:border-blue-500' : ''}`}>
+                className={`w-full px-4 py-3 text-left transition-all hover:bg-navy-800/80 cursor-pointer ${effectiveSelectedId === w.id ? 'bg-navy-800 @min-[44rem]/split:border-r-2 @min-[44rem]/split:border-blue-500' : ''}`}>
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-xs font-medium text-ink-primary truncate"><RecordIndex index={w.sortIndex} />{w.name}</span>
+                  <span className="text-sm font-medium text-ink-primary truncate"><RecordIndex index={w.sortIndex} />{w.name}</span>
                   <button data-context-action={tr(w.starred ? "Unstar" : "Star")} disabled={!canWrite("warranty", w.id)} onClick={e => { e.stopPropagation(); toggleStarWarranty(w.id) }}
                     className={`flex-shrink-0 transition-colors ${w.starred ? 'text-yellow-400' : 'text-ink-muted hover:text-yellow-400'}`}>
                     <Star size={10} fill={w.starred ? 'currentColor' : 'none'} />
@@ -502,11 +494,11 @@ export default function Warranty() {
       </div>
 
       {/* Detail Panel */}
-      <div className={`flex-1 overflow-y-auto ${mobileDetailOpen ? 'block' : 'hidden md:block'}`}>
+      <div className={`min-w-0 flex-1 overflow-y-auto ${mobileDetailOpen ? 'block' : 'hidden @min-[44rem]/split:block'}`}>
         {selected ? (
           <WarrantyDetail
             item={selected}
-            onBack={() => setMobileDetailOpen(false)}
+            onBack={closeRecord}
             onEdit={() => setEditItem(selected)}
             onDelete={handleDelete}
           />
@@ -518,37 +510,38 @@ export default function Warranty() {
           </div>
         )}
       </div>
-
-      {/* Modals */}
-      {addOpen && (
-        <WarrantyForm
-          onSave={async (d, pendingFile) => {
-            await addWarranty({ ...d, starred: false })
-            if (pendingFile) {
-              try { 
-                await warrantyApi.uploadDocument(d.id, pendingFile) 
-              }
-              catch { toast(tr("Warranty saved, but the document failed to upload"), 'error') }
-            }
-            setAddOpen(false)
-            toast(tr("Warranty added"))
-
-            await reloadWarranties()
-          }}
-          onClose={() => setAddOpen(false)}
-        />
-      )}
-      {editItem && (
-        <WarrantyForm
-          initial={editItem}
-          onSave={async d => {
-            await updateWarranty({ ...editItem, ...d, document: editItem.document })
-            setEditItem(null)
-            toast(tr("Warranty updated"))
-          }}
-          onClose={() => setEditItem(null)}
-        />
-      )}
     </div>
-  )
+
+    {/* Modals */}
+    {addOpen && (
+      <WarrantyForm
+        onSave={async (d, pendingFile) => {
+          await addWarranty({ ...d, starred: false })
+          if (pendingFile) {
+            try {
+              await warrantyApi.uploadDocument(d.id, pendingFile)
+            }
+            catch { toast(tr("Warranty saved, but the document failed to upload"), 'error') }
+          }
+          setAddOpen(false)
+          toast(tr("Warranty added"))
+
+          await reloadWarranties()
+        }}
+        onClose={() => setAddOpen(false)}
+      />
+    )}
+    {editItem && (
+      <WarrantyForm
+        initial={editItem}
+        onSave={async d => {
+          await updateWarranty({ ...editItem, ...d, document: editItem.document })
+          setEditItem(null)
+          toast(tr("Warranty updated"))
+        }}
+        onClose={() => setEditItem(null)}
+      />
+    )}
+  </>)
 }
+import { useWorkspaceRecord } from '../lib/workspaceHistory'

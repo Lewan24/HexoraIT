@@ -82,12 +82,19 @@ public sealed class ArchivePackage : IAsyncDisposable
                 };
                 if (string.IsNullOrEmpty(name)) Invalid("Missing attachment file name.");
                 staged.Position = 0;
-                var upload = await FileUploadSecurity.ValidateAsync(new FormFile(staged, 0, staged.Length, "file", name!), ArchiveSchema.MaxFileBytes, token);
+                var incoming = new FormFile(staged, 0, staged.Length, "file", name!);
+                var upload = owner.Entity is StoredFile { MimeType: NetworkProjectFile.ContentType }
+                    ? await NetworkProjectFile.ValidateAsync(incoming, token)
+                    : await FileUploadSecurity.ValidateAsync(incoming, ArchiveSchema.MaxFileBytes, token);
                 if (upload.FileName != name) Invalid("Unsafe attachment file name.");
-                // The signature validator, never archive-supplied MIME, determines preview behavior.
+                // Attachment types come from validation of the bytes. The project marker selects the JSON validator.
                 switch (owner.Entity)
                 {
-                    case StoredFile stored: stored.MimeType = upload.ContentType; break;
+                    case StoredFile stored:
+                        if (upload.ContentType == NetworkProjectFile.ContentType && stored.FolderId is not null)
+                            Invalid("Network projects cannot belong to a file folder.");
+                        stored.MimeType = upload.ContentType;
+                        break;
                     case Contract contract: contract.DocumentMimeType = upload.ContentType; break;
                     case WarrantyItem warranty: warranty.DocumentMimeType = upload.ContentType; break;
                 }
@@ -123,11 +130,13 @@ public sealed class ArchivePackage : IAsyncDisposable
         var manifest = Manifest;
         if (manifest.Format != "hexorait-organization" || manifest.Version != 1 || manifest.Records is null || manifest.Files is null ||
             string.IsNullOrWhiteSpace(manifest.OrganizationName) || manifest.OrganizationName.Length > 200 ||
-            manifest.Records.Count != ArchiveSchema.Entities.Length || manifest.Files.Count > ArchiveSchema.MaxFiles)
+            manifest.Records.Count != ArchiveSchema.Entities.Length - (manifest.Records.ContainsKey("password-folders") ? 0 : 1) ||
+            manifest.Files.Count > ArchiveSchema.MaxFiles)
             Invalid("Unsupported or incomplete archive manifest.");
         var count = 0;
         foreach (var schema in ArchiveSchema.Entities)
         {
+            if (schema.Type == typeof(PasswordFolder) && !manifest.Records.ContainsKey(schema.Kind)) continue;
             if (!manifest.Records.TryGetValue(schema.Kind, out var items) || items is null) Invalid("Missing data section.");
             count += items!.Count;
             if (count > ArchiveSchema.MaxRecords) Invalid("Too many records in the archive.", 413);
@@ -139,6 +148,8 @@ public sealed class ArchivePackage : IAsyncDisposable
                 var keys = item!.Data.Keys.ToHashSet(StringComparer.Ordinal);
                 if (schema.Type == typeof(Subnet) && !keys.Contains(nameof(Subnet.DhcpStart)) && !keys.Contains(nameof(Subnet.DhcpEnd)))
                     fields.ExceptWith([nameof(Subnet.DhcpStart), nameof(Subnet.DhcpEnd)]);
+                if (schema.Type == typeof(PasswordEntry) && !manifest.Records.ContainsKey("password-folders"))
+                    fields.Remove(nameof(PasswordEntry.FolderId));
                 if (!fields.SetEquals(keys)) Invalid("Unexpected or missing record fields.");
                 var entity = Activator.CreateInstance(schema.Type)!;
                 schema.Property("Id").SetValue(entity, item.Id);
@@ -188,6 +199,8 @@ public sealed class ArchivePackage : IAsyncDisposable
             switch (record.Entity)
             {
                 case IPEntry ip: Reference("networks", ip.SubnetId); Reference("assets", ip.AssetId); break;
+                case PasswordEntry password: Reference("password-folders", password.FolderId); break;
+                case PasswordFolder folder: Reference("password-folders", folder.ParentId); break;
                 case WorkTask task: Reference("projects", task.ProjectId); break;
                 case Plan plan: foreach (var id in plan.AssetIds) Reference("assets", id); foreach (var id in plan.SubnetIds) Reference("networks", id); break;
                 case Group group: foreach (var id in group.LinkedAssets) Reference("assets", id); break;
@@ -208,6 +221,18 @@ public sealed class ArchivePackage : IAsyncDisposable
                 if (!seen.Add(id) || seen.Count > 100) Invalid("Folder hierarchy is cyclic or exceeds 100 levels.");
                 parent = folders[id].ParentFolderId;
             }
+        }
+        var passwordFolders = Records.Select(record => record.Entity).OfType<PasswordFolder>().ToDictionary(folder => folder.Id);
+        if (passwordFolders.Values.Any(folder => !PasswordVaultService.ValidFolderName(folder.Name)) ||
+            passwordFolders.Values.GroupBy(folder => (folder.ParentId, PasswordVaultService.ImportKey(folder.Name))).Any(group => group.Count() > 1))
+            Invalid("Invalid or duplicate password folder name.");
+        var checkedFolders = new HashSet<Guid>();
+        foreach (var folder in passwordFolders.Values)
+        {
+            var visited = new HashSet<Guid>();
+            for (Guid? id = folder.Id; id is { } current && !checkedFolders.Contains(current); id = passwordFolders[current].ParentId)
+                if (!visited.Add(current)) Invalid("Password folder hierarchy is cyclic.");
+            checkedFolders.UnionWith(visited);
         }
         var automatic = Records.Select(r => r.Entity).OfType<IPEntry>().Where(ip => ip.IsAutoManaged && ip.AssetId.HasValue);
         if (automatic.GroupBy(ip => ip.AssetId).Any(group => group.Count() > 1)) Invalid("Duplicate automatically managed asset address.");

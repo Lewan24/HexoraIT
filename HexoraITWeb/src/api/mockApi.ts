@@ -1,6 +1,7 @@
 import { ApiError } from "./errors"
 import { formatIpAddress, parseIpRange, rangeOffset, subnetAddressKind } from "../lib/ipRange"
 import { MODULE_ID, RESOURCES } from "../lib/permissions"
+import type { AuditUpdate, OrganizationAudit } from "./organizationAudits"
 import type { OrganizationActivityItem } from "./resources"
 import { DEMO_ACCOUNTS, DEMO_STORAGE_KEY } from "../demo"
 
@@ -28,17 +29,19 @@ type Membership = {
   customRoleId?: string
 }
 type ResourceName = "assets" | "passwords" | "subnets" | "licenses" | "contacts" | "contracts" | "plans" | "incidents" | "knowledge" | "projects" | "tasks" | "groups" | "warranties" | "folders" | "files"
+const NETWORK_PROJECT_MIME = "application/vnd.hexora.network-project+json"
 type DemoState = {
   users: DemoUser[]
   organizations: Entity[]
   memberships: Membership[]
   deletedOrganizationIds: string[]
   resources: Record<ResourceName, Entity[]>
+  passwordFolders?: Entity[]
   roles: Entity[]
-  diagrams: Record<string, { nodes: unknown[]; edges: unknown[] }>
   privateNotes?: Entity[]
   dashboards: Record<string, unknown>
   fileContents: Record<string, string>
+  organizationAudits?: (OrganizationAudit & { organizationId: string; updates: (AuditUpdate & { authorId: string })[] })[]
   organizationActivity?: { organizationId: string; event: OrganizationActivityItem }[]
 }
 
@@ -324,39 +327,6 @@ function initialState(): DemoState {
       files: [],
     },
     roles: [],
-    diagrams: {
-      [ORG_ID]: {
-        nodes: [
-          {
-            id: "dn1",
-            deviceType: "firewall",
-            label: "FW-EDGE",
-            ip: "10.20.0.1",
-            assetId: "a2",
-            x: 100,
-            y: 140,
-          },
-          {
-            id: "dn2",
-            deviceType: "server",
-            label: "HV-01",
-            ip: "10.20.0.10",
-            assetId: "a1",
-            x: 360,
-            y: 140,
-          },
-        ],
-        edges: [
-          {
-            id: "de1",
-            source: "dn1",
-            target: "dn2",
-            label: "VLAN 20",
-            connectionType: "ethernet",
-          },
-        ],
-      },
-    },
     dashboards: {},
     fileContents: {},
   }
@@ -387,9 +357,6 @@ function activityRows(state: DemoState) {
     rows.set(`${organizationId}/${resource}/${item.id}`, { resource, organizationId, item })
   for (const org of state.organizations) {
     add('Organization', org.id, { ...org, isDeleted: state.deletedOrganizationIds.includes(org.id) })
-    const diagram = state.diagrams[org.id]
-    for (const node of (diagram?.nodes ?? []) as Entity[]) add('DiagramNode', org.id, node)
-    for (const edge of (diagram?.edges ?? []) as Entity[]) add('DiagramEdge', org.id, edge)
   }
   for (const member of state.memberships) add('UserOrganization', member.organizationId, { ...member, id: member.userId })
   for (const role of state.roles) if (role.organizationId) add('OrganizationRole', role.organizationId, role)
@@ -762,6 +729,68 @@ async function request<T>(
     const tail = orgMatch[2] ?? ""
     const org = state.organizations.find((item) => item.id === orgId)
     if (!org) throw new ApiError(404, "Organization not found.")
+    if (tail === 'audit-history' || tail.startsWith('audit-history/')) {
+      if (org.isArchived || state.deletedOrganizationIds.includes(orgId) ||
+          (org.hiddenModules as string[] | undefined)?.includes('audit-history') ||
+          !demoPermission(state, user, orgId, 'audit-history', method === 'POST'))
+        throw new ApiError(403, 'Access forbidden.')
+
+      const audits = (state.organizationAudits ?? []).filter(audit => audit.organizationId === orgId)
+      const [, auditId, collection, itemId] = tail.split('/')
+      const audit = audits.find(audit => audit.id === auditId)
+      const page = Number(url.searchParams.get('page') ?? 1)
+      const paginate = (items: unknown[]) => {
+        if (!Number.isInteger(page) || page < 1 || page > 10000) throw new ApiError(400, 'Invalid page.')
+        return { items: items.slice((page - 1) * 25, page * 25), more: items.length > page * 25 }
+      }
+
+      if (method === 'GET' && tail === 'audit-history') {
+        const archived = url.searchParams.get('archived')?.toLowerCase() ?? 'false'
+        if (archived !== 'true' && archived !== 'false') throw new ApiError(400, 'Invalid archive filter.')
+        const items = audits.filter(audit => (audit.status === 'archived') === (archived === 'true'))
+          .sort((a, b) => b.auditDate.localeCompare(a.auditDate) || b.id.localeCompare(a.id))
+        return paginate(items.map(({ id, title, auditDate, status }) => ({ id, title, auditDate, status }))) as T
+      }
+      if (method === 'GET' && collection === 'updates' && audit && !itemId) return paginate(audit.updates) as T
+      if (method === 'GET' && collection === 'attachments' && audit?.updates.some(update => update.attachments.some(file => file.id === itemId)))
+        return dataUrlBlob(state.fileContents[itemId!]) as T
+
+      if (method === 'POST' && collection === 'updates' && auditId && itemId && rawBody instanceof FormData) {
+        if (audit?.updates.some(update => update.id === itemId && update.authorId === user.id)) return undefined as T
+        const title = String(rawBody.get('title') ?? '').trim()
+        const auditDate = String(rawBody.get('auditDate') ?? '')
+        const note = String(rawBody.get('note') ?? '').trim()
+        const status = rawBody.get('status')
+        const files = rawBody.getAll('files')
+        if ((status !== 'planned' && status !== 'in-progress' && status !== 'completed' && status !== 'archived') || note.length > 4000 || files.length > 2)
+          throw new ApiError(400, 'Invalid audit status, note or attachment count.')
+        if (rawBody.has('title') && status === 'archived') throw new ApiError(400, 'Archive an existing audit.')
+        if (!audit && !rawBody.has('title')) throw new ApiError(404, 'Audit record not found.')
+        if (!audit && (!title || title.length > 160 || !/^\d{4}-\d{2}-\d{2}$/.test(auditDate)))
+          throw new ApiError(400, 'Enter a valid audit title and date.')
+        if (audit && title) throw new ApiError(409, 'Audit already exists.')
+        const attachments = []
+        for (const file of files) {
+          if (!(file instanceof File) || !/\.(pdf|json)$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024)
+            throw new ApiError(400, 'Attach a non-empty JSON or PDF file up to 10 MB.')
+          if (/\.json$/i.test(file.name)) {
+            try { JSON.parse(await file.text()) } catch { throw new ApiError(400, 'The JSON attachment is invalid.') }
+          } else if ((await file.slice(0, 5).text()) !== '%PDF-') {
+            throw new ApiError(400, 'The PDF attachment is invalid.')
+          }
+          const attachmentId = id()
+          state.fileContents[attachmentId] = await dataUrl(file)
+          attachments.push({ id: attachmentId, fileName: file.name, size: file.size })
+        }
+        const entry = audit ?? { id: auditId, organizationId: orgId, title, auditDate, status, updates: [] }
+        if (!audit) (state.organizationAudits ??= []).push(entry)
+        entry.status = status
+        entry.updates.unshift({ id: itemId, authorId: user.id, author: user.displayName, createdAt: now(), status, note, attachments })
+        writeState(state)
+        return undefined as T
+      }
+      throw new ApiError(404, 'Audit record not found.')
+    }
     if (tail === 'activity' || tail.startsWith('activity/')) {
       const member = state.memberships.find(value => value.organizationId === orgId && value.userId === user.id)
       if (!member || !['Owner', 'Admin'].includes(member.role) || member.customRoleId || user.systemRole === 'Client' ||
@@ -814,28 +843,28 @@ async function request<T>(
       const resource = tail.slice('record-order/'.length)
       const permission = resource === 'folders' ? 'files' : resource === 'ip-entries' ? 'networks' : resource
       const personal = resource === 'private-notes' && user.systemRole !== 'Client' && state.memberships.some(m => m.userId === user.id && m.organizationId === orgId) && !state.deletedOrganizationIds.includes(orgId)
-      if (!personal && !demoPermission(state, user, orgId, permission)) throw new ApiError(403, 'Access forbidden.')
+      if (resource === 'diagram' || (!personal && !demoPermission(state, user, orgId, permission))) throw new ApiError(403, 'Access forbidden.')
       const collection = resource === 'networks' ? 'subnets' : resource === 'warranty' ? 'warranties' : resource
       let records: { entity: Entity; parentId?: string }[]
       if (resource === 'ip-entries') records = state.resources.subnets.filter(x => x.organizationId === orgId).flatMap(subnet => ((subnet.ips ?? []) as Entity[]).map(entity => ({ entity, parentId: subnet.id })))
-      else if (resource === 'diagram') records = ((state.diagrams[orgId]?.nodes ?? []) as Entity[]).map(entity => ({ entity }))
       else if (resource === 'private-notes') records = (state.privateNotes ?? []).filter(note => note.organizationId === orgId && note.userId === user.id).map(entity => ({ entity }))
       else if (collection in state.resources) records = state.resources[collection as ResourceName].filter(x => x.organizationId === orgId).map(entity => ({ entity, parentId: (entity.folderId ?? entity.parentFolderId) as string | undefined }))
       else throw new ApiError(400, 'Unknown record section.')
-      records = records.filter(row => personal || demoPermission(state, user, orgId, permission, false, resource === 'ip-entries' ? row.parentId : resource === 'diagram' ? MODULE_ID : row.entity.id))
+      records = records.filter(row => (resource !== 'files' || row.entity.mimeType !== NETWORK_PROJECT_MIME) &&
+        (personal || demoPermission(state, user, orgId, permission, false, resource === 'ip-entries' ? row.parentId : row.entity.id)))
       if (method === 'GET') {
         const search = (url.searchParams.get('search') ?? '').toLowerCase(), parent = url.searchParams.get('parentId')
         const page = Math.max(1, Number(url.searchParams.get('page') ?? 1)), size = Math.min(200, Math.max(1, Number(url.searchParams.get('pageSize') ?? 200)))
         return records.filter(row => (!parent || row.parentId === parent) && String(row.entity.name ?? row.entity.title ?? row.entity.label ?? row.entity.ip ?? '').toLowerCase().includes(search))
           .sort((a, b) => compareDemoOrder(a.entity, b.entity)).slice((page - 1) * size, page * size).map(row => ({ id: row.entity.id, name: String(row.entity.name ?? row.entity.title ?? row.entity.label ?? row.entity.ip ?? ''), sortIndex: row.entity.sortIndex ?? null,
-            canWrite: personal || demoPermission(state, user, orgId, permission, true, resource === 'ip-entries' ? row.parentId : resource === 'diagram' ? MODULE_ID : row.entity.id) })) as T
+            canWrite: personal || demoPermission(state, user, orgId, permission, true, resource === 'ip-entries' ? row.parentId : row.entity.id) })) as T
       }
       if (method === 'PATCH') {
         const changes = body.changes as { id: string; sortIndex: number | null }[]
         if (!Array.isArray(changes) || !changes.length || changes.length > 500 || new Set(changes.map(x => x?.id)).size !== changes.length || changes.some(x => !x || !x.id || (x.sortIndex !== null && (!Number.isInteger(x.sortIndex) || x.sortIndex < 1 || x.sortIndex > 1_000_000)))) throw new ApiError(400, 'Invalid record indices.')
         const selected = changes.map(change => ({ change, row: records.find(row => row.entity.id === change.id) }))
         if (selected.some(x => !x.row)) throw new ApiError(400, 'Some records are unavailable in this organization.')
-        if (!personal && selected.some(({ row }) => !demoPermission(state, user, orgId, permission, true, resource === 'ip-entries' ? row!.parentId : resource === 'diagram' ? MODULE_ID : row!.entity.id))) throw new ApiError(403, 'Access forbidden.')
+        if (!personal && selected.some(({ row }) => !demoPermission(state, user, orgId, permission, true, resource === 'ip-entries' ? row!.parentId : row!.entity.id))) throw new ApiError(403, 'Access forbidden.')
         for (const { change, row } of selected) row!.entity.sortIndex = change.sortIndex
         writeState(state)
         return changes as T
@@ -844,7 +873,7 @@ async function request<T>(
     if (tail.startsWith("documentation/")) {
       const member = state.memberships.find(m => m.organizationId === orgId && m.userId === user.id)
       if (!member || !["Owner", "Admin"].includes(member.role) || member.customRoleId || user.systemRole === "Client") throw new ApiError(403, "Access forbidden.")
-      const keys = [...RESOURCES.filter(key => !["dashboard", "settings", "data-transfer"].includes(key)), "private-notes"]
+      const keys = [...RESOURCES.filter(key => !["dashboard", "settings", "data-transfer", "audit-history"].includes(key)), "private-notes"]
       const records = (key: string): Entity[] => {
         if (key === "private-notes" || key === "diagram") return []
         const resource = key === "networks" ? "subnets" : key === "warranty" ? "warranties" : key
@@ -1052,15 +1081,6 @@ async function request<T>(
     writeState(state)
     return undefined as T
   }
-  if (route === "/diagram") {
-    const orgId = organizationId(url)
-    if (method === "GET")
-      return (state.diagrams[orgId] ?? { nodes: [], edges: [] }) as T
-    state.diagrams[orgId] = body as { nodes: unknown[]; edges: unknown[] }
-    writeState(state)
-    return undefined as T
-  }
-
   if (route === "/files/folders" && method === "GET") {
     const orgId = organizationId(url)
     const parentFolderId = url.searchParams.get("parentFolderId") ?? undefined
@@ -1084,8 +1104,11 @@ async function request<T>(
   if (route === "/files" && method === "GET") {
     const orgId = organizationId(url)
     const folderId = url.searchParams.get("folderId") ?? undefined
+    const networkProjects = url.searchParams.get("networkProjects") === "true"
+    if (!demoPermission(state, user, orgId, 'files')) throw new ApiError(403, "Access forbidden.")
     return (state.resources.files ?? []).filter(
-      (item) => item.organizationId === orgId && item.folderId === folderId,
+      item => item.organizationId === orgId && demoPermission(state, user, orgId, 'files', false, item.id) &&
+        (networkProjects ? item.mimeType === NETWORK_PROJECT_MIME : item.mimeType !== NETWORK_PROJECT_MIME && item.folderId === folderId),
     ) as T
   }
   const folderMatch = route.match(/^\/files\/folders\/([^/]+)(?:\/(move))?$/)
@@ -1110,11 +1133,19 @@ async function request<T>(
   if (fileMatch) {
     const fileId = fileMatch[1]!
     const file = state.resources.files.find((item) => item.id === fileId)
+    if (!file || !demoPermission(state, user, String(file.organizationId), 'files', false, fileId))
+      throw new ApiError(404, "File not found.")
     if (
       (fileMatch[2] === "content" || fileMatch[2] === "download") &&
       responseType === "blob"
     )
       return dataUrlBlob(state.fileContents[fileId]) as T
+    if (!demoPermission(state, user, String(file.organizationId), 'files', true, fileId))
+      throw new ApiError(403, "Access forbidden.")
+    if (file.mimeType === NETWORK_PROJECT_MIME && method === "PATCH") {
+      if (fileMatch[2] === "move") throw new ApiError(400, "Network projects are stored in the network project library.")
+      validateNetworkProjectName(String(body.name ?? "").trim())
+    }
     if (method === "DELETE") {
       state.resources.files = state.resources.files.filter(
         (item) => item.id !== fileId,
@@ -1138,13 +1169,8 @@ async function request<T>(
     writeState(state)
     return { status: task.status } as T
   }
-  const revealMatch = route.match(/^\/passwords\/([^/]+)\/reveal$/)
-  if (revealMatch && method === "GET") {
-    const password = state.resources.passwords.find(
-      (item) => item.id === revealMatch[1],
-    )?.password
-    return String(password ?? "") as T
-  }
+  if (route === '/passwords' || route.startsWith('/passwords/'))
+    return demoPasswordVault(state, user, method, url, body) as T
   if (route === '/subnets/sync-assets' && method === 'POST') {
     const orgId = organizationId(url)
     if (!demoPermission(state, user, orgId, 'assets') || !demoPermission(state, user, orgId, 'networks')) throw new ApiError(403, 'Access forbidden.')
@@ -1267,7 +1293,7 @@ async function request<T>(
   }
 
   const resourceMatch = route.match(
-    /^\/(assets|passwords|subnets|licenses|contacts|contracts|plans|incidents|knowledge|projects|tasks|groups|warranties)(?:\/([^/]+))?(?:\/(star|document))?$/,
+    /^\/(assets|subnets|licenses|contacts|contracts|plans|incidents|knowledge|projects|tasks|groups|warranties)(?:\/([^/]+))?(?:\/(star|document))?$/,
   )
   if (resourceMatch) {
     const collection = resourceMatch[1]! as ResourceName
@@ -1299,15 +1325,9 @@ async function request<T>(
         organizationId: organizationId(url),
         updatedAt: now(),
         createdAt: now(),
-        strength: collection === "passwords" ? "strong" : body.strength,
       })
       items.push(created)
       writeState(state)
-      if (collection === "passwords") {
-        const { password: _password, ...publicEntry } = created
-        void _password
-        return publicEntry as T
-      }
       return created as T
     }
     const item = items.find((value) => value.id === entityId)
@@ -1343,6 +1363,213 @@ async function request<T>(
   )
 }
 
+function demoPasswordVault(state: DemoState, user: DemoUser, method: string, url: URL, body: Record<string, unknown>) {
+  const [, , section, entryId, action] = url.pathname.split('/')
+  const scoped = !section || section === 'folders' || section === 'import' || (section === 'trash' && method === 'GET')
+  const orgId = scoped ? organizationId(url) : ''
+  const cutoff = Date.now() - 7 * 86400000
+  const current = state.resources.passwords
+  const records = current.filter(item => !item.deletedAt || Date.parse(String(item.deletedAt)) > cutoff)
+  if (records.length !== current.length) {
+    state.resources.passwords = records
+    writeState(state)
+  }
+  const allFolders = state.passwordFolders ??= []
+  const folders = allFolders.filter(folder => folder.organizationId === orgId)
+  const entries = records.filter(entry => entry.organizationId === orgId)
+  const readable = (entry: Entity) => demoPermission(state, user, String(entry.organizationId), 'passwords', false, entry.id)
+  const writable = (entry: Entity) => demoPermission(state, user, String(entry.organizationId), 'passwords', true, entry.id)
+  const moduleRead = demoPermission(state, user, orgId, 'passwords')
+  const moduleWrite = demoPermission(state, user, orgId, 'passwords', true)
+  const forbid = () => { throw new ApiError(403, 'Access forbidden.') }
+  const missing = () => { throw new ApiError(404, 'Demo item not found.') }
+  const publicEntry = ({ password, ...entry }: Entity) => {
+    void password
+    return entry
+  }
+  const key = (name: unknown) => String(name).trim().normalize().toUpperCase()
+  const validateFolder = (target: unknown, organization = orgId) => {
+    if (target != null && !allFolders.some(folder => folder.id === target && folder.organizationId === organization))
+      throw new ApiError(400, 'Invalid password folder destination.')
+    return target ?? null
+  }
+  const findSibling = (items: Entity[], parentId: unknown, name: unknown) =>
+    items.find(folder => (folder.parentId ?? null) === parentId && key(folder.name) === key(name))
+
+  if (section === 'folders') {
+    if (method === 'GET') {
+      if (moduleRead) return folders
+      const visible = new Set<string>()
+      for (const entry of entries.filter(readable)) {
+        let parent = folders.find(folder => folder.id === entry.folderId)
+        while (parent && !visible.has(parent.id)) {
+          visible.add(parent.id)
+          const ancestor = parent.parentId
+          parent = folders.find(folder => folder.id === ancestor)
+        }
+      }
+      return folders.filter(folder => visible.has(folder.id))
+    }
+    if (!moduleWrite) return forbid()
+    const folder = folders.find(candidate => candidate.id === entryId)
+    if (entryId && !folder) return missing()
+    if (method === 'PATCH' && action === 'move' && folder) {
+      const destination = validateFolder(body.folderId)
+      const visited = new Set<string>()
+      for (let ancestor = folders.find(candidate => candidate.id === destination); ancestor; ) {
+        if (ancestor.id === folder.id || visited.has(ancestor.id))
+          throw new ApiError(400, 'Invalid password folder destination.')
+        visited.add(ancestor.id)
+        const parent = ancestor.parentId
+        ancestor = folders.find(candidate => candidate.id === parent)
+      }
+      if (findSibling(folders.filter(candidate => candidate.id !== folder.id), destination, folder.name))
+        throw new ApiError(409, 'A password folder with this name already exists here.')
+      folder.parentId = destination
+      writeState(state)
+      return folder
+    }
+    if (method === 'POST' || method === 'PUT') {
+      const parentId = folder ? folder.parentId ?? null : validateFolder(body.parentId)
+      const name = typeof body.name === 'string' ? body.name.trim() : ''
+      if (!name || name.length > 200) throw new ApiError(400, 'Invalid password folder name.')
+      if (findSibling(folders.filter(candidate => candidate.id !== entryId), parentId, name))
+        throw new ApiError(409, 'A password folder with this name already exists here.')
+      const saved = folder ?? { id: id(), organizationId: orgId, parentId, name }
+      saved.name = name
+      if (!folder) allFolders.push(saved)
+      writeState(state)
+      return saved
+    }
+    if (method === 'DELETE' && folder) {
+      const destination = validateFolder(url.searchParams.get('destinationId'))
+      for (let ancestor = folders.find(candidate => candidate.id === destination); ancestor; ) {
+        if (ancestor.id === folder.id) throw new ApiError(400, 'Invalid password folder destination.')
+        const parent = ancestor.parentId
+        ancestor = folders.find(candidate => candidate.id === parent)
+      }
+      const contents = entries.filter(entry => entry.folderId === folder.id)
+      if (!contents.every(writable)) return forbid()
+      for (const entry of contents) entry.folderId = destination
+      const siblings = folders.filter(candidate => candidate.id !== folder.id && (candidate.parentId ?? null) === destination)
+      for (const child of folders.filter(candidate => candidate.parentId === folder.id)) {
+        const original = String(child.name)
+        for (let number = 2; findSibling(siblings, destination, child.name); number++) {
+          const suffix = ` (${number})`
+          child.name = original.slice(0, 200 - suffix.length) + suffix
+        }
+        child.parentId = destination
+        siblings.push(child)
+      }
+      state.passwordFolders = allFolders.filter(candidate => candidate.id !== folder.id)
+      writeState(state)
+      return
+    }
+  }
+
+  if (section === 'trash') {
+    if (method === 'GET') return entries.filter(entry => entry.deletedAt && readable(entry))
+      .sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt))).map(publicEntry)
+    if (method === 'POST' && action === 'restore') {
+      const entry = records.find(candidate => candidate.id === entryId && candidate.deletedAt && readable(candidate))
+      if (!entry) return missing()
+      if (!writable(entry)) return forbid()
+      entry.deletedAt = null
+      entry.updatedAt = now()
+      writeState(state)
+      return publicEntry(entry)
+    }
+  }
+
+  if (section === 'import' && method === 'POST') {
+    if (!moduleWrite) return forbid()
+    if (!Array.isArray(body) || !body.length || body.length > 5000) throw new ApiError(400, 'Invalid password import entries.')
+    const pending: Entity[] = []
+    const imported = (body as Record<string, unknown>[]).map(row => {
+      let parentId = validateFolder(row.folderId)
+      if (!Array.isArray(row.folderPath ?? [])) throw new ApiError(400, 'Invalid password folder destination.')
+      for (const name of (row.folderPath ?? []) as string[]) {
+        let folder = findSibling(folders, parentId, name) ?? findSibling(pending, parentId, name)
+        if (!folder) {
+          folder = { id: id(), organizationId: orgId, parentId, name }
+          pending.push(folder)
+        }
+        parentId = folder.id
+      }
+      const matches = entries.filter(entry => !entry.deletedAt && (entry.folderId ?? null) === parentId && key(entry.name) === key(row.name))
+      const replacement = matches.find(entry => entry.id === row.replaceId)
+      return { row, parentId, matches, replacement }
+    })
+    const added = new Map<string, number>()
+    const group = (parent: unknown, name: unknown) => JSON.stringify([parent, key(name)])
+    for (const { row, parentId } of imported) {
+      const title = group(parentId, row.name)
+      if (!row.replaceId) added.set(title, (added.get(title) ?? 0) + 1)
+    }
+    const replaced = new Set<string>()
+    const conflicts = imported.flatMap(({ row, parentId, matches, replacement }, index) => {
+      if (row.replaceId && (!replacement || replacement.updatedAt !== row.expectedUpdatedAt || replaced.has(replacement.id))) return [index]
+      if (replacement) replaced.add(replacement.id)
+      return (row.expectedTitleCount != null ? matches.length !== row.expectedTitleCount
+        : matches.length + (added.get(group(parentId, row.name)) ?? 0) > 1) ? [index] : []
+    })
+    if (conflicts.length) throw new ApiError(409, 'The vault contains conflicting entries. Review the preview and try again.', { entryIndices: conflicts })
+    if (!imported.every(({ replacement }) => !replacement || writable(replacement))) return forbid()
+    allFolders.push(...pending)
+    const saved = imported.map(({ row, parentId, replacement }) => {
+      const entry = replacement ?? { id: id(), organizationId: orgId, category: row.category, tags: [], starred: false, notes: '' }
+      Object.assign(entry, { name: row.name, username: row.username, password: row.password, folderId: parentId, strength: 'strong', updatedAt: now() })
+      if (!replacement) records.push(entry)
+      return publicEntry(entry)
+    })
+    if (records !== state.resources.passwords) state.resources.passwords = records
+    writeState(state)
+    return saved
+  }
+
+  if (!section && method === 'GET') return entries.filter(entry => !entry.deletedAt && readable(entry)).sort(compareDemoOrder).map(publicEntry)
+  if (!section && method === 'POST') {
+    if (!moduleWrite) return forbid()
+    const entry = { ...body, id: id(), organizationId: orgId, folderId: validateFolder(body.folderId), strength: 'strong', updatedAt: now() }
+    state.resources.passwords = [...records, entry]
+    writeState(state)
+    return publicEntry(entry)
+  }
+
+  const entry = records.find(candidate => candidate.id === section && !candidate.deletedAt && readable(candidate))
+  if (!entry) return missing()
+  if (method === 'GET' && entryId === 'reveal') return String(entry.password ?? '')
+  if (!writable(entry)) return forbid()
+  if (method === 'PATCH' && entryId === 'star') {
+    entry.starred = !entry.starred
+    writeState(state)
+    return { starred: entry.starred }
+  }
+  if (method === 'PATCH' && entryId === 'move') {
+    const folderId = validateFolder(body.folderId, entry.organizationId)
+    if (folderId && folderId !== entry.folderId && !demoPermission(state, user, String(entry.organizationId), 'passwords')) return forbid()
+    entry.folderId = folderId
+    entry.updatedAt = now()
+    writeState(state)
+    return publicEntry(entry)
+  }
+  if (method === 'PUT') {
+    const folderId = body.setFolder ? validateFolder(body.folderId, entry.organizationId) : entry.folderId
+    if (folderId && folderId !== entry.folderId && !demoPermission(state, user, String(entry.organizationId), 'passwords')) return forbid()
+    const { name, username, category, tags, notes, starred, password } = body
+    const metadata = { name, username, category, tags, notes, starred }
+    Object.assign(entry, metadata, { folderId, updatedAt: now(), ...(typeof password === 'string' && password !== '' && { password }) })
+    writeState(state)
+    return
+  }
+  if (method === 'DELETE') {
+    entry.deletedAt = now()
+    writeState(state)
+    return
+  }
+  return missing()
+}
+
 function fileRevision(file: Entity) {
   return JSON.stringify([file.name, file.contentRevision ?? null])
 }
@@ -1357,27 +1584,60 @@ function fileSnapshot(path: string) {
   return { blob: dataUrlBlob(state.fileContents[file.id]), revision: fileRevision(file) }
 }
 
+function validateNetworkProjectName(name: string) {
+  if (!/^.+\.json$/i.test(name) || name !== name.trim() || name.length > 240 ||
+      /[<>:"/\\|?*]/.test(name) || [...name].some(character => character < ' '))
+    throw new ApiError(400, "Choose a network project with a .json file name.")
+}
+
+async function validateNetworkProject(file: File) {
+  validateNetworkProjectName(file.name)
+  if (file.size > 10 * 1024 * 1024) throw new ApiError(400, "Network projects must be at most 10 MiB.")
+  const data = await file.text().then(text => {
+    try { return JSON.parse(text) }
+    catch { return null }
+  })
+  if (!data || typeof data.name !== "string" || !Array.isArray(data.devices) || !Array.isArray(data.links))
+    throw new ApiError(400, "The file is not a valid Network Architect project JSON.")
+}
+
+function ordinaryFileMime(file: File) {
+  return file.type && file.type !== NETWORK_PROJECT_MIME ? file.type : "application/octet-stream"
+}
+
 async function upload<T>(path: string, file: File): Promise<T> {
   const url = new URL(path, "https://demo.local")
   const state = readState()
-  actor(state)
+  const currentUser = actor(state)
   if (url.pathname === "/files/upload") {
+    const orgId = organizationId(url)
+    const folderId = url.searchParams.get("folderId") ?? undefined
+    const networkProject = url.searchParams.get("networkProject") === "true"
+    if (!demoPermission(state, currentUser, orgId, 'files', true)) throw new ApiError(403, "Access forbidden.")
+    if (networkProject) {
+      if (folderId) throw new ApiError(400, "Network projects are stored in the network project library.")
+      await validateNetworkProject(file)
+    }
     const created = {
       id: id(),
-      organizationId: organizationId(url),
-      folderId: url.searchParams.get("folderId") ?? undefined,
+      organizationId: orgId,
+      folderId,
       name: file.name,
-      mimeType: file.type || "application/octet-stream",
+      mimeType: networkProject ? NETWORK_PROJECT_MIME : ordinaryFileMime(file),
       size: file.size,
       uploadedAt: now(),
     } as Entity
-    state.resources.files.push(created)
-    state.fileContents[created.id] = await dataUrl(file)
-    writeState(state)
+    const content = await dataUrl(file)
+    const latest = readState()
+    latest.resources.files.push(created)
+    latest.fileContents[created.id] = content
+    writeState(latest)
     return created as T
   }
   const replacement = url.pathname.match(/^\/files\/([^/]+)\/replace$/)
   if (replacement) {
+    const networkProject = state.resources.files.find(value => value.id === replacement[1])?.mimeType === NETWORK_PROJECT_MIME
+    if (networkProject) await validateNetworkProject(file)
     const content = await dataUrl(file)
     const latest = readState()
     const user = actor(latest)
@@ -1387,9 +1647,14 @@ async function upload<T>(path: string, file: File): Promise<T> {
     if (!demoPermission(latest, user, String(item.organizationId), 'files', true, item.id))
       throw new ApiError(403, "Access forbidden.")
     const revision = url.searchParams.get("revision")
-    if (revision !== null && (revision !== fileRevision(item) || file.name !== item.name))
+    if (revision !== null && (revision !== fileRevision(item) || (!networkProject && file.name !== item.name)))
       throw new ApiError(409, "This file changed. Reopen it before editing again.")
-    Object.assign(item, { name: file.name, mimeType: file.type || "application/octet-stream", size: file.size, contentRevision: id() })
+    Object.assign(item, {
+      name: networkProject ? item.name : file.name,
+      mimeType: networkProject ? NETWORK_PROJECT_MIME : ordinaryFileMime(file),
+      size: file.size,
+      contentRevision: id(),
+    })
     latest.fileContents[item.id] = content
     writeState(latest)
     return item as T

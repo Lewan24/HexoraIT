@@ -246,17 +246,15 @@ function PlanCard({ plan, onClick, onDelete }: { plan: Plan; onClick: () => void
       className="cursor-pointer w-full text-left bg-navy-800 border border-edge-subtle rounded-xl px-4 py-4 hover:border-edge-default hover:bg-navy-750 transition-all group">
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold text-ink-primary group-hover:text-ink-primary transition-colors">
-            <RecordIndex index={plan.sortIndex} />{plan.title}
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p className="text-sm font-semibold text-ink-primary wrap-anywhere"><RecordIndex index={plan.sortIndex} />{plan.title}</p>
             {plan.estimatedCost > 0 && (
-              <span className="inline-flex items-center gap-1 ml-5 text-orange-400">
-                 {tr("Estimated cost:")} <span className='inline-flex items-center gap-1'>
-                  <DollarSign size={11}/>
-                  {plan.estimatedCost.toLocaleString(locale())}
-                </span>
+              <span className="flex flex-wrap items-center gap-1 text-xs text-orange-400">
+                {tr("Estimated cost:")}
+                <span className="inline-flex items-center gap-1"><DollarSign size={11} />{plan.estimatedCost.toLocaleString(locale())}</span>
               </span>
-            )}  
-          </p>
+            )}
+          </div>
           {plan.description && (
             <p className="text-xs text-ink-muted mt-1 line-clamp-2 leading-relaxed">{plan.description}</p>
           )}
@@ -345,11 +343,11 @@ export default function Plans() {
   }
 
   return (
-    <div className="p-6 max-w-[900px]">
+    <div>
       {/* Header */}
-      <div className="flex items-start justify-between mb-5 gap-4">
+      <div className="flex flex-wrap items-start justify-between mb-5 gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">{tr("Plans")}</h1>
+          <h1 className="workspace-title text-ink-primary">{tr("Plans")}</h1>
           <p className="text-xs text-ink-muted mt-0.5">{plans.length}  {tr("plans total")}</p>
         </div>
         <button hidden={!canWrite('plans')} onClick={() => setModal({ open: true })}
@@ -376,11 +374,11 @@ export default function Plans() {
       </div>
 
       {/* Filter tabs */}
-      <div className="flex items-center gap-1 mb-3 bg-navy-800 border border-edge-subtle rounded-xl p-1 w-fit">
+      <div className="mb-3 flex w-fit max-w-full flex-wrap items-center gap-1 rounded-xl border border-edge-subtle bg-navy-800 p-1">
         {(['all', ...STATUSES] as const).map(s => (
           <button key={s} onClick={() => setStatusFilter(s)}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${statusFilter === s ? 'bg-navy-600 text-ink-primary' : 'text-ink-muted hover:text-ink-secondary'}`}>
-            {s === 'all' ? tr("All") : STATUS_CONFIG[s].label}
+            {tr(s === 'all' ? "All" : STATUS_CONFIG[s].label)}
             <span className="ml-1.5 text-[10px] text-ink-muted">{counts[s]}</span>
           </button>
         ))}
@@ -396,7 +394,7 @@ export default function Plans() {
                 ? p === 'all' ? 'bg-blue-500/15 border-blue-500/40 text-blue-400' : `${PRIORITY_CONFIG[p].cls}`
                 : 'border-edge-default text-ink-muted hover:text-ink-secondary bg-navy-800'
             }`}>
-            {p === 'all' ? tr("All") : PRIORITY_CONFIG[p].label}
+            {tr(p === 'all' ? "All" : PRIORITY_CONFIG[p].label)}
           </button>
         ))}
       </div>

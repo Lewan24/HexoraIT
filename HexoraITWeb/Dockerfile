@@ -1,7 +1,9 @@
 # Build
-FROM node:22-alpine AS build
+FROM node:26-alpine AS build
 
 WORKDIR /app
+
+RUN npm install --global npm@12.2.3
 
 COPY package*.json ./
 
@@ -14,9 +16,6 @@ RUN npm run build
 
 # Runtime
 FROM nginx:alpine
-
-# envsubst
-RUN apk add --no-cache gettext
 
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf

@@ -316,10 +316,7 @@ export default function Contacts() {
   const { contacts, isLoading, addContact, updateContact, deleteContact, toggleStarContact, canWrite } = useApp()
   const [query, setQuery] = useState('')
   const [starOnly, setStarOnly] = useState(false)
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => contacts[0]?.id ?? null
-  )
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
+  const { selectedId, mobileDetailOpen, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
   const [modal, setModal] = useState<{ open: boolean; initial?: Contact }>({ open: false })
   const [deleteTarget, setDeleteTarget] = useState<Contact | null>(null)
 
@@ -346,14 +343,12 @@ export default function Contacts() {
 
   const handleDelete = async (c: Contact) => {
     await deleteContact(c.id)
-    if (effectiveSelectedId === c.id) setSelectedId(filtered.find(x => x.id !== c.id)?.id ?? null)
-    setMobileDetailOpen(false)
+    removeRecord(c.id)
     setDeleteTarget(null)
   }
 
   const selectContact = (c: Contact) => {
-    setSelectedId(c.id)
-    setMobileDetailOpen(true)
+    openRecord(c.id)
   }
 
   if (isLoading) {
@@ -365,11 +360,11 @@ export default function Contacts() {
   }
 
   return (
-    <div className="p-6 max-w-[1200px] h-full flex flex-col">
+    <div className="flex flex-col">
       {/* Header */}
-      <div className="flex items-start justify-between mb-5 gap-4 flex-shrink-0">
+      <div className="flex flex-wrap items-start justify-between mb-5 gap-3 flex-shrink-0">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">{tr("Contacts")}</h1>
+          <h1 className="workspace-title text-ink-primary">{tr("Contacts")}</h1>
           <p className="text-xs text-ink-muted mt-0.5">{contacts.length}  {tr("contacts stored")}</p>
         </div>
         <button onClick={() => setModal({ open: true })}
@@ -419,7 +414,7 @@ export default function Contacts() {
         {/* Detail panel */}
         <div className={`lg:col-span-3 ${mobileDetailOpen ? 'block' : 'hidden lg:block'}`}>
           {mobileDetailOpen && (
-            <button onClick={() => setMobileDetailOpen(false)}
+            <button onClick={closeRecord}
               className="lg:hidden flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 mb-3 transition-colors">
               <ArrowLeft size={14} />  {tr("Back to contacts")} </button>
           )}
@@ -452,3 +447,4 @@ export default function Contacts() {
     </div>
   )
 }
+import { useWorkspaceRecord } from '../lib/workspaceHistory'

@@ -37,7 +37,8 @@ public static class ArchiveSchema
         Entity<Asset>("assets", "SortIndex Name Type Status Location Owner Ip UpdatedAt Starred Tags Notes Serial"),
         Entity<Subnet>("networks", "SortIndex Name Cidr Vlan Type Gateway Dns Description DhcpStart DhcpEnd"),
         Entity<IPEntry>("ip-entries", "SortIndex SubnetId Ip Label Status AssetId PlainText Notes IsAutoManaged"),
-        Entity<PasswordEntry>("passwords", "SortIndex Name Username Category Tags UpdatedAt Strength Starred Notes"),
+        Entity<PasswordEntry>("passwords", "SortIndex Name Username Category Tags UpdatedAt Strength Starred Notes FolderId"),
+        Entity<PasswordFolder>("password-folders", "Name ParentId"),
         Entity<License>("licenses", "SortIndex Name Vendor Category Type Seats SeatsUsed PurchaseDate ExpiryDate Cost Currency LicenseKey Notes Starred Status"),
         Entity<Contact>("contacts", "SortIndex Name Company Role Phone Email Description Tags Starred"),
         Entity<Contract>("contracts", "SortIndex Name Vendor Category StartDate EndDate Value Currency AutoRenew Notes Starred Status DocumentName DocumentMimeType DocumentSize"),
@@ -68,10 +69,17 @@ public static class ArchiveSchema
     }
 
     // Authorization is checked separately for the whole archive, including otherwise hidden modules.
-    private static IQueryable<T> Query<T>(AppDbContext db, Guid org) where T : class => typeof(T) == typeof(IPEntry)
-        ? db.Set<T>().IgnoreQueryFilters().Where(item => db.Subnets.IgnoreQueryFilters().Any(s =>
-            s.OrganizationId == org && s.Id == EF.Property<Guid>(item, "SubnetId")))
-        : db.Set<T>().IgnoreQueryFilters().Where(item => EF.Property<Guid>(item, "OrganizationId") == org);
+    private static IQueryable<T> Query<T>(AppDbContext db, Guid org) where T : class
+    {
+        var records = db.Set<T>().IgnoreQueryFilters();
+        if (typeof(T) == typeof(IPEntry))
+            return records.Where(item => db.Subnets.IgnoreQueryFilters().Any(s =>
+                s.OrganizationId == org && s.Id == EF.Property<Guid>(item, "SubnetId")));
+        records = records.Where(item => EF.Property<Guid>(item, "OrganizationId") == org);
+        return typeof(T) == typeof(PasswordEntry)
+            ? records.Where(item => EF.Property<DateTime?>(item, nameof(PasswordEntry.DeletedAt)) == null)
+            : records;
+    }
 
     public static string FileEntry(string kind, Guid id) => $"files/{kind}-{id:N}.bin";
 }

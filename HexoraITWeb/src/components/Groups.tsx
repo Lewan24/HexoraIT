@@ -243,20 +243,20 @@ function GroupDetail({ group, onBack, onEdit, onDelete }: {
   }
 
   return (
-    <div className="p-4 sm:p-6 max-w-2xl">
+    <div className="mx-auto max-w-4xl p-4 sm:p-6">
       {onBack && (
-        <button onClick={onBack} className="flex items-center gap-1.5 text-xs text-ink-muted hover:text-ink-primary transition-colors mb-4">
+        <button onClick={onBack} className="flex items-center gap-1.5 text-xs text-ink-muted hover:text-ink-primary transition-colors mb-4 @min-[44rem]/split:hidden">
           <ArrowLeft size={13} />  {tr("Back to list")} </button>
       )}
 
       {/* Header */}
-      <div className="flex items-start justify-between mb-5 gap-3">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-navy-700 border border-edge-default flex items-center justify-center flex-shrink-0">
             <Shield size={16} className="text-blue-400" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-semibold text-ink-primary truncate"><RecordIndex index={group.sortIndex} />{group.name}</h1>
+            <h2 className="text-lg font-semibold text-ink-primary wrap-anywhere"><RecordIndex index={group.sortIndex} />{group.name}</h2>
             <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${TYPE_COLORS[group.type]}`}>{tr(group.type)}</span>
           </div>
         </div>
@@ -363,10 +363,7 @@ export default function Groups() {
 
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState<string>('All')
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => groups[0]?.id ?? null
-  )
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
+  const { selectedId, mobileDetailOpen, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
   const [addOpen, setAddOpen] = useState(false)
   const [editGroup, setEditGroup] = useState<Group | null>(null)
 
@@ -381,19 +378,13 @@ export default function Groups() {
   const selected =
     groups.find(g => g.id === effectiveSelectedId) ?? null
 
-  const selectGroup = (id: string) => {
-    setSelectedId(id)
-    setMobileDetailOpen(true)
-  }
+  const selectGroup = openRecord
 
   const handleDelete = async (id = selected?.id) => {
     if (!id) return
     await deleteGroup(id)
     toast(tr("Group deleted"))
-    if (selected?.id === id) {
-      setMobileDetailOpen(false)
-      setSelectedId(filtered.find(g => g.id !== id)?.id ?? null)
-    }
+    removeRecord(id)
   }
 
   if (isLoading) {
@@ -404,20 +395,21 @@ export default function Groups() {
     )
   }
 
-  return (
-    <div className="flex h-full">
+  return (<>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 className="workspace-title">{tr("Groups & Directory")}</h1>
+        <p className="mt-1 text-sm text-ink-muted">{groups.length}  {tr("groups")}</p>
+      </div>
+      <button onClick={() => setAddOpen(true)} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-blue-500 px-3 text-sm font-medium text-white transition-colors hover:bg-blue-400" title={tr("Add group")}>
+        <Plus size={14} aria-hidden="true" />{tr("Add group")}
+      </button>
+    </header>
+
+    <div className="workspace-panel @container/split rounded-xl border border-edge-subtle bg-navy-900/50">
       {/* List Panel */}
-      <div className={`flex flex-col border-r border-edge-subtle bg-navy-900 flex-shrink-0 w-full md:w-72 ${mobileDetailOpen ? 'hidden md:flex' : 'flex'}`}>
-        <div className="px-4 pt-4 pb-3 border-b border-edge-subtle flex-shrink-0">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h2 className="text-sm font-semibold text-ink-primary">{tr("Groups & Directory")}</h2>
-              <p className="text-[10px] text-ink-muted mt-0.5 font-mono">{groups.length}  {tr("groups")}</p>
-            </div>
-            <button onClick={() => setAddOpen(true)} className="p-1.5 rounded-lg bg-blue-500 hover:bg-blue-400 active:scale-95 text-white transition-all" title={tr("Add group")}>
-              <Plus size={14} />
-            </button>
-          </div>
+      <div className={`flex flex-col rounded-xl border-edge-subtle bg-navy-900 @min-[44rem]/split:rounded-r-none @min-[44rem]/split:border-r flex-shrink-0 w-full @min-[44rem]/split:w-72 ${mobileDetailOpen ? 'hidden @min-[44rem]/split:flex' : 'flex'}`}>
+        <div className="px-4 py-3 border-b border-edge-subtle flex-shrink-0">
           <div className="relative">
             <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none" />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder={tr("Search groups…")}
@@ -435,7 +427,7 @@ export default function Groups() {
           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-edge-subtle">
+        <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-edge-subtle">
           {filtered.length === 0 && (
             <div className="flex flex-col items-center justify-center py-10 gap-3">
               <Shield size={22} className="text-ink-muted opacity-40" />
@@ -445,7 +437,7 @@ export default function Groups() {
           )}
           {filtered.map(g => (
             <button key={g.id} {...contextItem('groups', g.id, g.name, { open: tr('Open details') })} onClick={() => selectGroup(g.id)}
-              className={`w-full px-4 py-3 text-left transition-all hover:bg-navy-800/80 ${selectedId === g.id ? 'bg-navy-800 md:border-r-2 md:border-blue-500' : ''}`}>
+              className={`w-full px-4 py-3 text-left transition-all hover:bg-navy-800/80 ${selectedId === g.id ? 'bg-navy-800 @min-[44rem]/split:border-r-2 @min-[44rem]/split:border-blue-500' : ''}`}>
               <div className="flex items-center gap-2 mb-1">
                 <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded border flex-shrink-0 ${TYPE_COLORS[g.type]}`}>{tr(g.type)}</span>
               </div>
@@ -453,7 +445,7 @@ export default function Groups() {
                 <ContextCommand label={tr("Edit")} run={() => setEditGroup(g)} />
                 <ContextDelete name={g.name} run={() => handleDelete(g.id)} />
               </>}
-              <p className="text-xs font-medium text-ink-primary truncate mb-0.5"><RecordIndex index={g.sortIndex} />{g.name}</p>
+              <p className="text-sm font-medium text-ink-primary truncate mb-0.5"><RecordIndex index={g.sortIndex} />{g.name}</p>
               <div className="flex items-center justify-between gap-1">
                 <p className="text-[10px] text-ink-muted truncate">{g.description || g.purpose}</p>
                 <span className="text-[10px] text-ink-muted font-mono flex-shrink-0">{g.members.length}  {tr("members")}</span>
@@ -464,11 +456,11 @@ export default function Groups() {
       </div>
 
       {/* Detail Panel */}
-      <div className={`flex-1 overflow-y-auto ${mobileDetailOpen ? 'block' : 'hidden md:block'}`}>
+      <div className={`min-w-0 flex-1 overflow-y-auto ${mobileDetailOpen ? 'block' : 'hidden @min-[44rem]/split:block'}`}>
         {selected ? (
           <GroupDetail
             group={selected}
-            onBack={() => setMobileDetailOpen(false)}
+            onBack={closeRecord}
             onEdit={() => setEditGroup(selected)}
             onDelete={handleDelete}
           />
@@ -480,29 +472,30 @@ export default function Groups() {
           </div>
         )}
       </div>
-
-      {/* Modals */}
-      {addOpen && (
-        <GroupForm
-          onSave={async d => {
-            await addGroup(d)
-            setAddOpen(false)
-            toast(tr("Group added"))
-          }}
-          onClose={() => setAddOpen(false)}
-        />
-      )}
-      {editGroup && (
-        <GroupForm
-          initial={editGroup}
-          onSave={async d => {
-            await updateGroup({ ...editGroup, ...d })
-            setEditGroup(null)
-            toast(tr("Group updated"))
-          }}
-          onClose={() => setEditGroup(null)}
-        />
-      )}
     </div>
-  )
+
+    {/* Modals */}
+    {addOpen && (
+      <GroupForm
+        onSave={async d => {
+          await addGroup(d)
+          setAddOpen(false)
+          toast(tr("Group added"))
+        }}
+        onClose={() => setAddOpen(false)}
+      />
+    )}
+    {editGroup && (
+      <GroupForm
+        initial={editGroup}
+        onSave={async d => {
+          await updateGroup({ ...editGroup, ...d })
+          setEditGroup(null)
+          toast(tr("Group updated"))
+        }}
+        onClose={() => setEditGroup(null)}
+      />
+    )}
+  </>)
 }
+import { useWorkspaceRecord } from '../lib/workspaceHistory'

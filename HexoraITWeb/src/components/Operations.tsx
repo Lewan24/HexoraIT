@@ -69,7 +69,12 @@ function OperationWorkspace({
   useLocale()
   const { canWrite } = useApp()
   const { user } = useAuth()
-  const [selected, setSelected] = useState<string>()
+  const [selectedParam] = useWorkspaceParam('operation')
+  const selected = selectedParam ?? undefined
+  const setSelected = (id?: string) => {
+    if (id) openWorkspacePanel('operation', id)
+    else if (selected) closeWorkspacePanel('operation')
+  }
   const [draftResources, setDraftResources] = useState(draft?.resources)
   const [creating, setCreating] = useState<OperationTemplate | true | undefined>(draft ? true : undefined)
   const [templates, setTemplates] = useState<OperationTemplate[]>([])
@@ -86,7 +91,9 @@ function OperationWorkspace({
   const [risk, setRisk] = useState("")
   const [type, setType] = useState("")
   const [sort, setSort] = useState("modified")
-  const [section, setSection] = useState("register")
+  const [operationTab, setOperationTab] = useWorkspaceParam('operationTab')
+  const section = operationTab && ['mine', 'approvals', 'templates', 'policy'].includes(operationTab) ? operationTab : 'register'
+  const setSection = (next: string) => setOperationTab(next === 'register' ? null : next)
   const [page, setPage] = useState(1)
   const [refresh, setRefresh] = useState(0)
   const [error, setError] = useState("")
@@ -161,6 +168,7 @@ function OperationWorkspace({
     setCreating(undefined)
     setRefresh((n) => n + 1)
   }
+  const Heading = assetId ? 'h2' : 'h1'
   if (selected || (newTemplate && canWrite("operations")))
     return (
       <OperationEditor
@@ -180,12 +188,12 @@ function OperationWorkspace({
       />
     )
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">
+          <Heading className="workspace-title">
             {assetId ? tr("Related Changes") : tr("IT Operations & Changes")}
-          </h1>
+          </Heading>
           <p className="mt-1 text-xs text-ink-muted">
             {tr("Changes, operational records and security evidence")}
           </p>
@@ -671,8 +679,9 @@ function OperationEditor({
     ? [{ template: originalTemplate, schema: JSON.parse(originalTemplate.schemaJson) as OperationSchema }, ...choices]
     : choices
   const version = templateChoices.find(option => option.template.id === form.templateVersionId)?.template.version ?? originalTemplate?.version
+  const Heading = assetId ? 'h2' : 'h1'
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6" aria-busy={busy}>
+    <div className="space-y-5" aria-busy={busy}>
       <button
         className={`${button} flex items-center gap-2`}
         disabled={busy}
@@ -689,9 +698,9 @@ function OperationEditor({
             {detail?.record.number ?? tr("New record")} · {schema.key} · v
             {version}
           </p>
-          <h1 className="mt-1 text-xl font-semibold text-ink-primary">
+          <Heading className="workspace-title mt-1">
             {i18n.language === "en" ? schema.name.en : schema.name.pl}
-          </h1>
+          </Heading>
           <p className="mt-1 text-xs text-ink-muted">
             {tr(detail?.record.status ?? "Draft")}
           </p>
@@ -1022,3 +1031,4 @@ function OperationEditor({
     </div>
   )
 }
+import { closeWorkspacePanel, openWorkspacePanel, useWorkspaceParam } from '../lib/workspaceHistory'

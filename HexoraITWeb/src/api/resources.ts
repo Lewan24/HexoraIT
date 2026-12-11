@@ -1,8 +1,10 @@
 import { http, qs } from './http'
+import type { PasswordImportEntry } from '../lib/passwordImport'
+import type { PasswordFolder } from './types'
 import type {
   CreateOrganizationInput, OrganizationInput, Asset, PasswordEntry, Subnet, IPEntry, IpReservationTarget, License, Contact, Contract,
   Plan, Incident, KnowledgeArticle, Task, Group, WarrantyItem,
-  DiagramNode, DiagramEdge, Organization, OrganizationSummary,
+  Organization, OrganizationSummary,
   OrgMember, OrgMembership,
   OrgRole,
   AdminUser,
@@ -24,7 +26,8 @@ export const adminApi = {
 }
 
 export const dashboardApi = {
-  get: (organizationId: string) => http.get<DashboardLayout | null>(`/dashboard-layout${qs({ organizationId })}`),
+  get: async (organizationId: string) =>
+    await http.get<DashboardLayout | null | undefined>(`/dashboard-layout${qs({ organizationId })}`) ?? null,
   save: (organizationId: string, layout: DashboardLayout) =>
     http.put<void>(`/dashboard-layout${qs({ organizationId })}`, layout),
   reset: (organizationId: string) => http.delete<void>(`/dashboard-layout${qs({ organizationId })}`),
@@ -83,11 +86,25 @@ export const assetsApi = {
 }
 
 export const passwordsApi = {
+  folders: (organizationId: string) => http.get<PasswordFolder[]>(`/passwords/folders${qs({ organizationId })}`),
+  createFolder: (organizationId: string, name: string, parentId: string | null) =>
+    http.post<PasswordFolder>(`/passwords/folders${qs({ organizationId })}`, { name, parentId }),
+  renameFolder: (organizationId: string, id: string, name: string) =>
+    http.put<PasswordFolder>(`/passwords/folders/${id}${qs({ organizationId })}`, { name }),
+  deleteFolder: (organizationId: string, id: string, destinationId: string | null) =>
+    http.delete<void>(`/passwords/folders/${id}${qs({ organizationId, destinationId: destinationId ?? undefined })}`),
+  moveFolder: (organizationId: string, id: string, folderId: string | null) =>
+    http.patch<PasswordFolder>(`/passwords/folders/${id}/move${qs({ organizationId })}`, { folderId }),
+  move: (id: string, folderId: string | null) => http.patch<PasswordEntry>(`/passwords/${id}/move`, { folderId }),
+  trash: (organizationId: string) => http.getAllPages<PasswordEntry>(`/passwords/trash${qs({ organizationId })}`),
+  restore: (id: string) => http.post<PasswordEntry>(`/passwords/trash/${id}/restore`),
   getAll: (organizationId: string) => http.getAllPages<PasswordEntry>(`/passwords${qs({ organizationId })}`),
+  import: (organizationId: string, entries: PasswordImportEntry[]) =>
+    http.post<PasswordEntry[]>(`/passwords/import${qs({ organizationId })}`, entries),
   reveal: (id: string) => http.get<string>(`/passwords/${id}/reveal`),
   create: (organizationId: string, data: Omit<PasswordEntry, 'id' | 'updatedAt' | 'strength'> & { password: string }) =>
     http.post<PasswordEntry>(`/passwords${qs({ organizationId })}`, data),
-  update: (id: string, data: Omit<PasswordEntry, 'id' | 'updatedAt' | 'strength'> & { password?: string }) =>
+  update: (id: string, data: Omit<PasswordEntry, 'id' | 'updatedAt' | 'strength'> & { password?: string; setFolder?: boolean }) =>
     http.put<void>(`/passwords/${id}`, data),
   delete: (id: string) => http.delete<void>(`/passwords/${id}`),
   toggleStar: (id: string) => http.patch<{ starred: boolean }>(`/passwords/${id}/star`),
@@ -202,12 +219,6 @@ export const warrantyApi = {
   downloadDocument: (id: string) => http.getBlob(`/warranties/${id}/document`),
 }
 
-export const diagramApi = {
-  get: (organizationId: string) => http.get<{ nodes: DiagramNode[]; edges: DiagramEdge[] }>(`/diagram${qs({ organizationId })}`),
-  save: (organizationId: string, nodes: DiagramNode[], edges: DiagramEdge[]) =>
-    http.put<void>(`/diagram${qs({ organizationId })}`, { nodes, edges }),
-}
-
 export const filesApi = {
   getFolders: (organizationId: string, parentFolderId?: string) =>
     http.getAllPages<FileFolder>(`/files/folders${qs({ organizationId, parentFolderId })}`),
@@ -215,10 +226,10 @@ export const filesApi = {
     http.post<FileFolder>(`/files/folders${qs({ organizationId })}`, { name, parentFolderId }),
   deleteFolder: (id: string) => http.delete<void>(`/files/folders/${id}`),
 
-  getFiles: (organizationId: string, folderId?: string) =>
-    http.getAllPages<StoredFile>(`/files${qs({ organizationId, folderId })}`),
-  upload: (organizationId: string, file: File, folderId?: string) =>
-    http.upload<StoredFile>(`/files/upload${qs({ organizationId, folderId })}`, file),
+  getFiles: (organizationId: string, folderId?: string, networkProjects = false) =>
+    http.getAllPages<StoredFile>(`/files${qs({ organizationId, folderId, networkProjects: networkProjects ? 'true' : undefined })}`),
+  upload: (organizationId: string, file: File, folderId?: string, networkProject = false) =>
+    http.upload<StoredFile>(`/files/upload${qs({ organizationId, folderId, networkProject: networkProject ? 'true' : undefined })}`, file),
   replace: (id: string, file: File, revision?: string) => http.upload<StoredFile>(`/files/${id}/replace${qs({ revision })}`, file),
   deleteFile: (id: string) => http.delete<void>(`/files/${id}`),
   getContent: (id: string) => http.getVersionedBlob(`/files/${id}/content`),

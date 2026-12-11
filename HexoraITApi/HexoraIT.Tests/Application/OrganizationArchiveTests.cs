@@ -105,19 +105,25 @@ public sealed class OrganizationArchiveTests : IDisposable
         var project = new Project { OrganizationId = org.Id, Name = "Upgrade" };
         var folder = new FileFolder { OrganizationId = org.Id, Name = "Documents" };
         var child = new FileFolder { OrganizationId = org.Id, Name = "Manuals", ParentFolderId = folder.Id };
+        var vaultRoot = new PasswordFolder { OrganizationId = org.Id, Name = "Infrastructure" };
+        var vaultChild = new PasswordFolder { OrganizationId = org.Id, Name = "Routers", ParentId = vaultRoot.Id };
         var node = new DiagramNode { OrganizationId = org.Id, AssetId = asset.Id, Label = "Router", X = 100, Y = 200 };
         var node2 = new DiagramNode { OrganizationId = org.Id, Label = "Internet" };
         var payload = Encoding.UTF8.GetBytes("Attachment data with Polish text: Łódź");
         var blob = await fixture.Storage.SaveAsync(new MemoryStream(payload), "manual.txt", "text/plain");
-        fixture.Db.AddRange(asset, subnet, project, folder, child, node, node2,
+        var projectJson = """{"name":"Office","devices":[],"links":[]}"""u8.ToArray();
+        var projectBlob = await fixture.Storage.SaveAsync(new MemoryStream(projectJson), "office.json", NetworkProjectFile.ContentType);
+        fixture.Db.AddRange(asset, subnet, project, folder, child, vaultRoot, vaultChild, node, node2,
             new DiagramEdge { OrganizationId = org.Id, SourceNodeId = node.Id, TargetNodeId = node2.Id },
             new IPEntry { SubnetId = subnet.Id, AssetId = asset.Id, Ip = "10.0.0.1", IsAutoManaged = true, Status = IPEntryStatus.Used },
-            new PasswordEntry { OrganizationId = org.Id, Name = "Login", Username = "admin", EncryptedPassword = fixture.Cipher.Encrypt("literal-#secret"), Tags = ["internal"] },
+            new PasswordEntry { OrganizationId = org.Id, Name = "Login", Username = "admin", FolderId = vaultChild.Id, EncryptedPassword = fixture.Cipher.Encrypt("literal-#secret"), Tags = ["internal"] },
+            new PasswordEntry { OrganizationId = org.Id, Name = "DO_NOT_EXPORT_TRASH", DeletedAt = DateTime.UtcNow, FolderId = vaultChild.Id, EncryptedPassword = fixture.Cipher.Encrypt("trashed") },
             new HexoraITApi.Domain.Entities.License { OrganizationId = org.Id, Name = "License", LicenseKey = "KEY", Cost = 100.25m },
             new Contact { OrganizationId = org.Id, Name = "Contact" },
             new Contract { OrganizationId = org.Id, Name = "Support", DocumentName = "contract.txt", DocumentMimeType = "text/plain", DocumentSize = payload.Length, DocumentBlobPath = blob },
             new WarrantyItem { OrganizationId = org.Id, Name = "Warranty", AssetId = asset.Id, DocumentName = "warranty.txt", DocumentMimeType = "text/plain", DocumentSize = payload.Length, DocumentBlobPath = blob },
             new StoredFile { OrganizationId = org.Id, Name = "manual.txt", MimeType = "text/plain", Size = payload.Length, BlobPath = blob, FolderId = child.Id },
+            new StoredFile { OrganizationId = org.Id, Name = "office.json", MimeType = NetworkProjectFile.ContentType, Size = projectJson.Length, BlobPath = projectBlob },
             new WorkTask { OrganizationId = org.Id, Title = "Task", ProjectId = project.Id, CreatedByUserId = user.Id, CreatedByName = "ACCOUNT_ATTRIBUTION" },
             new Plan { OrganizationId = org.Id, Title = "Plan", AssetIds = [asset.Id], SubnetIds = [subnet.Id] },
             new Incident { OrganizationId = org.Id, Title = "Incident" },
@@ -132,12 +138,12 @@ public sealed class OrganizationArchiveTests : IDisposable
         using (var reader = new StreamReader(archive.GetEntry("data.json")!.Open()))
         {
             var json = await reader.ReadToEndAsync();
-            foreach (var excluded in new[] { "EncryptedPassword", "BlobPath", "PasswordHash", "CustomRoleId", "CreatedByUserId", "ACCOUNT_ATTRIBUTION", "DO_NOT_EXPORT_PRIVATE", "DO_NOT_EXPORT_FOREIGN" }) json.Should().NotContain(excluded);
+            foreach (var excluded in new[] { "EncryptedPassword", "BlobPath", "PasswordHash", "CustomRoleId", "CreatedByUserId", "ACCOUNT_ATTRIBUTION", "DO_NOT_EXPORT_PRIVATE", "DO_NOT_EXPORT_FOREIGN", "DO_NOT_EXPORT_TRASH" }) json.Should().NotContain(excluded);
             json.Should().Contain("literal-#secret");
         }
         var destination = await Destination(user);
         var preview = await Preview(destination.Id, zip);
-        preview.FileCount.Should().Be(3);
+        preview.FileCount.Should().Be(4);
         preview.Counts.Where(p => p.Value > 0).Should().HaveCount(ArchiveSchema.Entities.Length);
         (await Service().ImportAsync(destination.Id, Upload(zip), new(Password, preview.ReviewToken, destination.Name, true, ArchiveTestZip.Password))).StatusCode.Should().Be(200);
         fixture.Db.ChangeTracker.Clear();
@@ -151,12 +157,19 @@ public sealed class OrganizationArchiveTests : IDisposable
         task.ProjectId.Should().NotBe(project.Id); task.CreatedByUserId.Should().BeNull(); task.CreatedByName.Should().BeNull();
         var password = await fixture.Db.Passwords.SingleAsync(p => p.OrganizationId == destination.Id);
         fixture.Cipher.Decrypt(password.EncryptedPassword).Should().Be("literal-#secret");
-        var stored = await fixture.Db.StoredFiles.SingleAsync(f => f.OrganizationId == destination.Id);
+        password.FolderId.Should().NotBeNull().And.NotBe(vaultChild.Id);
+        var importedVaultFolder = await fixture.Db.PasswordFolders.SingleAsync(f => f.Id == password.FolderId);
+        importedVaultFolder.Name.Should().Be("Routers");
+        (await fixture.Db.PasswordFolders.SingleAsync(f => f.Id == importedVaultFolder.ParentId)).Name.Should().Be("Infrastructure");
+        var stored = await fixture.Db.StoredFiles.SingleAsync(f => f.OrganizationId == destination.Id && f.Name == "manual.txt");
         stored.BlobPath.Should().NotBe(blob);
         await using var restored = await fixture.Storage.OpenAsync(stored.BlobPath);
         using var buffer = new MemoryStream(); await restored.CopyToAsync(buffer); buffer.ToArray().Should().Equal(payload);
         var restoredFolder = await fixture.Db.FileFolders.SingleAsync(f => f.Id == stored.FolderId);
         restoredFolder.ParentFolderId.Should().NotBe(folder.Id).And.NotBeNull();
+        var restoredProject = await fixture.Db.StoredFiles.SingleAsync(f => f.OrganizationId == destination.Id && f.Name == "office.json");
+        restoredProject.MimeType.Should().Be(NetworkProjectFile.ContentType);
+        restoredProject.FolderId.Should().BeNull();
         var edge = await fixture.Db.DiagramEdges.SingleAsync(e => e.OrganizationId == destination.Id);
         edge.SourceNodeId.Should().NotBe(node.Id); edge.TargetNodeId.Should().NotBe(node2.Id);
         (await fixture.Db.Users.CountAsync()).Should().Be(1);

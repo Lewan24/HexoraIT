@@ -592,11 +592,11 @@ function TaskWorkspace() {
   const defaultProjectId = activeProjectId !== 'all' && activeProjectId !== NO_PROJECT ? activeProjectId : undefined
 
   return (
-    <div className="task-workspace max-w-[1400px]">
+    <div className="workspace-panel task-workspace flex-col">
       {/* Header */}
       <div className="flex items-start justify-between mb-4 gap-4 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary flex items-center gap-2"><FolderKanban size={18} className="text-blue-400" />  {tr("Tasks")}</h1>
+          <h1 className="workspace-title text-ink-primary flex items-center gap-2"><FolderKanban size={18} className="text-blue-400" />  {tr("Tasks")}</h1>
           <p className="text-xs text-ink-muted mt-0.5">{filteredTasks.length}  {tr("tasks ·")} {byStatus('in-progress').length}  {tr("in progress")}</p>
         </div>
         <button hidden={!canWrite('tasks')} onClick={() => setModal({ open: true })}
@@ -620,7 +620,7 @@ function TaskWorkspace() {
       <p className="sr-only" role="status" aria-live="polite">{announcement}</p>
 
       {/* Mobile status tabs */}
-      <div className="flex items-center gap-1 mb-4 bg-navy-800 border border-edge-subtle rounded-xl p-1 w-fit lg:hidden">
+      <div className="mb-4 flex w-fit max-w-full flex-wrap items-center gap-1 rounded-xl border border-edge-subtle bg-navy-800 p-1 lg:hidden">
         {STATUSES.map(s => (
           <button key={s} data-task-status={s} onClick={() => setMobileStatus(s)}
             className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${drag?.target === s ? 'ring-2 ring-blue-400' : ''} ${mobileStatus === s ? 'bg-navy-600 text-ink-primary' : 'text-ink-muted hover:text-ink-secondary'}`}>

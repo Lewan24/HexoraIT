@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
@@ -19,7 +18,7 @@ public interface IContactService
 
 public sealed class ContactService(
     AppDbContext db,
-    IMapper mapper,
+    AppMapper mapper,
     ICurrentUserContext userContext) : IContactService
 {
     public async Task<ApiOperationResult> GetAllAsync(
@@ -36,11 +35,10 @@ public sealed class ContactService(
         var query = db.Contacts.AsQueryable();
         if (organizationId is { } id) query = query.Where(contact => contact.OrganizationId == id);
         var totalCount = await query.CountAsync(cancellationToken);
-        var contacts = await query
+        var contacts = await mapper.Project(query
             .OrderBy(contact => contact.SortIndex ?? int.MaxValue).ThenBy(contact => contact.Id)
             .Skip(window.Offset)
-            .Take(window.PageSize)
-            .ProjectTo<ContactDto>(mapper.ConfigurationProvider)
+            .Take(window.PageSize))
             .ToListAsync(cancellationToken);
         return new(StatusCodes.Status200OK, contacts,
             Pagination: new PaginationMetadata(totalCount, window));
@@ -51,7 +49,7 @@ public sealed class ContactService(
         var contact = await db.Contacts.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
         return contact is null
             ? new(StatusCodes.Status404NotFound)
-            : new(StatusCodes.Status200OK, mapper.Map<ContactDto>(contact));
+            : new(StatusCodes.Status200OK, mapper.ToDto(contact));
     }
 
     public async Task<ApiOperationResult> CreateAsync(
@@ -62,11 +60,11 @@ public sealed class ContactService(
         if (!await userContext.HasPermissionAsync(organizationId, "contacts", write: true))
             return new(StatusCodes.Status403Forbidden);
 
-        var contact = mapper.Map<Contact>(dto);
+        var contact = mapper.Create(dto);
         contact.OrganizationId = organizationId;
         db.Contacts.Add(contact);
         await db.SaveChangesAsync(cancellationToken);
-        return new(StatusCodes.Status201Created, mapper.Map<ContactDto>(contact), $"/api/contacts/{contact.Id}");
+        return new(StatusCodes.Status201Created, mapper.ToDto(contact), $"/api/contacts/{contact.Id}");
     }
 
     public async Task<ApiOperationResult> UpdateAsync(
@@ -79,7 +77,7 @@ public sealed class ContactService(
         if (!await userContext.HasPermissionAsync(contact.OrganizationId, "contacts", write: true, contact.Id))
             return new(StatusCodes.Status403Forbidden);
 
-        mapper.Map(dto, contact);
+        mapper.Update(dto, contact);
         await db.SaveChangesAsync(cancellationToken);
         return new(StatusCodes.Status204NoContent);
     }

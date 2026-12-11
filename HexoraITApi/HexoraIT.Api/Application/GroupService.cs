@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
@@ -18,7 +17,7 @@ public interface IGroupService
 
 public sealed class GroupService(
     AppDbContext db,
-    IMapper mapper,
+    AppMapper mapper,
     ICurrentUserContext userContext) : IGroupService
 {
     public async Task<ApiOperationResult> GetAllAsync(
@@ -35,11 +34,10 @@ public sealed class GroupService(
         var query = db.Groups.AsQueryable();
         if (organizationId is { } id) query = query.Where(group => group.OrganizationId == id);
         var totalCount = await query.CountAsync(cancellationToken);
-        var groups = await query
+        var groups = await mapper.Project(query
             .OrderBy(group => group.SortIndex ?? int.MaxValue).ThenBy(group => group.Id)
             .Skip(window.Offset)
-            .Take(window.PageSize)
-            .ProjectTo<GroupDto>(mapper.ConfigurationProvider)
+            .Take(window.PageSize))
             .ToListAsync(cancellationToken);
         return new(StatusCodes.Status200OK, groups,
             Pagination: new PaginationMetadata(totalCount, window));
@@ -50,7 +48,7 @@ public sealed class GroupService(
         var group = await db.Groups.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
         return group is null
             ? new(StatusCodes.Status404NotFound)
-            : new(StatusCodes.Status200OK, mapper.Map<GroupDto>(group));
+            : new(StatusCodes.Status200OK, mapper.ToDto(group));
     }
 
     public async Task<ApiOperationResult> CreateAsync(
@@ -63,12 +61,12 @@ public sealed class GroupService(
         if (!await LinkedAssetsAreAvailableAsync(organizationId, dto.LinkedAssets, cancellationToken))
             return new(StatusCodes.Status400BadRequest, "Group references an unavailable asset.");
 
-        var group = mapper.Map<Group>(dto);
+        var group = mapper.Create(dto);
         group.OrganizationId = organizationId;
         group.CreatedAt = DateTime.UtcNow;
         db.Groups.Add(group);
         await db.SaveChangesAsync(cancellationToken);
-        return new(StatusCodes.Status201Created, mapper.Map<GroupDto>(group), $"/api/groups/{group.Id}");
+        return new(StatusCodes.Status201Created, mapper.ToDto(group), $"/api/groups/{group.Id}");
     }
 
     public async Task<ApiOperationResult> UpdateAsync(
@@ -83,7 +81,7 @@ public sealed class GroupService(
         if (!await LinkedAssetsAreAvailableAsync(group.OrganizationId, dto.LinkedAssets, cancellationToken))
             return new(StatusCodes.Status400BadRequest, "Group references an unavailable asset.");
 
-        mapper.Map(dto, group);
+        mapper.Update(dto, group);
         await db.SaveChangesAsync(cancellationToken);
         return new(StatusCodes.Status204NoContent);
     }

@@ -111,9 +111,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<NotificationDelivery> NotificationDeliveries => Set<NotificationDelivery>();
     public DbSet<OrganizationRole> OrganizationRoles => Set<OrganizationRole>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+    public DbSet<OrganizationAudit> OrganizationAudits => Set<OrganizationAudit>();
+    public DbSet<OrganizationAuditUpdate> OrganizationAuditUpdates => Set<OrganizationAuditUpdate>();
+    public DbSet<OrganizationAuditAttachment> OrganizationAuditAttachments => Set<OrganizationAuditAttachment>();
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<PasswordEntry> Passwords => Set<PasswordEntry>();
+    public DbSet<PasswordFolder> PasswordFolders => Set<PasswordFolder>();
     public DbSet<Subnet> Subnets => Set<Subnet>();
     public DbSet<IPEntry> IPEntries => Set<IPEntry>();
     public DbSet<License> Licenses => Set<License>();
@@ -135,6 +139,24 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        b.Entity<OrganizationAudit>(e =>
+        {
+            e.HasOne<Organization>().WithMany().HasForeignKey(a => a.OrganizationId);
+            e.Property(a => a.Title).HasMaxLength(160);
+            e.HasIndex(a => new { a.OrganizationId, a.AuditDate, a.Id });
+        });
+        b.Entity<OrganizationAuditUpdate>(e =>
+        {
+            e.HasOne(u => u.Audit).WithMany(a => a.Updates).HasForeignKey(u => u.AuditId);
+            e.Property(u => u.Status).HasMaxLength(20);
+            e.Property(u => u.Note).HasMaxLength(4000);
+            e.HasIndex(u => new { u.AuditId, u.CreatedAt, u.Id });
+        });
+        b.Entity<OrganizationAuditAttachment>(e =>
+        {
+            e.HasOne(f => f.Update).WithMany(u => u.Attachments).HasForeignKey(f => f.UpdateId);
+            e.Property(f => f.FileName).HasMaxLength(240);
+        });
         b.Entity<OperationTemplateVersion>(e =>
         {
             e.Property(t => t.Key).HasMaxLength(40);
@@ -303,6 +325,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
         {
             e.Property(p => p.Name).HasMaxLength(200).IsRequired();
             e.Property(p => p.Tags).HasJsonStringList();
+            e.HasOne<PasswordFolder>().WithMany().HasForeignKey(p => p.FolderId).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(p => p.DeletedAt).HasFilter("\"DeletedAt\" IS NOT NULL");
+            e.HasQueryFilter("ActivePasswords", p => p.DeletedAt == null);
+        });
+
+        b.Entity<PasswordFolder>(e =>
+        {
+            e.Property(p => p.Name).HasMaxLength(200).IsRequired();
+            e.HasIndex(p => new { p.OrganizationId, p.ParentId });
+            e.HasOne<Organization>().WithMany().HasForeignKey(p => p.OrganizationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<PasswordFolder>().WithMany().HasForeignKey(p => p.ParentId).OnDelete(DeleteBehavior.NoAction);
         });
 
         b.Entity<Subnet>(e =>
@@ -506,7 +539,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
             if (!typeof(BaseEntity).IsAssignableFrom(entityType.ClrType)) continue;
 
             var filter = buildFilter.MakeGenericMethod(entityType.ClrType).Invoke(this, null);
-            b.Entity(entityType.ClrType).HasQueryFilter((LambdaExpression)filter!);
+            b.Entity(entityType.ClrType).HasQueryFilter("OrganizationAccess", (LambdaExpression)filter!);
 
             if (Database.IsNpgsql())
             {

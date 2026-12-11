@@ -57,8 +57,8 @@ public sealed class SecurityPipelineTests
     [Theory]
     [InlineData("/api/organizations/{organizationId:guid}/private-notes", 4)]
     [InlineData("/api/dashboard-layout", 3)]
-    [InlineData("/api/diagram", 2)]
-    public void PersonalizationAndDiagramMinimalApis_AuthorizeEveryOperation(string routePrefix, int expectedCount)
+    [InlineData("/api/files", 13)]
+    public void PersonalizationAndFileMinimalApis_AuthorizeEveryOperation(string routePrefix, int expectedCount)
     {
         using var factory = new SecurityWebApplicationFactory();
         var endpoints = factory.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>()
@@ -70,7 +70,7 @@ public sealed class SecurityPipelineTests
     }
 
     [Theory]
-    [InlineData("/api/passwords", 6)]
+    [InlineData("/api/passwords", 15)]
     [InlineData("/api/contracts", 8)]
     [InlineData("/api/warranties", 8)]
     public void SensitiveAndDocumentMinimalApis_AuthorizeEveryOperation(string routePrefix, int expectedCount)
@@ -81,6 +81,42 @@ public sealed class SecurityPipelineTests
             .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith(routePrefix, StringComparison.Ordinal) == true).ToList();
         endpoints.Should().HaveCount(expectedCount);
         endpoints.Should().AllSatisfy(endpoint => endpoint.Metadata.GetMetadata<IAuthorizeData>().Should().NotBeNull());
+    }
+
+    [Fact]
+    public async Task DashboardLayout_ReturnsNoContentUntilSavedAndAfterReset()
+    {
+        using var factory = new SecurityWebApplicationFactory();
+        var user = new User { Email = "dashboard@test.local", DisplayName = "Dashboard", PasswordHash = [1], PasswordSalt = [1] };
+        var organization = new Organization { Name = "Dashboard organization" };
+        string token;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Database.EnsureCreatedAsync();
+            db.AddRange(user, organization);
+            db.UserOrganizations.Add(new UserOrganization { UserId = user.Id, OrganizationId = organization.Id, Role = OrgRole.Owner });
+            await db.SaveChangesAsync();
+            token = scope.ServiceProvider.GetRequiredService<IJwtTokenService>()
+                .CreateToken(user.Id, user.Email, user.SystemRole, user.SecurityStamp);
+        }
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var path = $"/api/dashboard-layout?organizationId={organization.Id}";
+        using var first = await client.GetAsync(path);
+        first.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await first.Content.ReadAsByteArrayAsync()).Should().BeEmpty();
+
+        using var saved = await client.PutAsJsonAsync(path, new { sectionOrder = new[] { "assets" }, hiddenSections = Array.Empty<string>(), maxItems = 8 });
+        saved.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        using var loaded = await client.GetAsync(path);
+        loaded.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await loaded.Content.ReadFromJsonAsync<HexoraITApi.Domain.Dtos.DashboardLayoutDto>())!.MaxItems.Should().Be(8);
+
+        using var reset = await client.DeleteAsync(path);
+        reset.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        using var afterReset = await client.GetAsync(path);
+        afterReset.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
     [Theory]
@@ -197,7 +233,7 @@ public sealed class SecurityPipelineTests
                 !endpoint.RoutePattern.RawText.Contains("/clients") && !endpoint.RoutePattern.RawText.Contains("/role-resources") &&
                 !endpoint.RoutePattern.RawText.EndsWith("/role", StringComparison.Ordinal))
             .ToList();
-        endpoints.Should().HaveCount(30);
+        endpoints.Should().HaveCount(34);
         endpoints.Should().AllSatisfy(endpoint => endpoint.Metadata.GetMetadata<IAuthorizeData>().Should().NotBeNull());
     }
 
@@ -371,56 +407,39 @@ public sealed class SecurityPipelineTests
     }
 
     [Fact]
-    public async Task DiagramEndpoint_RejectsOversizedNodeCollection()
+    public async Task NetworkProjectUpload_RejectsUnrelatedJsonAndListsValidProjectsSeparately()
     {
         using var factory = new SecurityWebApplicationFactory();
-        var user = new User
-        {
-            Email = "diagram-limit@test.local",
-            DisplayName = "Diagram Limit",
-            PasswordHash = [1],
-            PasswordSalt = [1]
-        };
-        var organization = new Organization { Name = "Limits" };
+        var organization = new Organization { Name = "Network project tests" };
         string token;
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await db.Database.EnsureCreatedAsync();
-            db.AddRange(user, organization);
-            db.UserOrganizations.Add(new UserOrganization
-            {
-                UserId = user.Id,
-                OrganizationId = organization.Id,
-                Role = OrgRole.Owner
-            });
+            var user = new User { Email = "network-project@test.local", DisplayName = "Owner", PasswordHash = [1], PasswordSalt = [1] };
+            db.AddRange(user, organization, new UserOrganization { UserId = user.Id, OrganizationId = organization.Id, Role = OrgRole.Owner });
             await db.SaveChangesAsync();
-            token = scope.ServiceProvider.GetRequiredService<IJwtTokenService>()
-                .CreateToken(user.Id, user.Email, user.SystemRole, user.SecurityStamp);
+            token = scope.ServiceProvider.GetRequiredService<IJwtTokenService>().CreateToken(user.Id, user.Email, user.SystemRole, user.SecurityStamp);
         }
 
-        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            BaseAddress = new Uri("https://localhost")
-        });
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var nodes = Enumerable.Range(0, 2001).Select(index => new
+        var query = $"organizationId={organization.Id}";
+        async Task<HttpStatusCode> Upload(string json)
         {
-            id = Guid.NewGuid(),
-            deviceType = "server",
-            label = $"Node {index}",
-            assetId = (Guid?)null,
-            x = 0,
-            y = 0,
-            color = (string?)null,
-            ip = (string?)null
-        });
+            using var form = new MultipartFormDataContent();
+            form.Add(new StringContent(json), "file", "project.json");
+            using var response = await client.PostAsync($"/api/files/upload?{query}&networkProject=true", form);
+            return response.StatusCode;
+        }
 
-        var response = await client.PutAsJsonAsync(
-            $"/api/diagram?organizationId={organization.Id}", new { nodes, edges = Array.Empty<object>() });
-
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        response.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+        (await Upload("{}")).Should().Be(HttpStatusCode.BadRequest);
+        (await Upload("""{"name":"Office","devices":[],"links":[]}""")).Should().Be(HttpStatusCode.OK);
+        using var ordinaryFiles = JsonDocument.Parse(await client.GetStringAsync($"/api/files?{query}"));
+        using var projects = JsonDocument.Parse(await client.GetStringAsync($"/api/files?{query}&networkProjects=true"));
+        ordinaryFiles.RootElement.GetArrayLength().Should().Be(0);
+        projects.RootElement.GetArrayLength().Should().Be(1);
+        projects.RootElement[0].GetProperty("name").GetString().Should().Be("project.json");
     }
 
     [Fact]

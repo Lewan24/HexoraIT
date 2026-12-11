@@ -174,14 +174,14 @@ export default function AssetInventory({ navigate }: Props) {
   }
 
   return (
-    <div className="p-6">
+    <div>
       <style>{"@keyframes modalIn { from { opacity:0; transform:scale(0.95) translateY(4px); } to { opacity:1; transform:scale(1) translateY(0); } }"}</style>
 
       {sortKey !== 'manual' && <button onClick={() => setSortKey('manual')} className="mb-3 text-xs text-blue-400">{tr("Manual order")}</button>}
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">{tr("Asset Inventory")}</h1>
+          <h1 className="workspace-title text-ink-primary">{tr("Asset Inventory")}</h1>
           <p className="text-xs text-ink-muted mt-0.5 font-mono">{assets.length}  {tr("assets ·")} <span className="text-green-400">{onlineCount}  {tr("online")}</span> · {assets.filter(a => a.status === 'offline').length}  {tr("offline")}</p>
         </div>
         <button

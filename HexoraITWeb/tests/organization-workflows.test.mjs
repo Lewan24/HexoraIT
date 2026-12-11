@@ -5,6 +5,9 @@ import vm from 'node:vm'
 import ts from 'typescript'
 import { contextItem } from '../src/components/ui/contextItems.ts'
 
+const clipboardSource = fs.readFileSync(new URL('../src/lib/clipboard.ts', import.meta.url), 'utf8')
+  .replace('export async function', 'async function')
+
 function harness(file, component, app, slice = false) {
   let source = fs.readFileSync(new URL(`../src/components/${file}`, import.meta.url), 'utf8')
   if (slice) source = source.slice(source.indexOf(`function ${component}`), source.indexOf('export default function'))
@@ -13,6 +16,7 @@ function harness(file, component, app, slice = false) {
   source = source.replace('export default function', 'function')
   const states = []
   let slot = 0
+  if (file === 'PasswordVault.tsx') source = `${clipboardSource}\n${source}`
   const context = {
     React: { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) },
     contextItem, useLocale() {}, tr: value => value, locale: () => 'pl',
@@ -23,7 +27,7 @@ function harness(file, component, app, slice = false) {
     },
     useEffect() {}, useCallback: fn => fn, useRef: current => ({ current }), useApp: () => app,
     STRENGTH_STYLES: {}, STRENGTH_BAR: {}, navigator: { clipboard: { writeText: async () => {} } },
-    console, setTimeout: () => 0, clearTimeout() {},
+    Blob, console, setTimeout: () => 0, clearTimeout() {},
   }
   for (const [, name] of source.matchAll(/<([A-Z]\w*)(?=[\s/>])/g)) context[name] ??= () => null
   vm.createContext(context)
@@ -40,15 +44,49 @@ const selected = { id: 'secret', name: 'Entry', username: 'user', category: 'Oth
 test('copy preserves literal quotes without revealing; reveal requires a separate click', async () => {
   const secret = '"literal quotes"\\with/slashes'
   const copied = []
-  const h = harness('PasswordVault.tsx', 'PasswordDetail', { canWrite: () => true, revealPassword: async () => secret }, true)
-  h.context.navigator.clipboard.writeText = async value => copied.push(value)
-  await nodes(h.render({ selected })).find(n => n.props?.title === 'Copy password').props.onClick()
+  const result = Promise.withResolvers()
+  const h = harness('PasswordVault.tsx', 'PasswordDetail', { canWrite: () => true, revealPassword: () => result.promise }, true)
+  h.context.ClipboardItem = class { constructor(data) { this.data = data } }
+  let writeStarted = false
+  h.context.navigator.clipboard.write = async ([item]) => {
+    writeStarted = true
+    copied.push(await (await item.data['text/plain']).text())
+  }
+  const copying = nodes(h.render({ selected })).find(n => n.props?.title === 'Copy password').props.onClick()
+  assert.equal(writeStarted, true)
+  result.resolve(secret)
+  await copying
   assert.deepEqual(copied, [secret])
   assert.equal(h.states[0], null)
   const tree = h.render({ selected })
   assert.ok(!JSON.stringify(tree).includes(secret))
   await nodes(tree).find(n => n.props?.title === 'Reveal').props.onClick()
   assert.equal(h.states[0].value, secret)
+})
+
+test('login and password can use the copy command when the Clipboard API is unavailable', async () => {
+  const secret = ' pąssword '
+  const copied = []
+  const h = harness('PasswordVault.tsx', 'PasswordDetail', { canWrite: () => true, revealPassword: async () => secret }, true)
+  delete h.context.navigator.clipboard
+  let attachedField
+  h.context.HTMLElement = class {}
+  h.context.document = {
+    createElement: () => ({ style: {}, select() {}, setSelectionRange() {}, remove() { attachedField = null } }),
+    body: { append: field => { attachedField = field } },
+    execCommand(command) {
+      assert.equal(command, 'copy')
+      copied.push(attachedField.value)
+      return true
+    },
+  }
+
+  const buttons = nodes(h.render({ selected }))
+  await buttons.find(n => n.props?.title === 'Copy username').props.onClick()
+  await buttons.find(n => n.props?.title === 'Copy password').props.onClick()
+  assert.deepEqual(copied, [selected.username, secret])
+  assert.equal(attachedField, null)
+  assert.equal(h.states[0], null)
 })
 
 test('clipboard failure reports error without success or password reveal', async () => {

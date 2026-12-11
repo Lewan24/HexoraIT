@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
@@ -16,7 +15,7 @@ public interface IIncidentService
     Task<ApiOperationResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
-public sealed class IncidentService(AppDbContext db, IMapper mapper, ICurrentUserContext userContext, INotificationService? notifications = null) : IIncidentService
+public sealed class IncidentService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext, INotificationService? notifications = null) : IIncidentService
 {
     public async Task<ApiOperationResult> GetAllAsync(Guid? organizationId, PaginationParameters? pagination, CancellationToken cancellationToken = default)
     {
@@ -28,29 +27,30 @@ public sealed class IncidentService(AppDbContext db, IMapper mapper, ICurrentUse
         var query = db.Incidents.AsQueryable();
         if (organizationId is { } id) query = query.Where(item => item.OrganizationId == id);
         var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id).Skip(window.Offset).Take(window.PageSize)
-            .ProjectTo<IncidentDto>(mapper.ConfigurationProvider).ToListAsync(cancellationToken);
+        var page = query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id)
+            .Skip(window.Offset).Take(window.PageSize);
+        var items = await mapper.Project(page).ToListAsync(cancellationToken);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(totalCount, window));
     }
 
     public async Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var item = await db.Incidents.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
-        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.Map<IncidentDto>(item));
+        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.ToDto(item));
     }
 
     public async Task<ApiOperationResult> CreateAsync(Guid organizationId, CreateIncidentDto dto, CancellationToken cancellationToken = default)
     {
         if (!await userContext.HasPermissionAsync(organizationId, "incidents", write: true))
             return new(StatusCodes.Status403Forbidden);
-        var item = mapper.Map<Incident>(dto);
+        var item = mapper.Create(dto);
         item.OrganizationId = organizationId;
         db.Incidents.Add(item);
         await db.SaveChangesAsync(cancellationToken);
         if (notifications is not null)
             await notifications.NotifyAsync(organizationId, "incident_created", $"New incident: {item.Title}",
                 $"A new {item.Severity} incident '{item.Title}' was created.", cancellationToken);
-        return new(StatusCodes.Status201Created, mapper.Map<IncidentDto>(item), $"/api/incidents/{item.Id}");
+        return new(StatusCodes.Status201Created, mapper.ToDto(item), $"/api/incidents/{item.Id}");
     }
 
     public async Task<ApiOperationResult> UpdateAsync(Guid id, UpdateIncidentDto dto, CancellationToken cancellationToken = default)
@@ -59,7 +59,7 @@ public sealed class IncidentService(AppDbContext db, IMapper mapper, ICurrentUse
         if (item is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "incidents", write: true, item.Id))
             return new(StatusCodes.Status403Forbidden);
-        mapper.Map(dto, item);
+        mapper.Update(dto, item);
         await db.SaveChangesAsync(cancellationToken);
         return new(StatusCodes.Status204NoContent);
     }

@@ -9,6 +9,8 @@ import { useApp } from '../context/useApp'
 import type { View } from '../App'
 
 interface Props { assetId: string | null; navigate: (v: View) => void }
+import { updateWorkspaceParams, useWorkspaceParam } from '../lib/workspaceHistory'
+
 type Tab = 'overview' | 'history' | 'docs' | 'related' | 'changes'
 
 const TYPE_ICONS: Record<string, React.ReactNode> = {
@@ -24,7 +26,8 @@ export default function AssetDetails({ assetId, navigate }: Props) {
   const asset = assets.find(a => a.id === assetId)
 
   const [editing, setEditing] = useState(false)
-  const [tab, setTab] = useState<Tab>('overview')
+  const [section] = useWorkspaceParam('section')
+  const tab: Tab = section === 'history' || section === 'docs' || section === 'related' || section === 'changes' ? section : 'overview'
   const [moreOpen, setMoreOpen] = useState(false)
   const [editNotes, setEditNotes] = useState(false)
   const [notes, setNotes] = useState('')
@@ -83,7 +86,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
   ]
 
   return (
-    <div className="p-6 max-w-[1100px]">
+    <div>
       {/* Breadcrumb */}
       <div className="flex items-center gap-2 text-xs text-ink-muted mb-5 font-mono">
         <button onClick={() => navigate('assets')} className="flex items-center gap-1 hover:text-ink-primary transition-colors">
@@ -100,7 +103,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           </div>
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-xl font-semibold font-mono text-ink-primary">{asset.name}</h1>
+              <h1 className="workspace-title font-mono text-ink-primary">{asset.name}</h1>
               <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono border ${STATUS_STYLES[asset.status]}`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${asset.status === 'online' ? 'bg-green-400 animate-pulse' : asset.status === 'offline' ? 'bg-red-400' : 'bg-orange-400'}`} />
                 {tr(asset.status)}
@@ -149,7 +152,9 @@ export default function AssetDetails({ assetId, navigate }: Props) {
       {/* Tabs */}
       <div className="flex overflow-x-auto border-b border-edge-subtle mb-6">
         {TABS.map(t => (
-          <button key={t.id} onClick={() => setTab(t.id)}
+          <button key={t.id} onClick={() => updateWorkspaceParams({
+            section: t.id === 'overview' ? null : t.id, operation: null, operationTab: null,
+          })}
             className={`flex shrink-0 items-center gap-1.5 px-4 py-2.5 text-xs border-b-2 transition-all -mb-px ${tab === t.id ? 'border-blue-500 text-blue-400' : 'border-transparent text-ink-muted hover:text-ink-secondary'}`}>
             {t.icon} {tr(t.label)}
           </button>

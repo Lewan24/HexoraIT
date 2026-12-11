@@ -381,12 +381,9 @@ export default function Licenses() {
   const [category, setCategory] = useState<LicenseCategory | 'All'>('All')
   const [statusFilter, setStatusFilter] = useState<LicenseStatus | 'All'>('All')
   const [sortBy, setSortBy] = useState<'manual' | 'name' | 'expiry' | 'cost'>('manual')
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => licenses[0]?.id ?? null
-  )
+  const { selectedId, mobileDetailOpen, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
   const [modal, setModal] = useState<{ open: boolean; initial?: License }>({ open: false })
   const [catOpen, setCatOpen] = useState(false)
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
 
   const filtered = licenses
     .filter(l =>
@@ -425,7 +422,7 @@ export default function Licenses() {
 
   const handleDelete = async (id: string) => {
     await deleteLicense(id)
-    if (effectiveSelectedId === id) setSelectedId(filtered.find(l => l.id !== id)?.id ?? null)
+    removeRecord(id)
   }
 
   if (isLoading) {
@@ -437,11 +434,11 @@ export default function Licenses() {
   }
 
   return (
-    <div className="p-6 max-w-[1200px]">
+    <div>
       {/* Header */}
-      <div className="flex items-start justify-between mb-5 gap-4">
+      <div className="flex flex-wrap items-start justify-between mb-5 gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">{tr("Licenses")}</h1>
+          <h1 className="workspace-title text-ink-primary">{tr("Licenses")}</h1>
           <p className="text-xs text-ink-muted mt-0.5 font-mono">
             {currentOrg ? tr("{{value1}} · ", { value1: currentOrg.name }) : ''}{licenses.length}  {tr("licenses ·")} {totalCost.toLocaleString(locale())}  {tr("tracked")} </p>
         </div>
@@ -514,7 +511,7 @@ export default function Licenses() {
 
       {/* Two-panel */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className={`lg:col-span-3 bg-navy-800 border border-edge-subtle rounded-xl overflow-hidden ${mobileDetailOpen ? 'hidden lg:block' : 'block'}`}>
+        <div className={`min-w-0 lg:col-span-3 bg-navy-800 border border-edge-subtle rounded-xl overflow-x-auto ${mobileDetailOpen ? 'hidden lg:block' : 'block'}`}>
           {filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3">
               <Package size={24} className="text-ink-muted opacity-30" />
@@ -537,7 +534,7 @@ export default function Licenses() {
                   const cc = CAT_COLORS[getLicenseCategoryFromString(lic.category)]
                   return (
                     <tr key={lic.id} {...contextItem('licenses', lic.id, lic.name, { open: tr('Open details') })}
-                      onClick={() => { setSelectedId(lic.id); setMobileDetailOpen(true) }}
+                      onClick={() => openRecord(lic.id)}
                       className={`cursor-pointer hover:bg-navy-700/50 transition-colors ${effectiveSelectedId === lic.id ? 'bg-navy-700/70 border-l-2 border-l-blue-500' : ''}`}>
                       <td className="px-4 py-3">
                         {canWrite('licenses', lic.id) && <>
@@ -581,7 +578,7 @@ export default function Licenses() {
         <div className={`lg:col-span-2 ${mobileDetailOpen ? 'block' : 'hidden lg:block'}`}>
           {mobileDetailOpen && (
             <button
-              onClick={() => setMobileDetailOpen(false)}
+              onClick={closeRecord}
               className="lg:hidden flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 mb-3 transition-colors">
                {tr("← Back to licenses")} </button>
           )}
@@ -610,3 +607,4 @@ export default function Licenses() {
     </div>
   )
 }
+import { useWorkspaceRecord } from '../lib/workspaceHistory'

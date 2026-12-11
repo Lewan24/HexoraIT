@@ -1,0 +1,3 @@
+export const passwordInput = 'w-full rounded-lg border border-edge-default bg-navy-700 px-3 py-2 text-xs text-ink-primary placeholder:text-ink-muted disabled:opacity-50'
+export const passwordDialogButton = 'inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-edge-default px-3 py-2 text-xs text-ink-secondary hover:bg-navy-700 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50'
+export const passwordDialogPrimary = 'inline-flex min-h-9 items-center justify-center gap-2 rounded-lg bg-blue-500 px-3 py-2 text-xs font-medium text-white hover:bg-blue-400 focus-visible:outline-2 focus-visible:outline-blue-400 disabled:opacity-50'

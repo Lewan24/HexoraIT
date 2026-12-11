@@ -5,7 +5,7 @@ import { useAuth } from './useAuth'
 import type {
   CreateOrganizationInput, OrganizationInput, Asset, PasswordEntry, Subnet, IPEntry, IpReservationTarget, License, Contact, Contract,
   Plan, Incident, KnowledgeArticle, Task, Group, WarrantyItem,
-  DiagramNode, DiagramEdge, Toast,
+  Toast,
   OrgMembership,
   OrgRole,
   Project,
@@ -13,7 +13,7 @@ import type {
 import {
   organizationsApi, assetsApi, passwordsApi, subnetsApi, licensesApi,
   contactsApi, contractsApi, plansApi, incidentsApi, knowledgeApi,
-  tasksApi, groupsApi, warrantyApi, diagramApi,
+  tasksApi, groupsApi, warrantyApi,
   projectsApi,
 } from '../api/resources'
 import { ApiError } from '../api/http'
@@ -21,6 +21,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { rolesApi } from '../api/roles'
 import { orderRecords, type RecordOrderEvent } from '../lib/recordOrder'
 import { hasPermission } from '../lib/permissions'
+import type { PasswordImportEntry } from '../lib/passwordImport'
 import type { OrganizationAccess } from '../api/types'
 
 function emptyOrgState() {
@@ -29,7 +30,6 @@ function emptyOrgState() {
     licenses: [] as License[], contacts: [] as Contact[], contracts: [] as Contract[],
     plans: [] as Plan[], incidents: [] as Incident[], knowledgeArticles: [] as KnowledgeArticle[],
     tasks: [] as Task[], projects: [] as Project[], groups: [] as Group[], warrantyItems: [] as WarrantyItem[],
-    diagramNodes: [] as DiagramNode[], diagramEdges: [] as DiagramEdge[],
   }
 }
 
@@ -177,8 +177,16 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
       setIsLoading(true)
     })
 
-    const load = <T,>(resource: string, fetch: () => Promise<T[]>) =>
-      !hiddenModules.includes(resource) && hasPermission(access, resource) ? fetch() : Promise.resolve([] as T[])
+    let resourceLoadFailed = false
+    const load = async <T,>(resource: string, fetch: () => Promise<T[]>): Promise<T[]> => {
+      if (hiddenModules.includes(resource) || !hasPermission(access, resource)) return []
+      try {
+        return await fetch()
+      } catch {
+        resourceLoadFailed = true
+        return []
+      }
+    }
 
     Promise.all([
       load('assets', () => assetsApi.getAll(currentOrgId)),
@@ -194,23 +202,17 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
       load('projects', () => projectsApi.getAll(currentOrgId)),
       load('groups', () => groupsApi.getAll(currentOrgId)),
       load('warranty', () => warrantyApi.getAll(currentOrgId)),
-      !hiddenModules.includes('diagram') && hasPermission(access, 'diagram') ? diagramApi.get(currentOrgId) : Promise.resolve({ nodes: [], edges: [] }),
     ]).then(([
       assets, passwords, subnets, licenses, contacts, contracts,
-      plans, incidents, knowledgeArticles, tasks, projects, groups, warrantyItems, diagram,
+      plans, incidents, knowledgeArticles, tasks, projects, groups, warrantyItems,
     ]) => {
       if (cancelled) return
       setLoadedAccess(access)
       setData({
         assets, passwords, subnets, licenses, contacts, contracts,
         plans, incidents, knowledgeArticles, tasks, projects, groups, warrantyItems,
-        diagramNodes: diagram.nodes, diagramEdges: diagram.edges,
       })
-    }).catch(() => {
-      if (!cancelled) {
-        setData(emptyOrgState())
-        // A failed collection request must not leave the view waiting forever.
-        setLoadedAccess(access)
+      if (resourceLoadFailed) {
         toast(tr("Failed to load organization data"), 'error')
       }
     }).finally(() => { if (!cancelled) setIsLoading(false) })
@@ -306,7 +308,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
       const indices = new Map(detail.changes.map(change => [change.id, change.sortIndex]))
       const keys: Record<string, keyof ReturnType<typeof emptyOrgState>> = {
         assets: 'assets', passwords: 'passwords', networks: 'subnets', licenses: 'licenses', contacts: 'contacts', contracts: 'contracts',
-        plans: 'plans', incidents: 'incidents', knowledge: 'knowledgeArticles', tasks: 'tasks', projects: 'projects', groups: 'groups', warranty: 'warrantyItems', diagram: 'diagramNodes',
+        plans: 'plans', incidents: 'incidents', knowledge: 'knowledgeArticles', tasks: 'tasks', projects: 'projects', groups: 'groups', warranty: 'warrantyItems',
       }
       if (detail.resource === 'ip-entries') setData(previous => ({ ...previous, subnets: previous.subnets.map(subnet => ({ ...subnet, ips: subnet.ips.map(entry => indices.has(entry.id) ? { ...entry, sortIndex: indices.get(entry.id)! } : entry) })) }))
       else {
@@ -346,22 +348,40 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
   // ── Passwords ──
   const addPassword = useCallback(async (p: Omit<PasswordEntry, 'id' | 'updatedAt' | 'strength'> & { password: string }) => {
     const created = await guarded(() => passwordsApi.create(currentOrgId, p), 'Failed to save password')
+    if (currentOrgRef.current !== currentOrgId) return
     setData(d => ({ ...d, passwords: [created, ...d.passwords] }))
     toast(tr("Password \"{{value1}}\" saved", { value1: p.name }))
   }, [currentOrgId, guarded, toast])
 
-  const updatePassword = useCallback(async (p: PasswordEntry & { password?: string }) => {
-    await guarded(() => passwordsApi.update(p.id, p), 'Failed to update password')
-    setData(d => ({ ...d, passwords: d.passwords.map(x => x.id === p.id ? { ...x, ...p } : x) }))
-    toast(tr("Password \"{{value1}}\" updated", { value1: p.name }))
-  }, [guarded, toast])
+  const reloadPasswords = useCallback(async () => {
+    const passwords = await passwordsApi.getAll(currentOrgId)
+    if (currentOrgRef.current === currentOrgId) setData(d => ({ ...d, passwords }))
+    return passwords
+  }, [currentOrgId])
+
+  const importPasswords = useCallback(async (entries: PasswordImportEntry[]) => {
+    const saved = await passwordsApi.import(currentOrgId, entries)
+    if (currentOrgRef.current !== currentOrgId) return
+    const ids = new Set(saved.map(entry => entry.id))
+    setData(d => ({ ...d, passwords: [...saved, ...d.passwords.filter(entry => !ids.has(entry.id))] }))
+    toast(tr('Passwords imported: {{count}}', { count: saved.length }))
+  }, [currentOrgId, toast])
+
+  const updatePassword = useCallback(async ({ password, ...entry }: PasswordEntry & { password?: string }) => {
+    await guarded(() => passwordsApi.update(entry.id, { ...entry, password, setFolder: true }), 'Failed to update password')
+    if (currentOrgRef.current !== currentOrgId) return
+    setData(d => ({ ...d, passwords: d.passwords.map(x => x.id === entry.id ? { ...x, ...entry } : x) }))
+    try { await reloadPasswords() } catch { toast(tr('Failed to reload passwords'), 'error') }
+    toast(tr("Password \"{{value1}}\" updated", { value1: entry.name }))
+  }, [currentOrgId, guarded, reloadPasswords, toast])
 
   const deletePassword = useCallback(async (id: string) => {
     const name = data.passwords.find(p => p.id === id)?.name
     await guarded(() => passwordsApi.delete(id), 'Failed to delete password')
+    if (currentOrgRef.current !== currentOrgId) return
     setData(d => ({ ...d, passwords: d.passwords.filter(p => p.id !== id) }))
-    toast(tr("Password \"{{value1}}\" deleted", { value1: name }), 'info')
-  }, [data.passwords, guarded, toast])
+    toast(tr('Password “{{name}}” moved to trash', { name }), 'info')
+  }, [currentOrgId, data.passwords, guarded, toast])
 
   const toggleStarPassword = useCallback(async (id: string) => {
     const { starred } = await guarded(() => passwordsApi.toggleStar(id), 'Failed to update password')
@@ -684,12 +704,6 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
     toast(tr("Document uploaded"))
   }, [guarded, toast])
 
-  // ── Diagram ──
-  const saveDiagram = useCallback(async (nodes: DiagramNode[], edges: DiagramEdge[]) => {
-    await guarded(() => diagramApi.save(currentOrgId, nodes, edges), 'Failed to save diagram')
-    setData(d => ({ ...d, diagramNodes: nodes, diagramEdges: edges }))
-  }, [currentOrgId, guarded])
-
   const orderedData = useMemo(() => ({ ...data,
     assets: orderRecords(data.assets),
     passwords: orderRecords(data.passwords),
@@ -703,7 +717,6 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
     projects: orderRecords(data.projects),
     groups: orderRecords(data.groups),
     warrantyItems: orderRecords(data.warrantyItems),
-    diagramNodes: orderRecords(data.diagramNodes),
     subnets: orderRecords(data.subnets).map(subnet => ({ ...subnet, ips: orderRecords(subnet.ips) })),
   }), [data])
 
@@ -716,7 +729,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
     isLoading: loadOrganizationData && (isLoading || (!!access && loadedAccess !== access)),
     toasts, dismissToast, toast,
     addAsset, updateAsset, deleteAsset, toggleStarAsset,
-    addPassword, updatePassword, deletePassword, toggleStarPassword, revealPassword,
+    addPassword, importPasswords, reloadPasswords, updatePassword, deletePassword, toggleStarPassword, revealPassword,
     syncNetworkAssets, addSubnet, updateSubnet, deleteSubnet, addIPEntry, reserveIPEntries, updateIPEntry, deleteIPEntry,
     addLicense, updateLicense, deleteLicense, toggleStarLicense,
     addContact, updateContact, deleteContact, toggleStarContact,
@@ -728,7 +741,6 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
     addProject, updateProject, deleteProject,
     addGroup, updateGroup, deleteGroup,
     reloadWarranties, addWarranty, updateWarranty, deleteWarranty, toggleStarWarranty, uploadWarrantyDocument,
-    saveDiagram,
   }
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
