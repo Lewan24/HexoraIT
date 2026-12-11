@@ -64,8 +64,8 @@ function DocumentationEditor({ orgId, orgName }: { orgId: string; orgName: strin
   }
   if (loading) return <div className="flex justify-center p-12"><Loader2 size={22} className="animate-spin text-ink-muted" /></div>
   if (!sections.length) return <div role="alert" className="p-6 text-red-400">{error}<button onClick={() => setLoadVersion(value => value + 1)} className="ml-3 text-blue-400">{tr('Retry')}</button></div>
-  return <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
-    <header className="flex items-start gap-3"><span className="rounded-xl bg-blue-500/10 p-3 text-blue-400"><FileText size={24} /></span><div><h1 className="text-xl font-semibold text-ink-primary">{tr('Documentation PDF')}</h1><p className="mt-1 text-sm text-ink-muted">{orgName}</p><p className="mt-2 text-xs text-ink-muted">{tr('Select the sections and records to share, review the scope, then download the PDF.')}</p></div></header>
+  return <div className="space-y-5">
+    <header className="flex items-start gap-3"><span className="rounded-xl bg-blue-500/10 p-3 text-blue-400"><FileText size={24} /></span><div><h1 className="workspace-title text-ink-primary">{tr('Documentation PDF')}</h1><p className="mt-1 text-sm text-ink-muted">{orgName}</p><p className="mt-2 text-xs text-ink-muted">{tr('Select the sections and records to share, review the scope, then download the PDF.')}</p></div></header>
     <div className="flex items-center gap-3 text-xs text-ink-muted"><span className={!review ? 'text-blue-400' : ''}>1. {tr('Select data')}</span><ChevronRight size={13} /><span className={review ? 'text-blue-400' : ''}>2. {tr('Review and generate')}</span></div>
     {!review ? <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
       <section className="space-y-3"><h2 className="text-sm font-semibold text-ink-primary">{tr('Report sections')}</h2>

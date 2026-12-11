@@ -83,7 +83,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
   ]
 
   return (
-    <div className="p-6 max-w-[1100px]">
+    <div>
       {/* Breadcrumb */}
       <div className="flex items-center gap-2 text-xs text-ink-muted mb-5 font-mono">
         <button onClick={() => navigate('assets')} className="flex items-center gap-1 hover:text-ink-primary transition-colors">
@@ -100,7 +100,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           </div>
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
-              <h1 className="text-xl font-semibold font-mono text-ink-primary">{asset.name}</h1>
+              <h1 className="workspace-title font-mono text-ink-primary">{asset.name}</h1>
               <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono border ${STATUS_STYLES[asset.status]}`}>
                 <span className={`w-1.5 h-1.5 rounded-full ${asset.status === 'online' ? 'bg-green-400 animate-pulse' : asset.status === 'offline' ? 'bg-red-400' : 'bg-orange-400'}`} />
                 {tr(asset.status)}

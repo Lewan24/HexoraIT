@@ -269,20 +269,20 @@ function PasswordDetail({ selected, onBack, onEdit, onDelete }: {
   }
 
   return (
-    <div {...contextItem("passwords", selected.id, selected.name)} className="p-4 sm:p-6 max-w-2xl">
+    <div {...contextItem("passwords", selected.id, selected.name)} className="mx-auto max-w-4xl p-4 sm:p-6">
       {onBack && (
-        <button onClick={onBack} className="flex items-center gap-1.5 text-xs text-ink-muted hover:text-ink-primary transition-colors mb-4">
+        <button onClick={onBack} className="flex items-center gap-1.5 text-xs text-ink-muted hover:text-ink-primary transition-colors mb-4 @min-[44rem]/split:hidden">
           <ArrowLeft size={13} />  {tr("Back to list")} </button>
       )}
 
       {/* Header */}
-      <div className="flex items-start justify-between mb-5 gap-3">
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-navy-700 border border-edge-default flex items-center justify-center flex-shrink-0">
             <KeyRound size={16} className="text-blue-400" />
           </div>
           <div className="min-w-0">
-            <h1 className="text-base sm:text-lg font-semibold text-ink-primary truncate"><RecordIndex index={selected.sortIndex} />{selected.name}</h1>
+            <h2 className="text-lg font-semibold text-ink-primary wrap-anywhere"><RecordIndex index={selected.sortIndex} />{selected.name}</h2>
             <div className="flex items-center gap-2 mt-0.5 flex-wrap">
               <span className="text-[10px] font-mono bg-navy-700 text-ink-muted px-1.5 py-0.5 rounded border border-edge-subtle">{tr(selected.category)}</span>
               <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${STRENGTH_STYLES[selected.strength]}`}>{tr(selected.strength)}</span>
@@ -436,31 +436,31 @@ function PasswordVaultWorkspace() {
     )
   }
 
-  return (
-    <div className="flex h-full">
+  return (<>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 className="workspace-title">{tr("Password Vault")}</h1>
+        <p className="mt-1 text-sm text-ink-muted">{passwords.length}  {tr("entries")}</p>
+      </div>
+      <div className="flex items-center gap-2">
+        {config.appMode === 'http' && canWrite('passwords') && <button type="button" onClick={() => setImportOpen(true)}
+          className="flex items-center gap-1.5 rounded-lg border border-edge-default px-2 py-1.5 text-xs text-ink-secondary hover:bg-navy-700">
+          <Upload size={13} />{tr('Import')}
+        </button>}
+        <button disabled={!canWrite('passwords')} onClick={() => setAddOpen(true)} className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-blue-500 px-3 text-sm font-medium text-white transition-colors hover:bg-blue-400 disabled:opacity-40" aria-label={tr("Add entry")} title={tr("Add entry")}>
+          <Plus size={14} aria-hidden="true" />{tr("Add entry")}
+        </button>
+      </div>
+    </header>
 
+    <div className="workspace-panel @container/split rounded-xl border border-edge-subtle bg-navy-900/50">
       {/* List panel */}
       <div className={`
-        flex flex-col border-r border-edge-subtle bg-navy-900 flex-shrink-0 w-full
-        md:w-72
-        ${mobileDetailOpen ? 'hidden md:flex' : 'flex'}
+        flex flex-col rounded-xl border-edge-subtle bg-navy-900 @min-[44rem]/split:rounded-r-none @min-[44rem]/split:border-r flex-shrink-0 w-full
+        @min-[44rem]/split:w-72
+        ${mobileDetailOpen ? 'hidden @min-[44rem]/split:flex' : 'flex'}
       `}>
-        <div className="px-4 pt-4 pb-3 border-b border-edge-subtle flex-shrink-0">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <h2 className="text-sm font-semibold text-ink-primary">{tr("Password Vault")}</h2>
-              <p className="text-[10px] text-ink-muted mt-0.5 font-mono">{passwords.length}  {tr("entries")}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              {config.appMode === 'http' && canWrite('passwords') && <button type="button" onClick={() => setImportOpen(true)}
-                className="flex items-center gap-1.5 rounded-lg border border-edge-default px-2 py-1.5 text-xs text-ink-secondary hover:bg-navy-700">
-                <Upload size={13} />{tr('Import')}
-              </button>}
-              <button disabled={!canWrite('passwords')} onClick={() => setAddOpen(true)} className="p-1.5 rounded-lg bg-blue-500 hover:bg-blue-400 active:scale-95 text-white transition-all disabled:opacity-40" aria-label={tr("Add entry")} title={tr("Add entry")}>
-                <Plus size={14} />
-              </button>
-            </div>
-          </div>
+        <div className="px-4 py-3 border-b border-edge-subtle flex-shrink-0">
           <div className="relative">
             <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none" />
             <input value={query} onChange={e => setQuery(e.target.value)} placeholder={tr("Search…")}
@@ -477,7 +477,7 @@ function PasswordVaultWorkspace() {
           </select>
         </label>
 
-        <div className="flex-1 overflow-y-auto divide-y divide-edge-subtle">
+        <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-edge-subtle">
           {filtered.length === 0 && (
             <div className="flex flex-col items-center justify-center py-10 gap-2">
               <KeyRound size={20} className="text-ink-muted opacity-40" />
@@ -486,14 +486,14 @@ function PasswordVaultWorkspace() {
           )}
           {filtered.map(p => (
             <button key={p.id} {...contextItem('passwords', p.id, p.name, { open: tr('Open details') })} onClick={() => selectEntry(p.id)}
-              className={`w-full px-4 py-3 text-left transition-all hover:bg-navy-800/80 ${selectedId === p.id ? 'bg-navy-800 md:border-r-2 md:border-blue-500' : ''}`}>
+              className={`w-full px-4 py-3 text-left transition-all hover:bg-navy-800/80 ${selectedId === p.id ? 'bg-navy-800 @min-[44rem]/split:border-r-2 @min-[44rem]/split:border-blue-500' : ''}`}>
               <div className="flex items-center justify-between gap-2 mb-1">
                 {canWrite('passwords', p.id) && <>
                   <ContextCommand label={tr("Edit")} run={() => setEditEntry(p)} />
                   <ContextCommand label={tr("Delete")} run={() => setDeleteTarget(p)} danger />
                   <ContextCommand label={tr(p.starred ? "Unstar" : "Star")} run={() => { void toggleStarPassword(p.id).catch(() => {}) }} />
                 </>}
-                <span className="text-xs font-medium text-ink-primary truncate"><RecordIndex index={p.sortIndex} />{p.name}</span>
+                <span className="text-sm font-medium text-ink-primary truncate"><RecordIndex index={p.sortIndex} />{p.name}</span>
                 {p.starred && <Star size={10} className="text-yellow-400 fill-yellow-400 flex-shrink-0" />}
               </div>
               <div className="flex items-center justify-between gap-1">
@@ -509,7 +509,7 @@ function PasswordVaultWorkspace() {
       </div>
 
       {/* Detail panel */}
-      <div className={`flex-1 overflow-y-auto ${mobileDetailOpen ? 'block' : 'hidden md:block'}`}>
+      <div className={`min-w-0 flex-1 overflow-y-auto ${mobileDetailOpen ? 'block' : 'hidden @min-[44rem]/split:block'}`}>
         {selected ? (
           <PasswordDetail
             key={`${selected.id}:${selected.updatedAt}`}
@@ -526,42 +526,42 @@ function PasswordVaultWorkspace() {
           </div>
         )}
       </div>
+    </div>
 
-      {/* Modals */}
-      {importOpen && canWrite('passwords') && <PasswordImportDialog
-        onClose={() => setImportOpen(false)} loadVault={reloadPasswords} onImport={importPasswords}
-        canReplace={id => canWrite('passwords', id)} />}
-      {addOpen && canWrite('passwords') && (
-        <PasswordForm
-          onSave={async d => { await addPassword(d as Omit<PasswordEntry, 'id' | 'updatedAt' | 'strength'> & { password: string }); setAddOpen(false) }}
-          onClose={() => setAddOpen(false)}
-        />
-      )}
-      {editEntry && canWrite('passwords', editEntry.id) && (
-        <PasswordForm
-          initial={editEntry}
-          onSave={async d => { await updatePassword({ ...editEntry, ...d }); setEditEntry(null) }}
-          onClose={() => setEditEntry(null)}
-        />
-      )}
+    {/* Modals */}
+    {importOpen && canWrite('passwords') && <PasswordImportDialog
+      onClose={() => setImportOpen(false)} loadVault={reloadPasswords} onImport={importPasswords}
+      canReplace={id => canWrite('passwords', id)} />}
+    {addOpen && canWrite('passwords') && (
+      <PasswordForm
+        onSave={async d => { await addPassword(d as Omit<PasswordEntry, 'id' | 'updatedAt' | 'strength'> & { password: string }); setAddOpen(false) }}
+        onClose={() => setAddOpen(false)}
+      />
+    )}
+    {editEntry && canWrite('passwords', editEntry.id) && (
+      <PasswordForm
+        initial={editEntry}
+        onSave={async d => { await updatePassword({ ...editEntry, ...d }); setEditEntry(null) }}
+        onClose={() => setEditEntry(null)}
+      />
+    )}
 
-      {deleteTarget && canWrite('passwords', deleteTarget.id) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => !deleting && setDeleteTarget(null)}>
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-          <div className="relative bg-navy-800 border border-red-500/30 rounded-2xl shadow-2xl w-full max-w-sm p-6" style={{ animation: 'modalIn 0.15s ease-out' }} onClick={e => e.stopPropagation()}>
-            <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center mx-auto mb-4"><Trash2 size={18} className="text-red-400" /></div>
-            <h3 className="text-sm font-semibold text-ink-primary text-center mb-1">{tr("Delete Password Entry")}</h3>
-            <p className="text-xs text-ink-muted text-center mb-5">{tr("Delete")} <span className="text-ink-primary font-mono"><RecordIndex index={deleteTarget.sortIndex} />{deleteTarget.name}</span>{tr("? This cannot be undone.")}</p>
-            <div className="flex gap-2">
-              <button onClick={() => setDeleteTarget(null)} disabled={deleting} className="flex-1 py-2 rounded-lg bg-navy-700 hover:bg-navy-600 text-ink-secondary text-xs transition-colors border border-edge-default disabled:opacity-40">{tr("Cancel")}</button>
-              <button onClick={handleDelete} disabled={deleting} className="flex-1 py-2 rounded-lg bg-red-500 hover:bg-red-400 text-white text-xs font-medium transition-colors disabled:opacity-60 flex items-center justify-center gap-1.5">
-                {deleting && <Loader2 size={12} className="animate-spin" />}
-                {deleting ? tr("Deleting…") : tr("Delete")}
-              </button>
-            </div>
+    {deleteTarget && canWrite('passwords', deleteTarget.id) && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => !deleting && setDeleteTarget(null)}>
+        <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+        <div className="relative bg-navy-800 border border-red-500/30 rounded-2xl shadow-2xl w-full max-w-sm p-6" style={{ animation: 'modalIn 0.15s ease-out' }} onClick={e => e.stopPropagation()}>
+          <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center mx-auto mb-4"><Trash2 size={18} className="text-red-400" /></div>
+          <h3 className="text-sm font-semibold text-ink-primary text-center mb-1">{tr("Delete Password Entry")}</h3>
+          <p className="text-xs text-ink-muted text-center mb-5">{tr("Delete")} <span className="text-ink-primary font-mono"><RecordIndex index={deleteTarget.sortIndex} />{deleteTarget.name}</span>{tr("? This cannot be undone.")}</p>
+          <div className="flex gap-2">
+            <button onClick={() => setDeleteTarget(null)} disabled={deleting} className="flex-1 py-2 rounded-lg bg-navy-700 hover:bg-navy-600 text-ink-secondary text-xs transition-colors border border-edge-default disabled:opacity-40">{tr("Cancel")}</button>
+            <button onClick={handleDelete} disabled={deleting} className="flex-1 py-2 rounded-lg bg-red-500 hover:bg-red-400 text-white text-xs font-medium transition-colors disabled:opacity-60 flex items-center justify-center gap-1.5">
+              {deleting && <Loader2 size={12} className="animate-spin" />}
+              {deleting ? tr("Deleting…") : tr("Delete")}
+            </button>
           </div>
         </div>
-      )}
-    </div>
-  )
+      </div>
+    )}
+  </>)
 }

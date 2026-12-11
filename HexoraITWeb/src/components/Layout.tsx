@@ -338,6 +338,11 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
   const [activeIndex, setActiveIndex] = useState(0)
   const [theme, setThemeState] = useState(getTheme)
   const searchInputRef = useRef<HTMLInputElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    mainRef.current?.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+  }, [currentView])
 
   const {
     currentVersion,
@@ -407,7 +412,7 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
   }
 
   return (
-    <div className="app-shell flex h-screen bg-navy-950 overflow-hidden font-sans">
+    <div className="app-shell flex h-dvh bg-navy-950 overflow-hidden font-sans">
       <UpdateDialog
                 open={updateAvailable}
                 currentVersion={currentVersion}
@@ -513,9 +518,15 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
           </button>
         </header>
 
-        <main className="workspace-main flex-1 overflow-y-auto">
-          {currentOrg && ['assets', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'files', 'private-notes'].includes(currentView) && <aside className="flex justify-end px-4 pt-3 sm:px-6"><RecordOrderButton key={`${currentOrg.id}:${currentView}`} resources={currentView === 'tasks' ? ['tasks', 'projects'] : currentView === 'files' ? ['files', 'folders'] : [currentView]} /></aside>}
-          {children}
+        <main ref={mainRef} className="workspace-main flex-1 overflow-y-auto">
+          <div className="workspace-page">
+            {currentOrg && ['assets', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'files', 'private-notes'].includes(currentView) && (
+              <div className="flex justify-end empty:hidden">
+                <RecordOrderButton key={`${currentOrg.id}:${currentView}`} resources={currentView === 'tasks' ? ['tasks', 'projects'] : currentView === 'files' ? ['files', 'folders'] : [currentView]} />
+              </div>
+            )}
+            {children}
+          </div>
         </main>
       </div>
 

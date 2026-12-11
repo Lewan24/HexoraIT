@@ -14,8 +14,8 @@ export default function ClientReports() {
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
   const input = 'w-full rounded-lg border border-edge-default bg-navy-800 p-3 text-ink-primary'
-  return <div className="max-w-2xl p-6 space-y-5 text-ink-primary">
-    <h1 className="text-xl font-semibold">{tr('Report a problem')}</h1>
+  return <div className="max-w-2xl space-y-5 text-ink-primary">
+    <h1 className="workspace-title">{tr('Report a problem')}</h1>
     <p className="text-sm text-ink-muted">{currentOrg?.name} · {tr('Describe the problem. Your caretaker will receive it as a task.')}</p>
     {sent && <p role="status" className="text-green-400">{tr('Your report has been submitted.')}</p>}
     {error && <p role="alert" className="text-red-400">{error}</p>}

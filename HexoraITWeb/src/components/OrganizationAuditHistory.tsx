@@ -42,11 +42,11 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
   }, [orgId, page, archived, revision])
 
   const current = result?.page === page && result.archived === archived && (result.revision === revision || result.items) ? result : undefined
-  return <div className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
+  return <div className="space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
         <History size={24} className="text-blue-400" />
-        <div><h1 className="text-xl font-semibold text-ink-primary">{tr(archived ? 'Audit archive' : 'Audit history')}</h1><p className="text-sm text-ink-muted">{orgName}</p></div>
+        <div><h1 className="workspace-title text-ink-primary">{tr(archived ? 'Audit archive' : 'Audit history')}</h1><p className="text-sm text-ink-muted">{orgName}</p></div>
       </div>
       <div className="flex flex-wrap gap-2">
         <button className={button} onClick={onStudio}>{tr('Conduct an audit')}</button>

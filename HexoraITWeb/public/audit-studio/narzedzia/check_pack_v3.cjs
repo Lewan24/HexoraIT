@@ -32,13 +32,22 @@ for (const [group,ids] of Object.entries(guide.standards)) {
 
 const text = value => typeof value==='string' && Boolean(value.trim());
 const unique = (array, label) => assert.equal(new Set(array).size,array.length,label+' zawiera powtórzone identyfikatory');
-assert.equal(templates.length,9);
+assert.equal(templates.length,16);
 assert.equal(templates.filter(item=>item.level===1).length,1);
-assert.equal(templates.filter(item=>item.level===2).length,5);
+assert.equal(templates.filter(item=>item.level===2).length,7);
 const readinessReferences = {
   NIS2: /^NIS2 art\./,
+  'NIS2-OPS': /^NIS2 art\./,
+  'NIS2-KSC': /^(?:NIS2 art\.|KSC )/,
   ISO27001: /^ISO\/IEC 27001:2022, (pkt |rozdz\. )/,
-  ISO27002: /^ISO\/IEC 27002:2022, obszar/
+  'ISO27001-SZBI': /^ISO\/IEC 27001:2022, (pkt |rozdz\. )/,
+  ISO27002: /^ISO\/IEC 27002:2022, obszar/,
+  RODO: /^RODO art\./,
+  KRI: /^KRI § (?:19|20)/
+};
+const topicReferences = {
+  CLOUD: /^NIST CSF 2\.0 – /,
+  SUPPLY: /^NIST CSF 2\.0 – GV\.SC/
 };
 assert.deepEqual(Array.from(templates.filter(item=>item.level===3), item=>item.id),Object.keys(readinessReferences));
 unique(templates.map(item=>item.id),'Katalog pytań');
@@ -50,7 +59,7 @@ for (const template of templates) {
   for (const field of templateFields) assert.ok(text(template[field]),template.id+' — brak '+field);
   assert.ok(Number.isInteger(template.version)&&template.version>=1,'Niepoprawna wersja '+template.id);
   const count = template.questions.length;
-  const [min,max]=({1:[40,50],2:[20,30],3:[5,12]})[template.level];
+  const [min,max]=({1:[40,50],2:[12,30],3:[5,16]})[template.level];
   assert.ok(count>=min&&count<=max,'Niepoprawna liczba pytań w '+template.id);
   const areas = new Set(template.areas.map(area=>area.id));
   unique(template.areas.map(item=>item.id),template.id+' — obszary');
@@ -63,7 +72,7 @@ for (const template of templates) {
     assert.ok(areas.has(question.area),'Brak obszaru dla '+question.id);
     assert.ok(allowedRisk.includes(question.risk),'Nieznana waga '+question.id);
     assert.equal(question.permission,'read','Pytanie wykracza poza odczyt '+question.id);
-    assert.match(question.reference,readinessReferences[template.id]??/^(?:Do weryfikacji|Obszar CIS Controls — [^0-9]+)$/,'Niedozwolone odniesienie '+question.id);
+    assert.match(question.reference,readinessReferences[template.id]??topicReferences[template.id]??/^(?:Do weryfikacji|Obszar CIS Controls — [^0-9]+)$/,'Niedozwolone odniesienie '+question.id);
     allQuestions.push(question.id);
   }
 }

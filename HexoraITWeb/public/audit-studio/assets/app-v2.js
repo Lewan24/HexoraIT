@@ -23,7 +23,8 @@
   const LAST_COPY_KEY=KEY+'-last-backup';
   const STORAGE_ESTIMATE=5*1024*1024;
   const {normalizeProject,dateOnly,risk,programKey,ensureProgram,
-    newProject,migrateProject,normalizeV3,normalizeWorkspace,latestClosingDecision,questionSource,evidenceReferences,results}=window.AUDIT_PROJECT_DATA;
+    newProject,migrateProject,normalizeV3,normalizeWorkspace,latestClosingDecision,questionSource,evidenceReferences,results,
+    nis2ModuleIds,nis2Profile,setNis2Profile,activeProgramKeys}=window.AUDIT_PROJECT_DATA;
   const {createAuditFollowupUI,decisionLabel,labels:findingLabels}=window.AUDIT_FOLLOWUP;
   const {templates}=window.AUDIT_TEMPLATES;
   const {inline,decorate,bind:bindContextHelp}=window.AUDIT_SUPPORT;
@@ -98,6 +99,7 @@
   let savedSnapshot=null,contentSnapshot='',recovery=null,replacement=null;
   let storageAvailable=true,saveTimer,dirty=false,transitioning=false;
   let editingProjectId=null, projectIntake=null;
+  let toastTimer;
   let lastSaved='Projekt nie był jeszcze zapisywany.';
   let availableCopy=null;
   const taskIds=new Set(ALL.map(task=>task.id));
@@ -134,6 +136,7 @@
     const index=state.findings.findIndex(item=>item.id===id);
     if(index<0)return;
     const field=v('finding-'+index+'-observation');
+    if(field)field.closest('details').open=true;
     field?.focus({preventScroll:true});
     field?.scrollIntoView({block:'center'});
   }
@@ -217,7 +220,7 @@
     v('backup-reminder').hidden=count<10 || !hasProject();
     v('changes-since-export').hidden=!hasProject();
     v('top-export').disabled=!hasProject();
-    v('top-pdf').disabled=!hasProject();
+    v('top-report').hidden=!hasProject();
     v('demo-badge').hidden=!state.demo;
     v('demo-badge').textContent=isShowcase(state)?'Przykład fikcyjny':'Ćwiczenie';
     v('last-copy-download').hidden=availableCopy===null;
@@ -295,13 +298,15 @@
     updateStorageDisplay();
   }
 
-  function save(){
+  function save({navigation=false}={}){
     if(!hasProject())return;
     const content=projectContent(state);
     if(content!==contentSnapshot){
       contentSnapshot=content;
-      state.changesSinceExport=Math.min(Number.MAX_SAFE_INTEGER,state.changesSinceExport+1);
-      state.updated=new Date().toISOString();
+      if(!navigation){
+        state.changesSinceExport=Math.min(Number.MAX_SAFE_INTEGER,state.changesSinceExport+1);
+        state.updated=new Date().toISOString();
+      }
       dirty=true;
       lastSaved='Zmiany oczekują na zapis.';
       clearTimeout(saveTimer);
@@ -352,6 +357,33 @@
     }else location.hash=hash;
   }
 
+  const recordEditors={
+    evidence:{id:'evidence-editor',form:'evidence-form',message:'evidence-form-message',focus:'ev-title'},
+    findings:{id:'finding-editor',form:'finding-form',message:'finding-form-message',focus:'fi-title'}
+  };
+
+  function resetEditor(page){
+    const editor=recordEditors[page];
+    v(editor.id).close();
+    v(editor.form).reset();
+    v(editor.message).textContent='';
+  }
+
+  function finishEditor(page,cancel=false){
+    resetEditor(page);
+    const returnTo=page==='evidence'&&cancel?learningUI.cancelEvidence():null;
+    history.replaceState(history.state,'','#'+(returnTo||page));
+    if(returnTo)route(true);
+    else if(page==='evidence'&&!v('evidence-return').hidden&&!cancel)v('evidence-return-link').focus();
+    else $(`a[href="#${page}/new"]`).focus({preventScroll:true});
+  }
+
+  function notify(message){
+    clearTimeout(toastTimer);
+    v('audit-toast').textContent=message;
+    toastTimer=setTimeout(()=>{v('audit-toast').textContent='';},3500);
+  }
+
   function addProject(project,screen){
     return transition(current=>({...current,activeId:project.id,projects:[...current.projects,project]}),screen);
   }
@@ -372,9 +404,14 @@
         <small>Ostatnia zmiana: ${h(modified)}</small></div>
         <div class="button-row">
           <button type="button" class="btn btn-accent btn-sm" data-project-action="open" data-project-id="${h(project.id)}">Otwórz</button>
-          <button type="button" class="btn btn-light btn-sm" data-project-action="copy" data-project-id="${h(project.id)}">Skopiuj</button>
-          <button type="button" class="btn btn-light btn-sm" data-project-action="export" data-project-id="${h(project.id)}">Eksportuj JSON</button>
-          <button type="button" class="btn btn-outline-danger btn-sm" data-project-action="delete" data-project-id="${h(project.id)}">Usuń</button>
+          <details class="project-menu">
+            <summary class="btn btn-light btn-sm">Więcej</summary>
+            <div class="project-menu-actions">
+              <button type="button" class="btn btn-light btn-sm" data-project-action="copy" data-project-id="${h(project.id)}">Skopiuj</button>
+              <button type="button" class="btn btn-light btn-sm" data-project-action="export" data-project-id="${h(project.id)}">Eksportuj JSON</button>
+              <button type="button" class="btn btn-outline-danger btn-sm" data-project-action="delete" data-project-id="${h(project.id)}">Usuń</button>
+            </div>
+          </details>
         </div></li>`;
     }).join(''):'<li class="empty-state">Brak zapisanych projektów. Utwórz nowy albo wczytaj kopię JSON.</li>';
     v('delete-demo').hidden=!workspaceState.projects.some(isExercise);
@@ -393,6 +430,7 @@
     form.reset();
     projectIntake=intake;
     v('project-module-fieldset').hidden=Boolean(editingProjectId);
+    v('project-module-fieldset').open=Boolean(intake);
     v('project-module-options').innerHTML=editingProjectId?'':learningUI.moduleChoices(null,intake?.modules);
     if(editingProjectId){
       for(const key of ['name','org','lead','scope'])form.elements[key].value=state.config[key];
@@ -527,9 +565,11 @@
         return;
       }
       const chosen=new Set(data.getAll('program'));
-      const modules=templates.filter(template=>chosen.has(programKey(template)));
-      if(!modules.length){
+      const modules=templates.filter(template=>!nis2ModuleIds.includes(template.id)&&chosen.has(programKey(template)));
+      const nis2Level=nis2Profile(data.get('nis2-profile'));
+      if(!modules.length&&!nis2Level){
         v('project-form-message').textContent='Wybierz co najmniej jeden moduł audytu.';
+        v('project-module-fieldset').open=true;
         return;
       }
       const project=newProject(initial(),makeId());
@@ -538,7 +578,8 @@
       project.updated=new Date().toISOString();
       Object.assign(project.config,values,{standards:[],preset:'custom',type:'integrated'});
       for(const template of modules)ensureProgram(project.learning,template);
-      project.learning.selected=programKey(modules[0]);
+      project.learning.selected=modules.length?programKey(modules[0]):null;
+      setNis2Profile(project.learning,nis2Level,templates);
       if(await addProject(project,'modules/zgoda')){
         v('project-dialog').close();
         v('learning-consent').focus();
@@ -548,6 +589,11 @@
     v('project-list').addEventListener('click',async event=>{
       const button=event.target.closest('[data-project-action]');
       if(!button)return;
+      const menu=button.closest('.project-menu');
+      if(menu){
+        menu.open=false;
+        $('summary',menu).focus();
+      }
       const project=workspaceState.projects.find(item=>item.id===button.dataset.projectId);
       if(!project)return;
       const action=button.dataset.projectAction;
@@ -748,7 +794,7 @@
       ${!criterionIncluded(r)&&state.config.criterionManual[r.id]?.reason?`<p class="muted tiny"><b>Powód wyłączenia:</b> ${h(state.config.criterionManual[r.id].reason)}</p>`:''}<div class="req-heading"><span class="req-id">${h(r.id)}</span><div><b>${explain(r.title)}</b><small>${explain(r.reference)}</small></div>${statusBadge(s.status)}</div><p class="req-question">${explain(r.question)}</p><div class="req-evidence"><b>Przykładowy dowód:</b> ${explain(r.evidence)}<div class="task-chips">Powiązane zadania: ${taskLinks||'brak'}</div>${r.notice?`<small>${h(r.notice)}</small>`:''}</div><div class="req-form"><div class="field"><label for="req-${h(r.id)}-applicability">Odnosi się do badanego zakresu?</label><select id="req-${h(r.id)}-applicability" data-req-field="applicability"><option value="pending" ${s.applicability==='pending'?'selected':''}>Do potwierdzenia</option><option value="yes" ${s.applicability==='yes'?'selected':''}>Tak</option><option value="no" ${s.applicability==='no'?'selected':''}>Nie (z uzasadnieniem)</option></select></div><div class="field"><label for="req-${h(r.id)}-status">Wynik w zbadanym zakresie</label><select id="req-${h(r.id)}-status" data-req-field="status">${[['unassessed','Nie oceniono'],['conform','Zgodne w próbie'],['partial','Częściowo'],['nonconform','Niezgodne'],['unknown','Za mało dowodów'],['notapp','Nie dotyczy']].map(([id,name])=>`<option value="${id}" ${s.status===id?'selected':''}>${name}</option>`).join('')}</select></div><div class="field"><label for="req-${h(r.id)}-evidence">ID dowodów</label><input id="req-${h(r.id)}-evidence" data-req-field="evidence" value="${h(s.evidence)}" placeholder="E-003"></div><div class="field"><label for="req-${h(r.id)}-notes">Uzasadnienie, wyjątki i zakres próby</label><textarea id="req-${h(r.id)}-notes" data-req-field="notes" rows="2">${h(s.notes)}</textarea></div></div></article>`;}).join('')||'<div class="empty-state"><h3>Brak kryteriów</h3><p>Wybierz co najmniej jeden standard w konfiguratorze albo zmień filtr.</p></div>';
     decorate(v('requirements-list'));
   }
-  function renderEvidence(){v('evidence-count').textContent=state.evidence.length+' rekordów';v('evidence-table').innerHTML=state.evidence.length?`<div class="table-wrap"><table><thead><tr><th>ID / zadanie</th><th>Opis</th><th>Źródło / lokalizacja</th><th>Data</th><th>Weryfikacja</th><th></th></tr></thead><tbody>${state.evidence.map((x,i)=>`<tr><td><b>${h(x.id)}</b><br><small>${h(x.task)}</small></td><td>${h(x.title)}<br><small>${h(x.kind)} • ${h(x.classification)}</small></td><td>${h(x.owner)}<br><small>${h(x.location)}</small></td><td>${h(x.date)}</td><td>${x.verified?'<span class="status-tag good">Potwierdzone źródło</span>':'<span class="status-tag warn">Do sprawdzenia</span>'}</td><td><button class="btn btn-outline-danger btn-sm" type="button" data-delete-evidence="${i}">Usuń</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty-state">Brak zapisanych dowodów. Dodaj pierwszy identyfikator do rejestru.</div>';
+  function renderEvidence(){v('evidence-count').textContent=state.evidence.length+' rekordów';v('evidence-table').innerHTML=state.evidence.length?`<div class="table-wrap"><table><thead><tr><th>ID / zadanie</th><th>Opis</th><th>Źródło / lokalizacja</th><th>Data</th><th>Próba i wynik</th><th>Weryfikacja</th><th></th></tr></thead><tbody>${state.evidence.map((x,i)=>`<tr><td><b>${h(x.id)}</b><br><small>${h(x.task)}</small></td><td>${h(x.title)}<br><small>${h(x.kind)} • ${h(x.classification)}</small></td><td>${h(x.owner)}<br><small>${h(x.location)}</small></td><td>${h(x.date)}</td><td class="evidence-sample">${h(x.sample||'—')}</td><td>${x.verified?'<span class="status-tag good">Potwierdzone źródło</span>':'<span class="status-tag warn">Do sprawdzenia</span>'}</td><td><button class="btn btn-outline-danger btn-sm" type="button" data-delete-evidence="${i}">Usuń</button></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty-state">Brak zapisanych dowodów. Dodaj pierwszy identyfikator do rejestru.</div>';
     const excerpts=isShowcase(state)?window.AUDIT_SHOWCASE_EXCERPTS.filter(([id])=>
       state.evidence.some(item=>item.id===id&&item.location==='Materiały fikcyjne / '+id)):[];
     v('showcase-excerpts').hidden=!excerpts.length;
@@ -766,11 +812,14 @@
     return [1,2,3,4,5].map(number=>`<option value="${h(number)}"${number===value?' selected':''}>${h(number)}</option>`).join('');
   }
   function renderFindings(){followup.renderBoard();v('findings-count').textContent=state.findings.length+' ustaleń';
-    v('findings-list').innerHTML=state.findings.length?state.findings.map((f,i)=>{const risk=riskGrade(f);return `<article class="finding" data-finding="${i}"><div class="finding-top"><div><span class="task-id">${h(f.id)}</span><h3>${h(f.title)}</h3><p class="muted">${h(f.criterion)} • ${h(f.task)}</p></div><span class="risk-score ${risk.cls}" data-risk-score>${risk.value}/25 · ${risk.name}</span></div><p><b>Wpływ:</b> ${h(f.impactText||'Nie opisano')}</p><div class="finding-edit-grid">
+    const list=v('findings-list');
+    const expanded=new Set(list.dataset.projectId===state.id?$$('.finding-fields[open]',list).map(item=>item.dataset.findingId):[]);
+    list.dataset.projectId=state.id;
+    list.innerHTML=state.findings.length?state.findings.map((f,i)=>{const risk=riskGrade(f);return `<article class="finding" data-finding="${i}"><div class="finding-top"><div><span class="task-id">${h(f.id)}</span><h3>${h(f.title)}</h3><p class="muted">${h(f.criterion)} • ${h(f.task)}</p></div><span class="risk-score ${risk.cls}" data-risk-score>${risk.value}/25 · ${risk.name}</span></div><p><b>Wpływ:</b> ${h(f.impactText||'Nie opisano')}</p><details class="disclosure finding-fields" data-finding-id="${h(f.id)}"${expanded.has(f.id)?' open':''}><summary>Edytuj ustalenie</summary><div class="finding-edit-grid">
     <div class="field"><label for="finding-${h(i)}-likelihood">Prawdopodobieństwo (1–5)</label><select id="finding-${h(i)}-likelihood" data-finding-field="likelihood">${riskOptions(f.likelihood)}</select></div>
     <div class="field"><label for="finding-${h(i)}-impact">Skutek (1–5)</label><select id="finding-${h(i)}-impact" data-finding-field="impact">${riskOptions(f.impact)}</select></div>
-    <div class="field field-wide"><label for="finding-${h(i)}-observation">Opis ustalenia</label><textarea id="finding-${h(i)}-observation" data-finding-field="observation" rows="2">${h(f.observation)}</textarea></div><div class="field"><label for="finding-${h(i)}-evidence">Identyfikatory dowodów</label><input id="finding-${h(i)}-evidence" data-finding-field="evidence" value="${h(f.evidence)}"></div><div class="field"><label for="finding-${h(i)}-status">Status</label><select id="finding-${h(i)}-status" data-finding-field="status">${[['open','Otwarte'],['doing','W realizacji'],['retest','Do ponownego sprawdzenia'],['closed','Zamknięte po ponownym sprawdzeniu'],['accepted','Ryzyko zaakceptowane']].map(([key,name])=>`<option value="${key}" ${f.status===key?'selected':''}>${name}</option>`).join('')}</select></div><div class="field"><label for="finding-${h(i)}-owner">Właściciel działania</label><input id="finding-${h(i)}-owner" data-finding-field="owner" value="${h(f.owner)}"></div><div class="field"><label for="finding-${h(i)}-due">Termin</label><input id="finding-${h(i)}-due" type="date" data-finding-field="due" value="${h(f.due)}"></div>${f.retestEvidence?`<div class="field"><label for="finding-${h(i)}-retestEvidence">Dowód ze starszej notatki</label><input id="finding-${h(i)}-retestEvidence" data-finding-field="retestEvidence" value="${h(f.retestEvidence||'')}" placeholder="E-011 + wynik ponownego sprawdzenia"></div>`:''}<div class="field field-wide"><label for="finding-${h(i)}-action">Działanie i kryterium zamknięcia</label><textarea id="finding-${h(i)}-action" data-finding-field="action" rows="2">${h(f.action)}</textarea></div>${f.managementResponse?`<div class="field field-wide"><label for="finding-${h(i)}-managementResponse">Wcześniejsza notatka kierownictwa</label><textarea id="finding-${h(i)}-managementResponse" data-finding-field="managementResponse" rows="2">${h(f.managementResponse||'')}</textarea></div>`:''}</div>${followup.markup(f)}<div class="finding-actions"><button class="btn btn-outline-danger btn-sm" type="button" data-delete-finding="${i}">Usuń ustalenie</button></div></article>`;}).join(''):'<div class="empty-state">Brak ustaleń. Możesz dodać problem ręcznie lub z poziomu zadania.</div>';
-    decorate(v('findings-list'));
+    <div class="field field-wide"><label for="finding-${h(i)}-observation">Opis ustalenia</label><textarea id="finding-${h(i)}-observation" data-finding-field="observation" rows="2">${h(f.observation)}</textarea></div><div class="field"><label for="finding-${h(i)}-evidence">Identyfikatory dowodów</label><input id="finding-${h(i)}-evidence" data-finding-field="evidence" value="${h(f.evidence)}"></div><div class="field"><label for="finding-${h(i)}-status">Status</label><select id="finding-${h(i)}-status" data-finding-field="status">${[['open','Otwarte'],['doing','W realizacji'],['retest','Do ponownego sprawdzenia'],['closed','Zamknięte po ponownym sprawdzeniu'],['accepted','Ryzyko zaakceptowane']].map(([key,name])=>`<option value="${key}" ${f.status===key?'selected':''}>${name}</option>`).join('')}</select></div><div class="field"><label for="finding-${h(i)}-owner">Właściciel działania</label><input id="finding-${h(i)}-owner" data-finding-field="owner" value="${h(f.owner)}"></div><div class="field"><label for="finding-${h(i)}-due">Termin</label><input id="finding-${h(i)}-due" type="date" data-finding-field="due" value="${h(f.due)}"></div>${f.retestEvidence?`<div class="field"><label for="finding-${h(i)}-retestEvidence">Dowód ze starszej notatki</label><input id="finding-${h(i)}-retestEvidence" data-finding-field="retestEvidence" value="${h(f.retestEvidence||'')}" placeholder="E-011 + wynik ponownego sprawdzenia"></div>`:''}<div class="field field-wide"><label for="finding-${h(i)}-action">Działanie i kryterium zamknięcia</label><textarea id="finding-${h(i)}-action" data-finding-field="action" rows="2">${h(f.action)}</textarea></div>${f.managementResponse?`<div class="field field-wide"><label for="finding-${h(i)}-managementResponse">Wcześniejsza notatka kierownictwa</label><textarea id="finding-${h(i)}-managementResponse" data-finding-field="managementResponse" rows="2">${h(f.managementResponse||'')}</textarea></div>`:''}</div></details>${followup.markup(f)}<div class="finding-actions"><button class="btn btn-outline-danger btn-sm" type="button" data-delete-finding="${i}">Usuń ustalenie</button></div></article>`;}).join(''):'<div class="empty-state">Brak ustaleń. Możesz dodać problem ręcznie lub z poziomu zadania.</div>';
+    decorate(list);
   }
   function renderLibrary(){v('docs-grid').innerHTML=DOCS.map(([id,title,desc])=>`<article class="doc-card"><div class="doc-icon">PDF</div><div><b>${h(title)}</b><p>${h(desc)}</p><small>PDF z polami + edytowalny Markdown</small></div><div class="doc-links"><button class="btn btn-light btn-sm" data-pdf="dodatki/formularze_pdf/${id}.pdf" data-title="${h(title)}" type="button">Podgląd</button><a class="btn btn-light btn-sm" href="dodatki/formularze_pdf/${id}.pdf" download>Pobierz PDF</a><a href="dodatki/szablony_edytowalne/${id}.md" download>Wzór MD ↓</a></div></article>`).join('');}
   function renderResources(){
@@ -847,14 +896,17 @@
   }
   function printedDate(){return new Date().toLocaleString('pl-PL',{dateStyle:'long',timeStyle:'short'});}
   function printableText(x,placeholder='Nie podano'){return h(String(x||'').trim()||placeholder).replace(/\n/g,'<br>');}
-  function fullFindingTrace(finding,preview){
-    const source=questionSource(finding,state.learning.programs);
-    const assessment=finding.assessment??source?.program.answers[finding.questionId];
+  function fullEvidenceProof(value,preview){
     const ids=state.evidence.map(item=>item.id);
-    const proof=value=>evidenceReferences(value,ids).map(ref=>{
+    return evidenceReferences(value,ids).map(ref=>{
       const index=ids.indexOf(ref.id);
       return index>=0&&!preview?`<a href="#full-evidence-${h(index)}">${h(ref.id)}</a>`:h(ref.id)+(ref.known?'':' (brak w rejestrze)');
     }).join(', ')||'Nie podano';
+  }
+  function fullFindingTrace(finding,preview){
+    const source=questionSource(finding,state.learning.programs);
+    const assessment=finding.assessment??source?.program.answers[finding.questionId];
+    const proof=value=>fullEvidenceProof(value,preview);
     return (finding.questionId?`<p><b>Pytanie i ocena:</b> ${h(finding.questionId)} · ${h(source?.program.template.name??'Moduł nieustalony')}<br>
       ${printableText(source?.question.question??finding.title)} · ${h(results[assessment?.status]??'Brak zapisu')}${finding.assessment?' (w chwili utworzenia ustalenia)':''}<br>
       <b>Uzasadnienie:</b> ${printableText(assessment?.note)} · <b>Dowody oceny:</b> ${proof(assessment?.evidence)}</p>`:'')+
@@ -880,12 +932,20 @@
     const criteria=`<section class="pdf-section"><h2>4. Wyniki kryteriów / wymagań (${rt.length})</h2>${rt.length?`<table class="pdf-table"><thead><tr><th>Kryterium</th><th>Ocena i zastosowanie</th><th>Dowody / uzasadnienie</th></tr></thead><tbody>${rt.map(x=>{const s=reqState(x.id);return `<tr><td><b>${h(x.id)} ${h(x.title)}</b><br><small>${h(x.reference)}</small></td><td>${h(LABEL[s.status]||s.status)}<br><small>${h(({yes:'Dotyczy',no:'Nie dotyczy - wg oceny',pending:'Do ustalenia'})[s.applicability]||s.applicability)}</small></td><td>${printableText(s.evidence,'Bez wskazanego dowodu')}<br><small>${printableText(s.notes,'Bez komentarza')}</small></td></tr>`;}).join('')}</tbody></table>`:'<p>Brak wybranych ram odniesienia. Uzupełnij konfigurację.</p>'}</section>`;
     const gate=`<section class="pdf-section"><h2>5. Ograniczenia i punkty jakości (${checks.length})</h2>${checks.length?`<ul class="pdf-list">${checks.map(x=>`<li><b>${h(x.title)}:</b> ${h(x.detail)}</li>`).join('')}</ul>`:'<p>Nie wykryto braków na poziomie automatycznej kontroli jakości. Przegląd ekspercki pozostaje wymagany.</p>'}<p class="pdf-small">Statusy i listy kontrolne są deklaracjami audytora; nie są dowodami niekwestionowanej zgodności.</p></section>`;
     const workflow=`<section class="pdf-section"><h2>6. Przebieg i pokrycie etapów</h2><table class="pdf-table"><thead><tr><th>Etap</th><th>Liczba</th><th>Wykonane</th><th>Blokady</th><th>N/D</th></tr></thead><tbody>${A.stages.map(s=>{const st=s.tasks.filter(included);if(!st.length)return '';return `<tr><td>${h(s.id+' · '+s.title)}</td><td>${st.length}</td><td>${st.filter(t=>taskState(t.id).status==='done').length}</td><td>${st.filter(t=>taskState(t.id).status==='waiting').length}</td><td>${st.filter(t=>taskState(t.id).status==='na').length}</td></tr>`;}).join('')}</tbody></table></section>`;
-    const evidence=`<section class="pdf-section"><h2>7. Indeks dowodów (${state.evidence.length})</h2>${state.evidence.length?`<table class="pdf-table"><thead><tr><th>Dowód / zadanie</th><th>Opis i typ</th><th>Źródło / lokalizacja</th><th>Weryfikacja</th></tr></thead><tbody>${state.evidence.map((x,index)=>`<tr id="full-evidence-${h(index)}"><td>${h(x.id)}<br><small>${h(x.task)}</small></td><td>${h(x.title)}<br><small>${h(x.kind)}; ${h(x.classification)}</small></td><td>${h(x.owner)} • ${h(x.date)}<br><small>${h(x.location)}</small></td><td>${x.verified?'Tak':'Nie'}</td></tr>`).join('')}</tbody></table>`:'<p>Rejestr dowodów nie został uzupełniony. Odwołania w zadaniach mogą być niekompletne.</p>'}</section>`;
+    const evidence=`<section class="pdf-section"><h2>7. Indeks dowodów (${state.evidence.length})</h2>${state.evidence.length?`<table class="pdf-table"><thead><tr><th>Dowód / zadanie</th><th>Opis i typ</th><th>Źródło / lokalizacja</th><th>Próba i wynik</th><th>Weryfikacja</th></tr></thead><tbody>${state.evidence.map((x,index)=>`<tr id="full-evidence-${h(index)}"><td>${h(x.id)}<br><small>${h(x.task)}</small></td><td>${h(x.title)}<br><small>${h(x.kind)}; ${h(x.classification)}</small></td><td>${h(x.owner)} • ${h(x.date)}<br><small>${h(x.location)}</small></td><td>${printableText(x.sample)}</td><td>${x.verified?'Tak':'Nie'}</td></tr>`).join('')}</tbody></table>`:'<p>Rejestr dowodów nie został uzupełniony. Odwołania w zadaniach mogą być niekompletne.</p>'}</section>`;
     const annex=`<section class="pdf-section pdf-appendix"><h2>8. Aneks: pełne karty zadań (${t.length})</h2><p class="pdf-small">Wykonanie podpunktu oraz ocena wyniku są niezależnymi polami. Każde zadanie zachowuje status, kryterium, wskazany dowód, próbę i komentarz.</p>${A.stages.map(s=>{const tasks=s.tasks.filter(included);if(!tasks.length)return '';return `<h3>${h(s.title)}</h3><p class="pdf-small">Cel: ${h(s.goal)} • kryterium zakończenia: ${h(s.gate)}</p>${tasks.map(x=>{const q=taskState(x.id),steps=G.steps[x.id]||[];return `<div class="pdf-task"><h4>${h(x.id)} · ${h(x.name)}</h4><div class="pdf-task-cols"><div><b>Status:</b> ${h(LABEL[q.status]||q.status)}<br><b>Ocena:</b> ${h(LABEL[q.assessment]||q.assessment)}</div><div><b>Osoba:</b> ${printableText(q.owner)}<br><b>ID dowodów:</b> ${printableText(q.evidence)}</div></div><p><b>Kryteria:</b> ${h(x.refs)} • <b>Oczekiwany dowód:</b> ${h(x.evidence)}</p><p><b>Zakres próby:</b> ${printableText(q.sample)} • <b>Weryfikacja źródła:</b> ${q.verified?'Tak':'Nie'}</p><ol class="pdf-checks">${steps.map((step,i)=>`<li>${q.checks[i]?'[X]':'[ ]'} ${h(step)}</li>`).join('')}</ol><p><b>Obserwacja:</b> ${printableText(q.notes,'Brak komentarza')}<br><b>Wyłączenie / uwagi:</b> ${printableText(q.reason,'Brak')}</p></div>`;}).join('')}`;}).join('')}</section>`;
     const refs=`<section class="pdf-section"><h2>${withAppendix?'9':'8'}. Źródła i podstawa metodyczna</h2><ul class="pdf-list">${A.sources.filter(s=>selectedSources.has(s.id)||c.standards.some(f=>({KSC:['KSC26','NIS2','KSC_TIMES'],ISO:['ISO27001','ISO19011'],CIS:['CIS81'],NIST:['NISTCSF'],GDPR:['GDPR'],DORA:['DORA'],EU2690:['EU2690'],CRA:['CRA'],OWASP:['OWASPASVS']})[f]?.includes?.(s.id))).map(s=>`<li><b>${h(s.title)}</b> (${h(s.org)})<br><small>${h(s.url)}</small></li>`).join('')}</ul><p class="pdf-small">Źródła weryfikowano 04.11.2026. Przed podpisaniem raportu sprawdź zmiany prawa, normy i dokumentację umowną.</p></section>`;
     const sign=`<section class="pdf-section"><h2>Przekazanie i zatwierdzenie</h2><table class="pdf-table"><tbody><tr><th>Audytor wiodący</th><td>${printableText(c.lead)}</td></tr><tr><th>Odbiorca / zatwierdzający</th><td>${printableText(p.approved,'Do zatwierdzenia')}</td></tr><tr><th>Klasyfikacja i dystrybucja</th><td>${printableText(p.classification)}</td></tr><tr><th>Weryfikacja działań naprawczych</th><td>Termin i właściciele zgodnie z rejestrem działań naprawczych / do uzgodnienia</td></tr></tbody></table><p class="pdf-small">Automatyczne wygenerowanie raportu nie stanowi podpisu, poświadczenia zgodności, certyfikatu ani potwierdzenia wykonania audytu ustawowego.</p></section>`;
-    const pieces=[summary,overview,methodology,issues,criteria,gate,workflow,evidence];if(withAppendix&&!preview)pieces.push(annex);pieces.push(refs,sign);
-    if(preview)return pieces.slice(0,3).join('')+'<div class="pdf-preview-note">Podgląd pokazuje pierwsze trzy sekcje. W PDF i pobranym HTML dostępne są wszystkie wybrane sekcje oraz aneks techniczny.</div>';
+    const proof=value=>fullEvidenceProof(value,preview);
+    const ownQuestions=learningUI.ownQuestionReport(proof);
+    const assessments=learningUI.moduleAssessments(activeProgramKeys(state.learning),proof);
+    const moduleResults=assessments?`<section class="pdf-section"><h2>Oceny z list kontrolnych</h2>${assessments}</section>`:'';
+    const pieces=[summary,overview,methodology,issues,criteria,gate,workflow,evidence];
+    if(moduleResults)pieces.push(moduleResults);
+    if(ownQuestions)pieces.push(ownQuestions);
+    if(withAppendix&&!preview)pieces.push(annex);
+    pieces.push(refs,sign);
+    if(preview)return pieces.slice(0,3).join('')+moduleResults+ownQuestions+'<div class="pdf-preview-note">Pełna treść i wybrany aneks są dostępne w PDF i pobranym HTML.</div>';
     return pieces.join('');
   }
   function currentReport(preview=false){
@@ -1002,9 +1062,57 @@
     function updateReq(ev){const box=ev.target.closest('.requirement');if(!box)return;const id=box.dataset.req,q={...reqState(id)};const el=ev.target;
       if(!el.matches('[data-req-field]'))return;q[el.dataset.reqField]=el.value;state.requirements[id]=q;save();if(ev.type==='change'&&el.tagName==='SELECT'){preserveFocus(renderCriteria,'req-filter');renderDashboard();}}
     reqList.addEventListener('input',ev=>{if(ev.target.matches('input,textarea'))updateReq(ev);});reqList.addEventListener('change',updateReq);
-    v('evidence-form').addEventListener('submit',ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(ev.currentTarget).entries());d.id=String(d.id||'').trim();if(state.evidence.some(x=>x.id.toLowerCase()===d.id.toLowerCase())){alert('Istnieje dowód o takim identyfikatorze. Użyj unikalnego ID.');return;}if(!d.id){alert('Wpisz identyfikator dowodu.');return;}d.date=dateOnly(d.date);d.verified=Boolean(d.verified);state.evidence.push(d);learningUI.linkEvidence(d);save();ev.currentTarget.reset();renderEvidence();renderReport();});
+    for(const [page,{id}] of Object.entries(recordEditors)){
+      const dialog=v(id);
+      dialog.addEventListener('click',event=>{
+        if(event.target.closest('[data-close-editor]'))finishEditor(page,true);
+      });
+      dialog.addEventListener('cancel',event=>{
+        event.preventDefault();
+        finishEditor(page,true);
+      });
+    }
+    v('evidence-form').addEventListener('submit',event=>{
+      event.preventDefault();
+      const entry=Object.fromEntries(new FormData(event.currentTarget).entries());
+      entry.id=entry.id.trim();
+      const error=!entry.id?'Wpisz identyfikator dowodu.':state.evidence.some(item=>item.id.toLowerCase()===entry.id.toLowerCase())
+        ?'Dowód o tym identyfikatorze już istnieje. Użyj innego ID.':'';
+      if(error){
+        v('evidence-form-message').textContent=error;
+        v('ev-id').focus();
+        return;
+      }
+      entry.date=dateOnly(entry.date);
+      entry.sample=entry.sample.trim();
+      entry.verified=Boolean(entry.verified);
+      state.evidence.push(entry);
+      learningUI.linkEvidence(entry);
+      save();
+      renderEvidence();
+      renderReport();
+      finishEditor('evidence');
+      notify('Dodano dowód '+entry.id+'.');
+    });
     v('evidence-table').addEventListener('click',ev=>{const b=ev.target.closest('[data-delete-evidence]');if(!b)return;const i=n(b.dataset.deleteEvidence,-1);if(i<0||!state.evidence[i])return;if(confirm('Usunąć metadane dowodu? Odesłania do jego ID pozostaną w zadaniach.')){state.evidence.splice(i,1);save();renderEvidence();renderReport();}});
-    v('finding-form').addEventListener('submit',ev=>{ev.preventDefault();const f=Object.fromEntries(new FormData(ev.currentTarget).entries());const id=nextFindingId();state.findings.push({...f,id,due:dateOnly(f.due),likelihood:risk(f.likelihood),impact:risk(f.impact),status:'open',managementResponse:'',retestEvidence:''});save();ev.currentTarget.reset();renderFindings();renderDashboard();renderReport();});
+    v('finding-form').addEventListener('submit',event=>{
+      event.preventDefault();
+      const entry=Object.fromEntries(new FormData(event.currentTarget).entries());
+      if(!entry.title.trim()||!entry.observation.trim()){
+        v('finding-form-message').textContent='Wpisz tytuł i obserwację.';
+        v(entry.title.trim()?'fi-observation':'fi-title').focus();
+        return;
+      }
+      const id=nextFindingId();
+      state.findings.push({...entry,id,due:dateOnly(entry.due),likelihood:risk(entry.likelihood),impact:risk(entry.impact),
+        status:'open',managementResponse:'',retestEvidence:''});
+      save();
+      renderFindings();
+      renderDashboard();
+      renderReport();
+      finishEditor('findings');
+      notify('Dodano ustalenie '+id+'.');
+    });
     v('evidence-return-link').addEventListener('click',event=>{
       const [,key,id]=v('evidence-return-link').hash.slice(1).split('/');
       event.preventDefault();
@@ -1030,7 +1138,7 @@
     }
     fList.addEventListener('input',ev=>{if(ev.target.matches('input,textarea'))updateFinding(ev);});fList.addEventListener('change',updateFinding);
     for(const [id,key] of Object.entries(reportFields)){const el=v(id);el[el.type==='checkbox'?'checked':'value']=state.report[key];const change=()=>{state.report[key]=el.type==='checkbox'?el.checked:el.value;save();if(el.type==='checkbox'||el.tagName==='SELECT')renderReport();};el.addEventListener('input',change);el.addEventListener('change',()=>{change();renderReport();});}
-    v('top-export').addEventListener('click',exportJson);v('top-pdf').addEventListener('click',printPdf);v('generate-pdf').addEventListener('click',printPdf);
+    v('top-export').addEventListener('click',exportJson);v('generate-pdf').addEventListener('click',printPdf);
     v('export-json').addEventListener('click',exportJson);v('export-csv').addEventListener('click',exportCsv);
     v('download-html-report').addEventListener('click',()=>download(`${filenameBase()}-raport.html`,htmlStandalone(),'text/html;charset=utf-8'));
     setupWorkspaceEvents();
@@ -1070,8 +1178,17 @@
       setMenu(open);
       if(open)$('#main-nav [aria-current="page"]')?.focus();
     });
+    document.addEventListener('click',event=>{
+      for(const menu of $$('.project-menu[open]')){
+        if(!menu.contains(event.target))menu.open=false;
+      }
+    });
     document.addEventListener('keydown',event=>{
-      if(event.key==='Escape'&&v('sidebar').classList.contains('visible')){
+      const projectMenu=event.target.closest('.project-menu[open]');
+      if(event.key==='Escape'&&projectMenu){
+        projectMenu.open=false;
+        $('summary',projectMenu).focus();
+      }else if(event.key==='Escape'&&v('sidebar').classList.contains('visible')){
         setMenu(false);
         v('menu-toggle').focus();
       }else if(event.key==='Escape'&&v('storage-details').open){
@@ -1090,6 +1207,14 @@
     const titles={home:'Pulpit',projects:'Projekty',intake:'Rozpoznanie firmy',modules:'Zakres audytu',prepare:'Wywiad i materiały',audit:'Pytania i oceny',glossary:'Słowniczek',setup:'Konfigurator audytu',plan:'Plan i listy kontrolne',criteria:'Macierz wymagań',evidence:'Rejestr dowodów',findings:'Ustalenia i działania',report:'Raport i PDF',library:'Formularze i wzory',resources:'Materiały pomocnicze',help:'Jak audytować?',sources:'Źródła'};
     let name=page==='audit'&&locationAnchor==='zgoda'?'modules':Object.hasOwn(titles,page)?page:'home';
     if(!hasProject()&&['modules','prepare','audit','setup','plan','criteria','evidence','findings','report'].includes(name))name='projects';
+    const editor=locationAnchor==='new'&&Object.hasOwn(recordEditors,name)?recordEditors[name]:null;
+    for(const [view,{id}] of Object.entries(recordEditors)){
+      if(id===editor?.id||!v(id).open)continue;
+      resetEditor(view);
+      if(view==='evidence')learningUI.cancelEvidence();
+    }
+    if(name!=='audit'&&v('own-question-dialog').open)v('own-question-dialog').close();
+    if(moveFocus)learningUI.rememberStage(name,locationAnchor);
     $$('.view').forEach(view=>view.classList.toggle('active',view.id==='view-'+name));
     $$('#main-nav a').forEach(link=>{
       const active=link.dataset.view===name;
@@ -1120,18 +1245,20 @@
       heading.tabIndex=-1;
       heading.focus({preventScroll:true});
     }
-    const formLink=locationAnchor==='new'&&({evidence:['evidence-editor','ev-id'],findings:['finding-editor','fi-title']})[name];
-    if(formLink){
-      const [editorId,fieldId]=formLink;
-      const editor=v(editorId);
-      editor.open=true;
-      editor.scrollIntoView({block:'start'});
-      const field=v(fieldId);
-      const nextField=field.value?v(name==='evidence'?'ev-title':'fi-observation'):field;
-      nextField.focus({preventScroll:true});
+    if(editor){
+      const dialog=v(editor.id);
+      if(!dialog.open){
+        window.scrollTo({top:0,behavior:'instant'});
+        if(name==='evidence'){
+          v('evidence-return').hidden=true;
+          if(!v('ev-id').value)v('ev-id').value=nextEvidenceId();
+        }
+        dialog.showModal();
+        v(editor.focus).focus();
+      }
       return;
     }
-    const sectionNames={intake:['company','size','systems','auditor'],findings:['actions','records'],setup:['profile','context','scope']};
+    const sectionNames={intake:['company','size','systems','auditor'],findings:['actions','records'],setup:['profile','context','scope'],report:['document']};
     if(sectionNames[name]?.includes(locationAnchor)){
       const section=v(name+'-'+locationAnchor);
       const heading=$('h2',section);

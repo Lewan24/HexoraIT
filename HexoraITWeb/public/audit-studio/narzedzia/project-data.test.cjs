@@ -91,11 +91,84 @@ test('odrzuca zły schemat i uszkodzone sekcje, ignoruje klucze spoza katalogu',
 
 const {
   reviewAnswer, targetProgress, findingFromQuestion, newProject, migrateProject, normalizeV3, normalizeWorkspace, learningProgram,
-  scoreStatus,evidenceReferences,questionSource,reportPrograms,recordDecision,latestClosingDecision,actionRows
+  scoreStatus,evidenceReferences,questionSource,reportPrograms,recordDecision,latestClosingDecision,actionRows,addOwnQuestion,ownQuestionKey,
+  activeProgramKeys,currentNis2Profile,setNis2Profile
 } = sandbox.window.AUDIT_PROJECT_DATA;
 sandbox.structuredClone = structuredClone;
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../assets/templates-data.js'), 'utf8'), sandbox);
 const starter = sandbox.window.AUDIT_TEMPLATES.templates[0];
+
+test('poziomy NIS2 rozszerzają zakres bez utraty migawki, ocen ani ustaleń', () => {
+  const {templates}=sandbox.window.AUDIT_TEMPLATES;
+  const project=newProject({...defaults(),evidence:[{id:'E-001'}],findings:[]},'nis2-projekt');
+  const original=learningProgram(templates.find(template=>template.id==='NIS2'));
+  original.template.name='NIS2 w starszym projekcie';
+  project.learning.programs['NIS2-1']=original;
+  project.learning.selected='NIS2-1';
+  const firstQuestion=original.template.questions[0];
+  const answer={status:'partial',note:'Wynik próby.',evidence:'E-001'};
+  original.answers[firstQuestion.id]=answer;
+  assert.equal(currentNis2Profile(project.learning),1);
+  setNis2Profile(project.learning,2,templates);
+  assert.deepEqual(Array.from(activeProgramKeys(project.learning)),['NIS2-1','NIS2-OPS-1']);
+  assert.equal(project.learning.programs['NIS2-1'],original);
+  assert.equal(project.learning.programs['NIS2-1'].answers[firstQuestion.id],answer);
+  setNis2Profile(project.learning,3,templates);
+  const deep=project.learning.programs['NIS2-KSC-1'];
+  const deepQuestion=deep.template.questions[0];
+  deep.answers[deepQuestion.id]=answer;
+  project.findings.push(findingFromQuestion(deepQuestion,answer,'U-001','NIS2-KSC-1'));
+  assert.equal(currentNis2Profile(project.learning),3);
+  assert.equal(activeProgramKeys(project.learning).reduce((total,key)=>total+project.learning.programs[key].template.questions.length,0),35);
+  project.learning.selected='NIS2-KSC-1';
+  setNis2Profile(project.learning,1,templates);
+  assert.equal(project.learning.selected,'NIS2-1');
+  assert.deepEqual(Array.from(reportPrograms(project.learning)),['NIS2-1']);
+  const reopened=normalizeV3(JSON.parse(JSON.stringify(project)),normalize);
+  assert.equal(currentNis2Profile(reopened.learning),1);
+  assert.equal(questionSource(reopened.findings[0],reopened.learning.programs).question.id,deepQuestion.id);
+  setNis2Profile(reopened.learning,3,templates);
+  assert.equal(reopened.learning.programs['NIS2-KSC-1'].answers[deepQuestion.id].evidence,'E-001');
+  setNis2Profile(reopened.learning,0,templates);
+  assert.equal(reopened.learning.selected,null);
+  assert.deepEqual(Array.from(activeProgramKeys(reopened.learning)),[]);
+});
+
+test('pytania własne, oceny i opis próby przechodzą przez kopię JSON projektu', () => {
+  const project=newProject({...defaults(),findings:[],evidence:[]},'projekt-wlasny');
+  const other=newProject(defaults(),'inny-projekt');
+  assert.equal(addOwnQuestion(project.learning,{question:'  '}),null);
+  assert.equal(Object.keys(project.learning.programs).length,0);
+  const first=addOwnQuestion(project.learning,{question:' Czy sprawdzono przywrócenie plików? ',risk:'wysokie',
+    reference:'Instrukcja 4',target:'Można otworzyć pliki.',evidence:'Protokół przywrócenia'});
+  const second=addOwnQuestion(project.learning,{question:'Czy wpisano datę?'});
+  assert.equal(first.id,'OWN-001');
+  assert.equal(second.id,'OWN-002');
+  assert.equal(project.learning.selected,ownQuestionKey);
+  assert.equal(Object.keys(other.learning.programs).length,0);
+  const answer={status:'partial',note:'Sprawdzono próbkę',evidence:'E-001'};
+  project.learning.programs[ownQuestionKey].answers[first.id]=answer;
+  project.findings.push(findingFromQuestion(first,answer,'U-001',ownQuestionKey));
+  project.evidence.push({id:'E-001',sample:'Próba 3 z 12 zasobów.'});
+  const reopened=normalizeV3(JSON.parse(JSON.stringify(project)),normalize);
+  assert.equal(reopened.learning.programs[ownQuestionKey].answers[first.id].status,'partial');
+  assert.equal(questionSource(reopened.findings[0],reopened.learning.programs).question.target,'Można otworzyć pliki.');
+  assert.equal(reopened.evidence[0].sample,'Próba 3 z 12 zasobów.');
+  assert.deepEqual(Array.from(reportPrograms(reopened.learning)),[ownQuestionKey]);
+  assert.equal(addOwnQuestion(reopened.learning,{question:'Kolejne pytanie'}).id,'OWN-003');
+});
+
+test('brak wystarczających dowodów zachowuje ocenę roboczą i nie zawyża postępu', () => {
+  const question=starter.questions[0];
+  const empty=reviewAnswer(question,{status:'unknown',note:'',evidence:''},[]);
+  assert.equal(empty.issues.length,1);
+  const result=reviewAnswer(question,{status:'unknown',note:'Brak protokołu.',evidence:''},[]);
+  assert.equal(result.issues.length,0);
+  const progress=targetProgress([result]);
+  assert.equal(progress.unknown,1);
+  assert.equal(progress.eligible,1);
+  assert.equal(progress.assessed,0);
+});
 
 test('migracja 2 → 3 zachowuje konfigurację, plan, macierz, rejestry, treść raportu i licznik', () => {
   const raw = {
@@ -185,7 +258,7 @@ test('licznik celów uwzględnia dowód, uzasadnienie, braki i wyłączenia', ()
     review(answer('notapp','Brak usługi'))
   ];
   assert.deepEqual({...targetProgress(reviews)},{
-    confirmed:1, unsupported:3, partial:1, nonconform:1, unassessed:2, notapp:1,
+    confirmed:1, unsupported:3, partial:1, nonconform:1, unassessed:2, unknown:0, notapp:1,
     priorityOpen:6, eligible:8, assessed:6
   });
   assert.equal(targetProgress([review(answer('notapp','Poza zakresem'))]).eligible,0);

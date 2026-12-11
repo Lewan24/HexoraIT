@@ -314,11 +314,11 @@ export default function IncidentLog() {
   }
 
   return (
-    <div className="p-6 max-w-[900px]">
+    <div>
       {/* Header */}
-      <div className="flex items-start justify-between mb-5 gap-4">
+      <div className="flex flex-wrap items-start justify-between mb-5 gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">{tr("Incident Log")}</h1>
+          <h1 className="workspace-title text-ink-primary">{tr("Incident Log")}</h1>
           <p className="text-xs text-ink-muted mt-0.5">{incidents.length}  {tr("total incidents recorded")}</p>
         </div>
         <button onClick={() => setEditModal({ open: true })}
@@ -345,17 +345,17 @@ export default function IncidentLog() {
       {/* Filters */}
       <div className="flex items-center gap-2 mb-4 flex-wrap">
         {/* Status tabs */}
-        <div className="flex items-center gap-1 bg-navy-800 border border-edge-subtle rounded-xl p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-edge-subtle bg-navy-800 p-1">
           {(['all', ...STATUSES] as const).map(s => (
             <button key={s} onClick={() => setStatusFilter(s)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${statusFilter === s ? 'bg-navy-600 text-ink-primary' : 'text-ink-muted hover:text-ink-secondary'}`}>
-              {s === 'all' ? tr("All") : STATUS_CONFIG[s].label}
+              {tr(s === 'all' ? "All" : STATUS_CONFIG[s].label)}
             </button>
           ))}
         </div>
 
         {/* Severity pills */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(['all', ...SEVERITIES] as const).map(s => (
             <button key={s} onClick={() => setSevFilter(s)}
               className={`px-2.5 py-1 rounded-full text-[11px] border transition-colors ${
@@ -363,7 +363,7 @@ export default function IncidentLog() {
                   ? s === 'all' ? 'bg-blue-500/15 border-blue-500/40 text-blue-400' : SEV_CONFIG[s].cls
                   : 'border-edge-default text-ink-muted hover:text-ink-secondary bg-navy-800'
               }`}>
-              {s === 'all' ? tr("All Severity") : SEV_CONFIG[s].label}
+              {tr(s === 'all' ? "All Severity" : SEV_CONFIG[s].label)}
             </button>
           ))}
         </div>
@@ -392,9 +392,9 @@ export default function IncidentLog() {
                     <div className={`w-2.5 h-2.5 rounded-full ${sc.dot} ${sc.pulse ? 'animate-pulse' : ''}`} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-semibold text-ink-primary group-hover:text-ink-primary transition-colors"><RecordIndex index={incident.sortIndex} />{incident.title}</p>
-                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <p className="text-sm font-semibold text-ink-primary wrap-anywhere"><RecordIndex index={incident.sortIndex} />{incident.title}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded-md border ${sc.cls}`}>{tr(sc.label)}</span>
                         <span className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded-md border ${stc.cls}`}>{stc.icon} {tr(stc.label)}</span>
                       </div>

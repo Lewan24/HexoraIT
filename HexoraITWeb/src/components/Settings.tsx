@@ -1576,7 +1576,7 @@ export default function Settings({
         return <OrganizationDataTransfer />
 
       case "customization":
-        return <OrganizationCustomization onArchived={() => navigate('home')} onExport={() => navigate('organization-documentation')} />
+        return <OrganizationCustomization embedded onArchived={() => navigate('home')} onExport={() => navigate('organization-documentation')} />
 
       case "roles":
         return <OrganizationRoles />
@@ -1599,9 +1599,9 @@ export default function Settings({
   }
 
   return (
-    <div className="p-4 sm:p-6 max-w-[1200px]">
+    <div>
       <div className="mb-5">
-        <h1 className="text-xl font-semibold text-ink-primary">
+        <h1 className="workspace-title text-ink-primary">
           {tr("Settings")}
         </h1>
         <p className="text-xs text-ink-muted mt-0.5">

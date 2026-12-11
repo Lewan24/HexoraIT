@@ -13,7 +13,8 @@
     iso:['ISO/IEC 27001 – system zarządzania bezpieczeństwem informacji','https://www.iso.org/standard/27001'],
     controls:['ISO/IEC 27002 – wskazówki do zabezpieczeń','https://www.iso.org/standard/75652.html'],
     nist:['NIST CSF 2.0 – poradnik dla małych firm','https://csrc.nist.gov/pubs/sp/1300/final'],
-    gdpr:['RODO – art. 32–34','https://eur-lex.europa.eu/eli/reg/2016/679/oj'],
+    gdpr:['RODO','https://eur-lex.europa.eu/eli/reg/2016/679/oj'],
+    kri:['Krajowe Ramy Interoperacyjności – § 19–20','https://eli.gov.pl/eli/DU/2024/773/ogl'],
     dora:['DORA – rozporządzenie (UE) 2022/2554, art. 2','https://eur-lex.europa.eu/eli/reg/2022/2554/oj'],
     digital:['Wymagania dla wskazanych usług cyfrowych – rozporządzenie (UE) 2024/2690','https://eur-lex.europa.eu/eli/reg_impl/2024/2690/oj'],
     cra:['Cyber Resilience Act – rozporządzenie (UE) 2024/2847','https://eur-lex.europa.eu/eli/reg/2024/2847/oj'],
@@ -114,11 +115,11 @@
     ['servers','Komputery, serwery lub wirtualizacja','SYS','Zestaw inwentarz z raportem aktualizacji, szyfrowania i ochrony urządzeń.'],
     ['network','Sieć biurowa, Wi-Fi, VPN lub urządzenia brzegowe','SIEC','Ustal granice sieci, zarządzanie dostępem zdalnym i oddzielenie gości.'],
     ['recovery','Systemy bez których firma staje, ERP, pliki lub sprzedaż','CIAG','Z właścicielami usług określ dopuszczalną przerwę i utratę danych. Poproś o zapis odtworzenia.'],
-    ['cloud','Chmura lub SaaS używane przez firmę','KON','Uzgodnij podział odpowiedzialności z dostawcą, dostęp administratorów, logi i odzyskiwanie danych.'],
+    ['cloud','Chmura lub SaaS używane przez firmę','CLOUD','Uzgodnij podział odpowiedzialności z dostawcą, dostęp administratorów, logi i odzyskiwanie danych.'],
     ['ot','Automatyka, linie produkcyjne, PLC lub SCADA','SIEC','Ustal inwentarz OT, rozdział IT/OT i kontrolę dostępu serwisu. Zacznij od dokumentacji i rozmowy z właścicielem procesu.'],
     ['applications','Własne aplikacje, integracje lub publiczne API','','Przejrzyj odpowiedzialność za wdrożenia, kontrolę dostępu, rejestrowanie zdarzeń i sposób obsługi podatności.'],
-    ['suppliers','Obsługa IT przez dostawcę lub krytyczne usługi zewnętrzne','','Zbierz umowy i listę dostawców. Sprawdź dostęp, ciągłość i sposób powiadamiania o incydentach.'],
-    ['personal','Dane osobowe klientów lub pracowników','','Ustal zakres przetwarzania, dostęp do danych, odtwarzanie i ścieżkę zgłoszenia naruszenia.'],
+    ['suppliers','Obsługa IT przez dostawcę lub krytyczne usługi zewnętrzne','SUPPLY','Zbierz umowy i listę dostawców. Sprawdź dostęp, ciągłość i sposób powiadamiania o incydentach.'],
+    ['personal','Dane osobowe klientów lub pracowników','RODO','Ustal zakres przetwarzania, dostęp do danych, odtwarzanie i ścieżkę zgłoszenia naruszenia.'],
     ['products','Wprowadzanie produktów z elementami cyfrowymi na rynek UE','','Ustal rolę w łańcuchu dostaw produktu, okres wsparcia i proces obsługi podatności.']
   ];
   const specialCases = [
@@ -304,6 +305,10 @@
       steps.push(action);
     }
     if(data.systems.includes('personal'))references.push(['Przepisy do weryfikacji','RODO','Potwierdź rolę administratora lub procesora oraz środki odpowiednie do ryzyka i obsługę naruszeń.','gdpr']);
+    if(data.entity==='public'&&data.jurisdiction==='pl'){
+      modules.add('KRI');
+      references.push(['Przepisy do weryfikacji','KRI','Ustal, które systemy obsługują zadania publiczne i jakie wymagania mają do nich zastosowanie.','kri']);
+    }
     if(data.systems.includes('products'))references.push(['Przepisy do weryfikacji','Cyber Resilience Act','Ustal kategorię produktu i rolę firmy, następnie zweryfikuj wyłączenia i terminy poszczególnych obowiązków.','cra']);
     if(data.systems.includes('ot'))references.push(['Normy wspierające','IEC 62443','Dobierz właściwe części serii do roli właściciela, integratora lub dostawcy systemu przemysłowego.','ot']);
     const activityScope=data.activity||chosen.map(([,label])=>label).join(', ');

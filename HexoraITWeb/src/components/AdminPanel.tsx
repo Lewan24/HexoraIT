@@ -116,10 +116,9 @@ function UserManagement() {
     }
 
     return (
-        <div className="p-4 sm:p-6 max-w-[900px] space-y-4">
+        <div className="space-y-4">
             <div>
-                <h1 className="text-xl font-semibold text-ink-primary flex items-center gap-2"><ShieldCheck size={18} className="text-blue-400" />  {tr("Administration")}</h1>
-                <p className="text-xs text-ink-muted mt-0.5">{tr("User management")}</p>
+                <h2 className="flex items-center gap-2 text-base font-semibold text-ink-primary"><ShieldCheck size={18} className="text-blue-400" />{tr("User management")}</h2>
             </div>
 
             <div className="bg-navy-800 border border-edge-subtle rounded-xl overflow-hidden">
@@ -317,7 +316,7 @@ function EmailConfiguration() {
     try { await emailSettingsApi.test(recipient); setStatus(tr('Test email sent')) }
     catch (error) { setStatus(error instanceof ApiError ? error.message : tr('Failed to send test email')) } finally { setBusy(false) }
   }
-  return <div className="p-4 sm:p-6 max-w-[760px] space-y-4">
+  return <div className="space-y-4">
     <div><h2 className="text-xl font-semibold flex items-center gap-2"><Mail size={18} className="text-blue-400" />{tr('Email service')}</h2><p className="text-xs text-ink-muted mt-1">{tr('Configure the global SMTP service. The password is encrypted and never returned by the API.')}</p></div>
     <div className="bg-navy-800 border border-edge-subtle rounded-xl p-5 grid sm:grid-cols-2 gap-3">
       <label className="sm:col-span-2 text-xs flex items-center gap-2"><input type="checkbox" checked={settings.enabled} onChange={e => field('enabled', e.target.checked)} />{tr('Enable email service')}</label>
@@ -338,10 +337,10 @@ function EmailConfiguration() {
 export default function AdminPanel() {
   useLocale()
   const [tab, setTab] = useState<'users' | 'audit' | 'email'>('users')
-  return <div className="p-4 sm:p-8 max-w-[1440px] mx-auto admin-workspace">
-    <div className="mb-7"><p className="text-[10px] uppercase tracking-[.2em] text-blue-400 mb-2">{tr('Workspace control')}</p><h1 className="text-2xl font-semibold tracking-tight">{tr('Administration')}</h1><p className="text-sm text-ink-muted mt-2">{tr('Manage access and investigate security activity.')}</p></div>
-    <div className="inline-flex gap-1 rounded-xl border border-edge-subtle bg-navy-800 p-1 mb-6" role="tablist" aria-label={tr('Administration')}>
-      {(['users', 'audit', 'email'] as const).map(value => <button key={value} id={`tab-${value}`} aria-controls={`panel-${value}`} role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={`rounded-lg px-5 py-2.5 text-xs font-medium transition-colors ${tab === value ? 'bg-blue-500/15 text-blue-400 shadow-sm' : 'text-ink-muted hover:text-ink-primary'}`}>{tr(value === 'users' ? 'Users' : value === 'audit' ? 'Security audit' : 'Email service')}</button>)}
+  return <div>
+    <div className="mb-6"><h1 className="workspace-title">{tr('Administration')}</h1><p className="mt-1 text-sm text-ink-muted">{tr('Manage access and investigate security activity.')}</p></div>
+    <div className="mb-6 inline-flex flex-wrap gap-1 rounded-xl border border-edge-subtle bg-navy-800 p-1" role="tablist" aria-label={tr('Administration')}>
+      {(['users', 'audit', 'email'] as const).map(value => <button key={value} id={`tab-${value}`} aria-controls={`panel-${value}`} role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={`rounded-lg px-3 py-2.5 text-xs font-medium transition-colors sm:px-5 ${tab === value ? 'bg-blue-500/15 text-blue-400 shadow-sm' : 'text-ink-muted hover:text-ink-primary'}`}>{tr(value === 'users' ? 'Users' : value === 'audit' ? 'Security audit' : 'Email service')}</button>)}
     </div>
     <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>{tab === 'audit' ? <AuditLog /> : tab === 'email' ? <EmailConfiguration /> : <UserManagement />}</div>
   </div>

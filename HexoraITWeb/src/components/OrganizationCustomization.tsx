@@ -5,13 +5,14 @@ import OrganizationModules from './OrganizationModules'
 import OrganizationArchiveButton from './OrganizationArchiveButton'
 import { tr, useLocale } from '../i18n'
 
-export default function OrganizationCustomization({ onArchived, onExport }: { onArchived?: () => void; onExport?: () => void } = {}) {
+export default function OrganizationCustomization({ embedded = false, onArchived, onExport }: { embedded?: boolean; onArchived?: () => void; onExport?: () => void } = {}) {
   useLocale()
   const { currentOrg, hiddenModules } = useApp()
   if (!currentOrg || !['Owner', 'Admin'].includes(currentOrg.role)) return <p role="alert">{tr('Only organization owners and administrators can customize the organization.')}</p>
+  const Heading = embedded ? 'h2' : 'h1'
   return <div className="space-y-4">
     <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-edge-default bg-navy-800 p-5">
-      <div><h1 className="text-lg font-semibold text-ink-primary">{currentOrg.name}</h1><p className="mt-1 text-xs text-ink-muted">{tr(currentOrg.isTemporary ? 'Temporary engagement' : 'Permanent organization')}</p></div>
+      <div><Heading className={embedded ? 'text-lg font-semibold wrap-anywhere' : 'workspace-title'}>{currentOrg.name}</Heading><p className="mt-1 text-xs text-ink-muted">{tr(currentOrg.isTemporary ? 'Temporary engagement' : 'Permanent organization')}</p></div>
       <div className="flex flex-wrap items-center gap-2">{onExport && <button onClick={onExport} className="rounded-lg border border-edge-default px-3 py-2 text-xs text-blue-400">{tr("Documentation PDF")}</button>}<OrganizationArchiveButton org={currentOrg} onChanged={onArchived} /></div>
     </section>
     <CustomizationEditor key={currentOrg.id + JSON.stringify(hiddenModules)} orgId={currentOrg.id} initial={hiddenModules} />

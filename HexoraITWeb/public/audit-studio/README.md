@@ -9,9 +9,9 @@ W zakładce **Materiały pomocnicze** są raporty, poradniki, arkusze i wypełni
 1. Otwórz `index.html` z całym katalogiem pakietu. W HexoraIT wybierz organizację, następnie **Audyty → Przeprowadź audyt**.
 2. Kliknij **Nowy audyt**. Wpisz nazwę, firmę, audytora, zakres i datę. Domyślnie zaznaczony jest **Audyt podstawowy IT dla MŚP**. Możesz od razu dobrać inne moduły.
 3. W **Zakresie audytu** zapisz zgodę i dopasuj moduły do ustaleń z firmą. W **Wywiadzie i materiałach** znajdziesz agendę rozmów, proponowane materiały, wskazówki doboru próby i notatki robocze.
-4. W **Pytaniach i ocenach** wybierz moduł. Każda karta podpowiada, dlaczego temat jest ważny, jak go sprawdzić i jaki dowód zebrać. Uzasadnij ocenę, przypnij dowód z rejestru i w razie potrzeby utwórz ustalenie.
+4. W **Pytaniach i ocenach** wybierz moduł. Wyszukaj pytanie po treści lub identyfikatorze i rozwiń jego kartę. Uzasadnij ocenę, przypnij dowód z rejestru i w razie potrzeby utwórz ustalenie. Pulpit pokazuje postęp ocen i pozwala wrócić do ostatniej sekcji projektu.
 5. W **Ustaleniach i działaniach** uzgodnij priorytety, właścicieli i terminy. W **Raporcie** dopisz podsumowanie i ograniczenia, a następnie pobierz HTML lub zapisz PDF.
-6. Na Pulpicie wybierz **Otwórz wypełniony przykład**, aby prześledzić gotowy raport, albo **Rozpocznij ćwiczenie**, aby samodzielnie ocenić materiały fikcyjnej firmy i porównać odpowiedzi z kluczem.
+6. Na Pulpicie rozwiń **Przykład i ćwiczenie**, aby prześledzić wypełniony audyt albo ocenić materiały fikcyjnej firmy i porównać odpowiedzi z kluczem.
 
 ## Rozpoznanie firmy i sprawdzenie audytora
 
@@ -29,11 +29,20 @@ Wybierz rodzaj zlecenia w sekcji **Czy audytor może przyjąć zlecenie?**. Przy
 | --- | --- |
 | **Audyt podstawowy IT dla MŚP** | 49 pytań w 13 obszarach, m.in. konta i MFA, aktualizacje, kopie, urządzenia, sieć, poczta, incydenty i dostawcy. |
 | **Przeglądy tematyczne** | Po 20 pytań o konta i dostępy, kopie i ciągłość, sieć i Wi-Fi, stacje i serwery oraz pocztę i świadomość pracowników. |
-| **Wstępna gotowość NIS2** | 9 pytań o wybrane praktyki z art. 20, 21 i 23, m.in. nadzór kierownictwa, ryzyka, incydenty, ciągłość i dostawców. |
+| **NIS2 / KSC – Podstawowy** | 9 pytań o nadzór kierownictwa, ryzyka, incydenty, ciągłość i dostawców. |
+| **NIS2 / KSC – Rozszerzony** | 23 pytania. Dodaje próbkowanie działania zabezpieczeń, obsługi alertów, odtwarzania, zmian i wyjątków. |
+| **NIS2 / KSC – Kompleksowy** | 35 pytań. Dodaje analizę zastosowania wybranych obowiązków KSC, wykaz, kanały zgłoszeń, dokumentację incydentów i ślad na potrzeby nadzoru. |
+| **Chmura i SaaS** | 12 pytań o role, udostępnianie, integracje, logi, retencję i odzyskiwanie danych. |
+| **Dostawcy IT i łańcuch dostaw** | 12 pytań o ryzyko, wybór i nadzór dostawcy, obsługę incydentów i zakończenie współpracy. |
 | **Wstępna gotowość ISO/IEC 27001** | 7 pytań o zakres SZBI, odpowiedzialność, ryzyka, deklarację stosowania, pomiar i doskonalenie. |
+| **ISO/IEC 27001 – dowody funkcjonowania SZBI** | 10 pytań o praktyczne stosowanie kryteriów, m.in. aktualizację ryzyka po zmianie, dowody wdrożenia środków i działania korygujące. |
 | **Przegląd zabezpieczeń wg ISO/IEC 27002** | 7 pytań o przykładowe zabezpieczenia organizacyjne, osobowe, fizyczne i techniczne. |
+| **RODO – ochrona danych osobowych** | 12 pytań o rozliczalność, prawa osób, dostawców, retencję, ocenę skutków, naruszenia i skuteczność zabezpieczeń. |
+| **KRI – bezpieczeństwo informacji** | 12 pytań o wybrane wymagania § 19–20 dla systemów podmiotów realizujących zadania publiczne. |
 
 Zakres można zmieniać w trakcie pracy. Wyłączenie modułu zachowuje pytania, oceny i odwołania w projekcie. Wspólny rejestr pozwala przypiąć ten sam dowód do kilku pytań lub zadań. Krótki raport domyślnie obejmuje wszystkie włączone moduły nowego projektu.
+
+Poziomy NIS2 są kumulatywne. **Zakres audytu → Poziom przeglądu NIS2 / KSC** włącza dodatkowe części bez dublowania pytań. Zmiana poziomu zachowuje wyniki włączonych wcześniej części. Profil kompleksowy służy do przeglądu wybranych obowiązków w badanej próbie. Zakres formalny i wymagania sektorowe ustala się osobno dla organizacji.
 
 Menu **Narzędzia szczegółowe** otwiera dotychczasowy konfigurator planu, 93 karty zadań, macierz 68 kryteriów i formularze. Plan ma własne ustawienia zakresu i korzysta z danych tego samego projektu, w tym dowodów i ustaleń. Starsze projekty zachowują zapisany wariant raportu.
 
@@ -46,6 +55,8 @@ Cel roboczy to potwierdzenie wszystkich pytań mających zastosowanie w badanym 
 ## Oceny, dowody i zamknięcie ustalenia
 
 - **Wybierz z rejestru** przypina już zapisany dowód. **Dodaj dowód** otwiera formularz dla bieżącego pytania i po zapisie pozwala wrócić do oceny.
+- **Dodaj własne pytanie** tworzy pozycję w sekcji „Pytania własne” bieżącego projektu. Pytanie można ocenić, powiązać z dowodem lub ustaleniem i uwzględnić w raporcie oraz kopii JSON.
+- Pole **Próba i wynik weryfikacji** pozwala zapisać wielkość i sposób doboru próbki, datę, wynik oraz wyjątki. Jeśli materiały są niewystarczające, wybierz **Brak wystarczających dowodów** i opisz, czego brakuje.
 - Pod polem uzasadnienia widać brak opisu, brak dowodu i identyfikatory, których nie ma już w rejestrze. Pulpit oceny pozwala wyświetlić pytania do uzupełnienia. „Nie dotyczy” bez przyczyny zapisuje się jako szkic i do chwili uzupełnienia liczy się jak „Nie oceniono”.
 - Ustalenie pochodzące z pytania zachowuje moduł, jego wersję oraz ocenę, uzasadnienie i identyfikatory dowodów z chwili utworzenia. Z karty ustalenia można otworzyć pytanie. W krótkim raporcie odsyłacze prowadzą do śladu oceny i listy dowodów w tym samym dokumencie.
 - W **Ustaleniach** wybierz właściciela i termin, np. „Po terminie” albo „Od dziś do 7 dni”. **Zapisz ponowne sprawdzenie** wymaga osoby, daty, wyniku, opisu i dowodu z rejestru. Skuteczna poprawka zamyka ustalenie, a niepełna zostawia je do ponownego sprawdzenia. **Zapisz akceptację ryzyka** rejestruje osobę uprawnioną, datę i uzasadnienie. Wcześniejsze decyzje są widoczne w historii karty. Dane osoby wpisuje audytor.

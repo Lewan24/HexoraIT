@@ -253,11 +253,11 @@ export default function KnowledgeBase() {
   }
 
   return (
-    <div className="p-6 max-w-[1200px] h-full flex flex-col">
+    <div className="flex flex-col">
       {/* Header */}
-      <div className="flex items-start justify-between mb-5 gap-4 flex-shrink-0">
+      <div className="flex flex-wrap items-start justify-between mb-5 gap-3 flex-shrink-0">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">{tr("Knowledge Base")}</h1>
+          <h1 className="workspace-title text-ink-primary">{tr("Knowledge Base")}</h1>
           <p className="text-xs text-ink-muted mt-0.5">{knowledgeArticles.length}  {tr("articles")}</p>
         </div>
         <button onClick={() => setModal({ open: true })}

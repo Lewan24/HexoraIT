@@ -224,7 +224,7 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
   }
 
   return (
-    <div className="p-4 sm:p-6 max-w-[1200px]" onDragOver={e => { e.preventDefault(); if(canCreate && previewFile === null) setDragOver(true) }} onDragLeave={() => setDragOver(false)}
+    <div onDragOver={e => { e.preventDefault(); if(canCreate && previewFile === null) setDragOver(true) }} onDragLeave={() => setDragOver(false)}
       onDrop={e => { e.preventDefault(); setDragOver(false); if (canCreate) void handleUpload(e.dataTransfer.files) }}>
 
       <input ref={replacementInputRef} type="file" accept={networkProjects ? '.json' : undefined} className="hidden" aria-label={tr('Update file')}
@@ -232,7 +232,7 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
       {/* Header */}
       <div className="flex items-start justify-between mb-5 gap-4 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold text-balance text-ink-primary">{tr(networkProjects ? 'Network projects' : 'Files')}</h1>
+          <h1 className="workspace-title text-balance text-ink-primary">{tr(networkProjects ? 'Network projects' : 'Files')}</h1>
           {networkProjects
             ? <p className="mt-1 text-sm text-pretty text-ink-muted">{tr('Keep network designs and plans as JSON files for this organization.')}</p>
             : <div className="flex items-center gap-1 mt-1 flex-wrap">

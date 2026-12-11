@@ -437,11 +437,11 @@ export default function Licenses() {
   }
 
   return (
-    <div className="p-6 max-w-[1200px]">
+    <div>
       {/* Header */}
-      <div className="flex items-start justify-between mb-5 gap-4">
+      <div className="flex flex-wrap items-start justify-between mb-5 gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">{tr("Licenses")}</h1>
+          <h1 className="workspace-title text-ink-primary">{tr("Licenses")}</h1>
           <p className="text-xs text-ink-muted mt-0.5 font-mono">
             {currentOrg ? tr("{{value1}} · ", { value1: currentOrg.name }) : ''}{licenses.length}  {tr("licenses ·")} {totalCost.toLocaleString(locale())}  {tr("tracked")} </p>
         </div>
@@ -514,7 +514,7 @@ export default function Licenses() {
 
       {/* Two-panel */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className={`lg:col-span-3 bg-navy-800 border border-edge-subtle rounded-xl overflow-hidden ${mobileDetailOpen ? 'hidden lg:block' : 'block'}`}>
+        <div className={`min-w-0 lg:col-span-3 bg-navy-800 border border-edge-subtle rounded-xl overflow-x-auto ${mobileDetailOpen ? 'hidden lg:block' : 'block'}`}>
           {filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3">
               <Package size={24} className="text-ink-muted opacity-30" />

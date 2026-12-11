@@ -70,7 +70,7 @@ test('wynik dobiera tematy z systemów i rozróżnia przepisy sektorowe od norm'
   assert.ok(result.references.some(item=>item[1]==='RODO'));
   assert.ok(result.references.some(item=>item[1]==='Cyber Resilience Act'));
   assert.ok(result.references.some(item=>item[1]==='ISO/IEC 27001'&&item[0]==='Norma wspierająca'));
-  assert.deepEqual(Array.from(result.modules),['BAZ','NIS2','ISO27001','ISO27002','KON','POC','SIEC']);
+  assert.deepEqual(Array.from(result.modules),['BAZ','NIS2','ISO27001','ISO27002','KON','POC','SIEC','RODO']);
   assert.equal(check({annex:'none',activities:['it-internal'],systems:['cloud']}).references.some(item=>item[3]==='digital'),false);
 });
 

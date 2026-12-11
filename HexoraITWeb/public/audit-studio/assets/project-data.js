@@ -94,7 +94,8 @@
     }
     result.evidence = recordList(project.evidence, 'E-', item => ({
       task: text(item.task), title: text(item.title), kind: text(item.kind), date: dateOnly(item.date),
-      location: text(item.location), owner: text(item.owner), classification: text(item.classification), verified: item.verified === true
+      location: text(item.location), owner: text(item.owner), classification: text(item.classification), verified: item.verified === true,
+      ...(typeof item.sample === 'string' && item.sample.trim() ? {sample:item.sample} : {})
     }));
     result.findings = recordList(project.findings, 'U-', item => ({
       task: text(item.task), title: text(item.title), criterion: text(item.criterion),
@@ -116,7 +117,7 @@
     return result;
   }
 
-  const results = { unassessed:'Nie oceniono', conform:'Zgodne', partial:'Częściowo', nonconform:'Niezgodne', notapp:'Nie dotyczy' };
+  const results = { unassessed:'Nie oceniono', conform:'Zgodne', partial:'Częściowo', nonconform:'Niezgodne', unknown:'Brak wystarczających dowodów', notapp:'Nie dotyczy' };
   const findingScales = { niskie:[1,3], średnie:[2,3], wysokie:[4,4] };
   const idPattern = /^[a-z0-9-]{1,80}$/i;
   const questionFields = ['id','area','question','why','how','evidence','risk','riskReason','recommendation','reference','permission'];
@@ -154,6 +155,8 @@
     const refs=answer?.evidence.trim()?evidenceReferences(answer.evidence,known):[];
     if(answer?.status==='notapp' && status==='unassessed'){
       issues.push('Podaj powód wyłączenia. Do tego czasu pytanie liczy się jako nieocenione.');
+    }else if(status==='unknown'){
+      if(!answer.note.trim())issues.push('Opisz brakujące materiały lub ograniczenie próby.');
     }else if(status!=='unassessed' && status!=='notapp'){
       if(!answer.note.trim())issues.push('Dopisz, co sprawdzono i dlaczego wybrano tę ocenę.');
       if(!refs.length)issues.push('Dodaj dowód z rejestru. Jeśli materiału brakuje, opisz ograniczenie w uzasadnieniu.');
@@ -165,12 +168,12 @@
   }
 
   function targetProgress(reviews) {
-    const counts={confirmed:0,unsupported:0,partial:0,nonconform:0,unassessed:0,notapp:0,priorityOpen:0};
+    const counts={confirmed:0,unsupported:0,partial:0,nonconform:0,unknown:0,unassessed:0,notapp:0,priorityOpen:0};
     for(const review of reviews){
       counts[review.outcome]++;
       if(review.priorityOpen)counts.priorityOpen++;
     }
-    return {...counts,eligible:reviews.length-counts.notapp,assessed:reviews.length-counts.notapp-counts.unassessed};
+    return {...counts,eligible:reviews.length-counts.notapp,assessed:reviews.length-counts.notapp-counts.unassessed-counts.unknown};
   }
 
   function questionSource(finding, programs) {
@@ -182,6 +185,15 @@
   }
 
   const programKey=template=>template.id+'-'+template.version;
+  const nis2ModuleIds=['NIS2','NIS2-OPS','NIS2-KSC'];
+  const nis2Profile=value=>['0','1','2','3'].includes(String(value))?Number(value):0;
+  const ownQuestionProgram={
+    id:'OWN',version:1,level:2,name:'Pytania własne',
+    description:'Pytania dotyczące tego projektu.',audience:'Audyt wewnętrzny',
+    learning:'Ocena kryteriów właściwych dla organizacji.',duration:'Według zakresu',
+    areas:[{id:'own',name:'Pytania własne'}],questions:[]
+  };
+  const ownQuestionKey=programKey(ownQuestionProgram);
   const activeProgramKeys=learning=>Object.keys(learning.programs).filter(key=>!learning.pausedPrograms?.includes(key));
 
   function reportPrograms(learning) {
@@ -256,6 +268,53 @@
     return key;
   }
 
+  function currentNis2Profile(learning) {
+    return activeProgramKeys(learning).reduce((level,key)=>
+      Math.max(level,nis2ModuleIds.indexOf(learning.programs[key].template.id)+1),0);
+  }
+
+  function setNis2Profile(learning,value,catalog) {
+    const active=new Set(activeProgramKeys(learning));
+    const saved=Object.entries(learning.programs).filter(([,program])=>nis2ModuleIds.includes(program.template.id));
+    const enabled=nis2ModuleIds.slice(0,nis2Profile(value)).map(id=>{
+      const versions=saved.filter(([,program])=>program.template.id===id);
+      return versions.find(([key])=>active.has(key))?.[0]??versions[0]?.[0]??
+        ensureProgram(learning,catalog.find(template=>template.id===id));
+    });
+    const paused=new Set(learning.pausedPrograms);
+    for(const [key] of saved)paused.add(key);
+    for(const key of enabled)paused.delete(key);
+    learning.pausedPrograms=[...paused];
+    const available=activeProgramKeys(learning);
+    if(!available.includes(learning.selected))learning.selected=enabled[0]??available[0]??null;
+  }
+
+  function addOwnQuestion(learning, fields) {
+    const question=text(fields.question).trim();
+    if(!question)return null;
+    const key=ensureProgram(learning,ownQuestionProgram);
+    const questions=learning.programs[key].template.questions;
+    const ids=new Set(questions.map(item=>item.id));
+    let number=questions.length+1, id;
+    do{id='OWN-'+String(number++).padStart(3,'0');}while(ids.has(id));
+    const item={
+      id,area:'own',question,
+      risk:Object.hasOwn(findingScales,fields.risk)?fields.risk:'średnie',
+      reference:text(fields.reference).trim()||'Kryterium własne projektu',
+      target:text(fields.target).trim(),
+      why:'Pytanie dodane do zakresu tego projektu.',
+      how:'Zapisz zakres i sposób sprawdzenia w uzasadnieniu oceny.',
+      evidence:text(fields.evidence).trim()||'Zapis obserwacji lub materiał źródłowy powiązany z oceną.',
+      riskReason:'Oceń możliwy skutek w kontekście badanego procesu.',
+      recommendation:'Uzgodnij działanie na podstawie ustaleń z próby.',
+      permission:'read'
+    };
+    questions.push(item);
+    learning.pausedPrograms=learning.pausedPrograms.filter(item=>item!==key);
+    learning.selected=key;
+    return item;
+  }
+
   function normalizeLearning(value) {
     if (!isRecord(value) || !isRecord(value.programs)) throw Error('Nieprawidłowy zapis pytań.');
     const programs = {};
@@ -294,7 +353,7 @@
       ? [...new Set(keys.filter(key=>typeof key==='string'&&Object.hasOwn(programs,key)))] : [];
     const reportPrograms=value.reportPrograms==='all'?'all':Array.isArray(value.reportPrograms)?knownKeys(value.reportPrograms):null;
     const preparation=fields({},isRecord(value.preparation)?value.preparation:{},['contacts','materials','interview','sample']);
-    return { selected:value.selected, programs, reportPrograms, pausedPrograms:knownKeys(value.pausedPrograms),
+    return { selected:value.selected, programs, reportPrograms, pausedPrograms:knownKeys(value.pausedPrograms).filter(key=>key!==ownQuestionKey),
       preparation, consent:text(value.consent), step:Number.isInteger(value.step) ? Math.max(0,Math.min(6,value.step)) : 0 };
   }
 
@@ -330,5 +389,6 @@
 
   window.AUDIT_PROJECT_DATA = { normalizeProject, dateOnly, risk, reviewAnswer, targetProgress, findingFromQuestion, riskLevel, results,
     learningProgram, ensureProgram, newProject, migrateProject, normalizeV3, normalizeWorkspace,
-    scoreStatus, evidenceReferences, questionSource, programKey, activeProgramKeys, reportPrograms, recordDecision, latestClosingDecision, actionRows };
+    scoreStatus, evidenceReferences, questionSource, programKey, activeProgramKeys, reportPrograms, recordDecision, latestClosingDecision, actionRows,
+    addOwnQuestion, ownQuestionKey, nis2ModuleIds, nis2Profile, currentNis2Profile, setNis2Profile };
 })();

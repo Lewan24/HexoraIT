@@ -352,11 +352,11 @@ export default function Contracts() {
   }
 
   return (
-    <div className="p-6 max-w-[1200px]">
+    <div>
       {/* Header */}
-      <div className="flex items-start justify-between mb-5 gap-4">
+      <div className="flex flex-wrap items-start justify-between mb-5 gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">{tr("Contracts")}</h1>
+          <h1 className="workspace-title text-ink-primary">{tr("Contracts")}</h1>
           <p className="text-xs text-ink-muted mt-0.5">{contracts.length}  {tr("contracts ·")} {totalValue.toLocaleString(locale())}  {tr("total value")}</p>
         </div>
         <button onClick={() => { savedContract.current = null; setModal({ open: true }) }}
@@ -416,7 +416,7 @@ export default function Contracts() {
       {/* Two-panel */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         {/* List */}
-        <div className={`lg:col-span-3 bg-navy-800 border border-edge-subtle rounded-xl overflow-hidden ${mobileDetailOpen ? 'hidden lg:block' : 'block'}`}>
+        <div className={`min-w-0 lg:col-span-3 bg-navy-800 border border-edge-subtle rounded-xl overflow-x-auto ${mobileDetailOpen ? 'hidden lg:block' : 'block'}`}>
           {filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 gap-3">
               <FileText size={24} className="text-ink-muted opacity-30" />

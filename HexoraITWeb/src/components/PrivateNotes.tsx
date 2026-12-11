@@ -140,12 +140,12 @@ function NotesWorkspace({ orgId }: { orgId: string }) {
     `${note.title}\n${note.content}`.toLocaleLowerCase(locale()).includes(term),
   )
   return (
-    <div className="mx-auto max-w-6xl space-y-5 p-4 text-ink-primary sm:p-6">
+    <div className="space-y-5 text-ink-primary">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <StickyNote size={20} className="text-amber-400" />
-            <h1 className="text-xl font-semibold">{tr("Private notes")}</h1>
+            <h1 className="workspace-title">{tr("Private notes")}</h1>
             <span className="rounded-full border border-edge-default px-2 py-0.5 text-xs text-ink-muted">
               {notes.length}
             </span>

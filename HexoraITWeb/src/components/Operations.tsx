@@ -161,6 +161,7 @@ function OperationWorkspace({
     setCreating(undefined)
     setRefresh((n) => n + 1)
   }
+  const Heading = assetId ? 'h2' : 'h1'
   if (selected || (newTemplate && canWrite("operations")))
     return (
       <OperationEditor
@@ -180,12 +181,12 @@ function OperationWorkspace({
       />
     )
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 sm:p-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">
+          <Heading className="workspace-title">
             {assetId ? tr("Related Changes") : tr("IT Operations & Changes")}
-          </h1>
+          </Heading>
           <p className="mt-1 text-xs text-ink-muted">
             {tr("Changes, operational records and security evidence")}
           </p>
@@ -671,8 +672,9 @@ function OperationEditor({
     ? [{ template: originalTemplate, schema: JSON.parse(originalTemplate.schemaJson) as OperationSchema }, ...choices]
     : choices
   const version = templateChoices.find(option => option.template.id === form.templateVersionId)?.template.version ?? originalTemplate?.version
+  const Heading = assetId ? 'h2' : 'h1'
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6" aria-busy={busy}>
+    <div className="space-y-5" aria-busy={busy}>
       <button
         className={`${button} flex items-center gap-2`}
         disabled={busy}
@@ -689,9 +691,9 @@ function OperationEditor({
             {detail?.record.number ?? tr("New record")} · {schema.key} · v
             {version}
           </p>
-          <h1 className="mt-1 text-xl font-semibold text-ink-primary">
+          <Heading className="workspace-title mt-1">
             {i18n.language === "en" ? schema.name.en : schema.name.pl}
-          </h1>
+          </Heading>
           <p className="mt-1 text-xs text-ink-muted">
             {tr(detail?.record.status ?? "Draft")}
           </p>

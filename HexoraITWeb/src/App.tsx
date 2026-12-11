@@ -102,7 +102,7 @@ function AuthenticatedApp() {
       case 'home': return <OrganizationHub navigate={navigate} />
       case 'audit-history': return <OrganizationAuditHistory onStudio={() => navigate('audit-studio')} />
       case 'organization-documentation': return <OrganizationDocumentation />
-      case 'organization-customization': return <div className="mx-auto max-w-4xl p-4 sm:p-6"><OrganizationCustomization onExport={() => navigate('organization-documentation')} /></div>
+      case 'organization-customization': return <OrganizationCustomization onExport={() => navigate('organization-documentation')} />
       case 'help': return <UserGuide />
       case 'reports': return <ClientReports />
       case 'dashboard':    return <Dashboard navigate={navigate} />

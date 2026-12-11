@@ -83,7 +83,7 @@ export default function Login() {
   }
 
   return (
-    <div className="login-page min-h-screen flex items-center justify-center bg-navy-950 relative overflow-hidden p-5">
+    <div className="login-page min-h-dvh flex items-center justify-center bg-navy-950 relative overflow-hidden p-4 sm:p-6">
       {/* Dot-grid background */}
       <div
         className="absolute inset-0"
@@ -102,7 +102,7 @@ export default function Login() {
         style={{ background: "radial-gradient(ellipse at top, color-mix(in srgb, var(--_blue-500) 12%, transparent), transparent 65%)" }}
       />
 
-      <div className="relative z-10 w-full max-w-[440px] rounded-3xl border border-edge-default bg-navy-800 p-7 sm:p-9 shadow-2xl shadow-black/5">
+      <div className="relative z-10 w-full max-w-[440px] rounded-3xl border border-edge-default bg-navy-800 p-5 sm:p-9 shadow-2xl shadow-black/5">
         <div className="flex items-center justify-between mb-6">
           <LanguageSwitcher />
           <button
@@ -128,7 +128,7 @@ export default function Login() {
 
             {getTheme() === "light" && <img src={logo} alt="HexoraIT" className="w-52 sm:w-60 max-w-full mx-auto mb-7" />}
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-ink-primary leading-tight">
+          <h1 className="workspace-title text-ink-primary">
             {tr(mode === 'register' ? 'Create your HexoraIT account' : mode === 'forgot' ? 'Reset your password' : mode === 'reset' ? 'Choose a new password' : mode === 'confirm' ? 'Confirming your email' : 'Sign in to HexoraIT')}{" "}
 
           </h1>

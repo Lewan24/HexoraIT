@@ -91,10 +91,10 @@ export default function UserGuide() {
   })).filter(section => section.topics.length)
   const count = visible.reduce((total, section) => total + section.topics.length, 0)
 
-  return <div className="user-guide mx-auto max-w-7xl p-4 sm:p-8" lang="pl">
+  return <div className="user-guide" lang="pl">
     <header className="guide-hero rounded-2xl border border-edge-default p-6 sm:p-8 mb-6">
       <div className="flex items-center gap-2 text-sm text-ink-secondary mb-4"><BookOpenText size={19} /> CENTRUM POMOCY <span className="ml-auto text-xs">PL</span></div>
-      <h1 className="text-2xl sm:text-3xl font-semibold text-ink-primary">Instrukcja obsługi</h1>
+      <h1 className="workspace-title text-ink-primary">Instrukcja obsługi</h1>
       <p className="text-ink-secondary mt-3 max-w-2xl leading-relaxed">{isClient ? 'Zgłoś problem, zadbaj o swoje konto i sprawdź, jak korzystać z udostępnionych informacji.' : 'Poznaj HexoraIT krok po kroku — od codziennej pracy po zarządzanie kontami i organizacjami.'}</p>
       <label className="flex items-center gap-3 mt-6 rounded-xl bg-navy-950 border border-edge-strong px-4 py-3 max-w-xl">
         <Search size={18} className="text-ink-muted flex-shrink-0" />

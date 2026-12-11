@@ -2,7 +2,7 @@
   'use strict';
   const { templates, targetForQuestion } = window.AUDIT_TEMPLATES;
   const { materials, answers: demoAnswers } = window.AUDIT_DEMO;
-  const { reviewAnswer, targetProgress, results, findingFromQuestion, riskLevel, scoreStatus, evidenceReferences, questionSource, ensureProgram, programKey, activeProgramKeys, reportPrograms, latestClosingDecision } = window.AUDIT_PROJECT_DATA;
+  const { reviewAnswer, targetProgress, results, findingFromQuestion, riskLevel, scoreStatus, evidenceReferences, questionSource, ensureProgram, programKey, activeProgramKeys, reportPrograms, latestClosingDecision, addOwnQuestion, ownQuestionKey, nis2ModuleIds, currentNis2Profile, setNis2Profile } = window.AUDIT_PROJECT_DATA;
   const steps = [
     ['Zakres i zgoda','Wybierz moduły, opisz granice i zapisz, kto uzgodnił przegląd.','#modules'],
     ['Wywiad i materiały','Zaplanuj rozmowy, zbierz materiały i zapisz dobór próby.','#prepare'],
@@ -17,20 +17,34 @@
   const progressMethod='Cel przeglądu to potwierdzenie wszystkich pytań objętych zakresem. „Zgodne” liczy się po dodaniu uzasadnienia i dowodu z rejestru. Uzasadnione „Nie dotyczy” odpada z zakresu. Licznik opisuje listę i zbadaną próbę.';
   const moduleMethods={
     NIS2:['Lista obejmuje wybrane praktyki. Pełna ocena wymaga ustalenia obowiązków mających zastosowanie i sprawdzenia środków proporcjonalnych do ryzyka. Dyrektywa nie określa progu zaliczenia.','https://eur-lex.europa.eu/eli/dir/2022/2555/oj'],
+    'NIS2-OPS':['Dobierz próbę do ryzyka i zależności usług. Sprawdź zapisy działania kontroli, decyzje o wyjątkach i wyniki powtórnych prób.','https://eur-lex.europa.eu/eli/dir/2022/2555/oj'],
+    'NIS2-KSC':['Przegląd wewnętrzny obejmuje wybrane obowiązki. Udokumentuj zastosowanie wymagań, wyjątki sektorowe i terminy właściwe dla podmiotu.','https://www.gov.pl/web/baza-wiedzy/nowelizacja-ustawy-o-krajowym-systemie-cyberbezpieczenstwa-ksc---obowiazki-podmiotow-kluczowych-i-waznych'],
     ISO27001:['Lista wstępna obejmuje wybrane pytania o SZBI. Pełna ocena obejmuje wymagania rozdziałów 4–10 w zakresie SZBI i dobór zabezpieczeń wynikający z ryzyka oraz deklaracji stosowania. Norma nie przewiduje zaliczenia za procent pytań.','https://webstore.iec.ch/en/publication/79694'],
-    ISO27002:['Wynik dotyczy sprawdzonych zabezpieczeń. ISO/IEC 27002 podaje wskazówki do ich doboru i wdrażania. Zestaw dostosowuje się do ryzyka i zakresu.','https://www.iso.org/standard/75652.html']
+    ISO27002:['Wynik dotyczy sprawdzonych zabezpieczeń. ISO/IEC 27002 podaje wskazówki do ich doboru i wdrażania. Zestaw dostosowuje się do ryzyka i zakresu.','https://www.iso.org/standard/75652.html'],
+    'ISO27001-SZBI':['Pytania pomagają dobrać dowody działania SZBI. Kryteria przeglądu uzgodnij na podstawie właściwego wydania normy, zakresu i deklaracji stosowania.','https://www.iso.org/standard/27001'],
+    CLOUD:['Dobierz zakres do używanych usług i podziału obowiązków z dostawcami. Odniesienia do NIST CSF 2.0 wskazują obszary praktyk.','https://www.nist.gov/itl/smallbusinesscyber/quick-start-guides'],
+    SUPPLY:['Zacznij od dostawców o największym wpływie na dostępność usług, bezpieczeństwo danych i obsługę incydentów.','https://csrc.nist.gov/pubs/sp/1305/final'],
+    RODO:['Sprawdź, które obowiązki mają zastosowanie do badanych operacji i roli organizacji. Przy ocenie naruszenia udokumentuj przesłanki decyzji, także gdy zgłoszenie nie jest wymagane.','https://eur-lex.europa.eu/eli/reg/2016/679/oj?locale=PL'],
+    KRI:['Ustal zastosowanie wymagań dla systemów obsługujących zadania publiczne. Moduł obejmuje wybrane kontrole z § 19–20.','https://eli.gov.pl/eli/DU/2024/773/ogl']
   };
   const answerDefaults=()=>({status:'unassessed',note:'',evidence:''});
   const coverage=metric=>`${metric.assessed} z ${metric.eligible} ocenionych · ${metric.notapp} nie dotyczy`;
   const progressLabel=metric=>metric.eligible?`${metric.confirmed} z ${metric.eligible} potwierdzonych`:'Brak pytań do potwierdzenia';
-  const progressDetails=metric=>`${metric.partial} częściowo · ${metric.nonconform} niezgodne · ${metric.unsupported} zgodnych do uzupełnienia · ${metric.unassessed} nieocenionych · ${metric.notapp} nie dotyczy`;
+  const progressDetails=metric=>`${metric.partial} częściowo · ${metric.nonconform} niezgodne · ${metric.unsupported} zgodnych do uzupełnienia · ${metric.unknown} bez wystarczających dowodów · ${metric.unassessed} nieocenionych · ${metric.notapp} nie dotyczy`;
   const answerLabel=(answer,review)=>{
-    const draft=review.outcome==='unsupported'||(answer.status==='notapp'&&review.status==='unassessed');
+    const draft=review.outcome==='unsupported'||(answer.status==='notapp'&&review.status==='unassessed')||(answer.status==='unknown'&&review.issues.length);
     return results[answer.status]+(draft?' · do uzupełnienia':'');
   };
   const priorityLabels={wysokie:'Wysoki',średnie:'Średni',niskie:'Niski'};
+  const nis2ProfileLabels=['Bez NIS2','Podstawowy','Rozszerzony','Kompleksowy'];
+  const questionPlural=new Intl.PluralRules('pl');
+  const questionCount=count=>count+' '+({one:'pytanie',few:'pytania'}[questionPlural.select(count)]??'pytań');
+  const stagesByView={modules:0,prepare:1,audit:2,evidence:3,findings:4,report:5};
+  const statusTone={confirmed:'good',partial:'warn',nonconform:'bad',unsupported:'warn',unknown:'warn',notapp:'info'};
   const readinessInterview={
     NIS2:'Z kierownictwem omów odpowiedzialność i jedną usługę krytyczną dla firmy. Z IT prześledź ostatni incydent i zależność od jednego dostawcy.',
+    'NIS2-OPS':'Poproś IT o wyniki odtworzenia, obsłużone alerty, przykładową zmianę dostępu i dowód sprawdzenia poprawki.',
+    'NIS2-KSC':'Z właścicielem SZBI przejrzyj kwalifikację, mapę obowiązków i próbę obsługi incydentu od klasyfikacji po zapis decyzji.',
     ISO27001:'Z właścicielem SZBI przejdź przez zakres, jeden wpis ryzyka, deklarację stosowania i decyzję kierownictwa.',
     ISO27002:'Z IT i właścicielem procesu wybierz przykłady dostępu, zmian konfiguracji oraz zabezpieczeń dostawcy. Porównaj zasady z praktyką.'
   };
@@ -54,8 +68,7 @@
       const program=activeProgram();
       if(!program?.template.questions.some(question=>question.id===id))return false;
       if(!v('answer-'+id)){
-        v('question-area').value='';
-        v('question-filter').value='';
+        clearQuestionFilters();
         renderQuestions(program);
       }
       focusOnScreen('answer-'+id);
@@ -77,7 +90,9 @@
 
     function moduleMethod(template) {
       const method=Object.hasOwn(moduleMethods,template.id)?moduleMethods[template.id]:null;
-      return method?`<p>${h(method[0])} <a href="${h(method[1])}" target="_blank" rel="noopener noreferrer">Źródło</a></p>`:'';
+      if(!method)return '';
+      return `<p>${h(method[0])} <a href="${h(method[1])}" target="_blank" rel="noopener noreferrer">Źródło</a>
+        ${template.id==='RODO'?'<a href="https://uodo.gov.pl/pl/525/2581" target="_blank" rel="noopener noreferrer">UODO – ocena i zgłaszanie naruszeń</a>':''}</p>`;
     }
 
     function renderGuide(){
@@ -96,28 +111,58 @@
         }).join('')}</section>`).join('');
       v('continue-audit').hidden=!active;
       v('continue-audit').href=steps[index][2];
-      v('home-new').classList.toggle('btn-accent',!active);
-      v('home-new').classList.toggle('btn-light',active);
-      const stats=v('home-stats');
-      stats.hidden=!active;
-      stats.innerHTML=active?[
-        ['Moduły',activeProgramKeys(state.learning).length],['Dowody',state.evidence.length],
+      v('continue-stage').textContent=steps[index][0];
+      v('home-new').classList.toggle('dashboard-primary',!active);
+      v('home-project').hidden=!active;
+      if(!active)return;
+      const activeKeys=activeProgramKeys(state.learning);
+      const known=knownEvidence();
+      const progress=targetProgress(activeKeys.flatMap(key=>{
+        const program=state.learning.programs[key];
+        return program.template.questions.map(question=>reviewAnswer(question,program.answers[question.id],known));
+      }));
+      v('home-project-name').textContent=state.config.name||'Projekt bez nazwy';
+      v('home-project-org').textContent=state.config.org;
+      v('home-progress').hidden=!progress.eligible;
+      v('home-progress-bar').max=progress.eligible||1;
+      v('home-progress-bar').value=progress.assessed;
+      v('home-progress-label').textContent=progress.assessed+' z '+progress.eligible+' ocenionych pytań';
+      v('home-stats').innerHTML=[
+        ['Moduły',activeKeys.filter(key=>key!==ownQuestionKey).length],['Dowody',state.evidence.length],
         ['Otwarte ustalenia',state.findings.filter(item=>!['closed','accepted'].includes(item.status)).length]
-      ].map(([label,count])=>`<div><dt>${h(label)}</dt><dd>${count}</dd></div>`).join(''):'';
+      ].map(([label,count])=>`<div><dt>${h(label)}</dt><dd>${count}</dd></div>`).join('');
+    }
+
+    function rememberStage(view,anchor){
+      const step=view==='findings'&&anchor==='actions'?6:stagesByView[view];
+      const {learning}=getState();
+      if(!hasProject()||anchor==='new'||step===undefined||learning.step===step)return;
+      learning.step=step;
+      save({navigation:true});
     }
 
     function moduleChoices(learning=null, chosen=[templates[0].id]) {
-      const saved=Object.entries(learning?.programs??{}).map(([key,program])=>[key,program.template]);
+      const saved=Object.entries(learning?.programs??{}).filter(([key])=>key!==ownQuestionKey).map(([key,program])=>[key,program.template]);
       const savedIds=new Set(saved.map(([,template])=>template.id));
       const options=[...saved,...templates.filter(template=>!savedIds.has(template.id)).map(template=>[programKey(template),template])];
       const active=new Set(learning?activeProgramKeys(learning):templates.filter(template=>chosen.includes(template.id)).map(programKey));
-      return [[1,'Audyt podstawowy'],[2,'Przeglądy tematyczne'],[3,'Wstępna gotowość i zabezpieczenia']].map(([level,label])=>`
+      const currentLevel=learning?currentNis2Profile(learning):chosen.includes('NIS2')?1:0;
+      const stages=nis2ModuleIds.map(id=>templates.find(template=>template.id===id));
+      const nis2Choice=`<div class="nis2-profile">
+        <label class="field">Poziom przeglądu NIS2 / KSC
+          <select name="nis2-profile" aria-describedby="${learning?'scope':'new'}-nis2-help">${nis2ProfileLabels.map((label,level)=>
+            `<option value="${level}"${currentLevel===level?' selected':''}>${h(label)}${level?' · '+questionCount(stages.slice(0,level).reduce((count,template)=>count+template.questions.length,0)):''}</option>`).join('')}</select>
+        </label>
+        <p class="storage-note" id="${learning?'scope':'new'}-nis2-help">Podstawowy obejmuje rozpoznanie luk. Rozszerzony dodaje sprawdzenie zabezpieczeń na próbkach. Kompleksowy uwzględnia też zastosowanie KSC, zgłoszenia i nadzór.</p>
+        ${learning?'<p class="storage-note">Zmiana poziomu zachowuje oceny i dowody z wcześniej włączonych części.</p>':''}
+      </div>`;
+      return [[1,'Audyt podstawowy'],[2,'Przeglądy tematyczne'],[3,'Wymagania i standardy']].map(([level,label])=>`
         <div class="module-group" role="group" aria-label="${h(label)}"><h3>${h(label)}</h3>
-          ${level===3?'<p class="muted">Wybrane praktyki do wstępnego przeglądu. Wynik opisuje zbadane pytania i próbę.</p>':''}
-          ${options.filter(([,template])=>template.level===level).map(([key,template])=>`
+          ${level===3?nis2Choice:''}
+          ${options.filter(([,template])=>template.level===level&&!nis2ModuleIds.includes(template.id)).map(([key,template])=>`
             <label class="choice module-choice"><input type="checkbox" name="program" value="${h(key)}"${active.has(key)?' checked':''}>
               <span><b>${h(template.name)}</b><small>${h(template.description)}</small></span>
-              <small>${h(template.questions.length)} pytań · ${h(template.duration)}</small>
+              <small>${questionCount(template.questions.length)} · ${h(template.duration)}</small>
             </label>`).join('')}
         </div>`).join('');
     }
@@ -164,20 +209,26 @@
       const {total,incomplete,areas}=metrics(program,knownEvidence());
       const areasOpen=summary.querySelector('.area-progress')?.open;
       const helpOpen=summary.querySelector('.summary-help')?.open;
-      summary.innerHTML=`<h2>${h(program.template.name)}</h2>
-        <p class="module-progress"><b>${h(progressLabel(total))}</b></p>
-        <p>${h(progressDetails(total))}</p>
-        <details class="summary-help"${helpOpen?' open':''}><summary>Jak czytać wynik?</summary>
+      summary.innerHTML=`<div class="module-overview">
+        <div>
+          <h2>${h(program.template.name)}</h2>
+          <p class="module-progress"><b>${h(progressLabel(total))}</b></p>
+          <p class="muted module-counts">${h(progressDetails(total))}</p>
+        </div>
+        ${total.priorityOpen||incomplete?`<div class="module-shortcuts">
+          ${total.priorityOpen?`<button class="btn btn-light btn-sm" type="button" data-question-filter="priority-open">Wysoki priorytet (${h(total.priorityOpen)})</button>`:''}
+          ${incomplete?`<button class="btn btn-light btn-sm" type="button" data-question-filter="incomplete">Do uzupełnienia (${h(incomplete)})</button>`:''}
+        </div>`:''}
+      </div>
+      <div class="module-disclosures">
+        <details class="disclosure summary-help"${helpOpen?' open':''}><summary>Jak czytać wynik?</summary>
           <p>${h(progressMethod)} Priorytet pomaga ustalić kolejność prac.</p>
           ${moduleMethod(program.template)}
         </details>
-        ${total.priorityOpen||incomplete?`<div class="button-row">
-          ${total.priorityOpen?`<button class="pill-action" type="button" data-question-filter="priority-open">Wysoki priorytet do sprawdzenia (${h(total.priorityOpen)})</button>`:''}
-          ${incomplete?`<button class="pill-action" type="button" data-question-filter="incomplete">Oceny do uzupełnienia (${h(incomplete)})</button>`:''}
-        </div>`:''}
-        <details class="area-progress space-top"${areasOpen?' open':''}><summary>Postęp według obszarów</summary>
+        <details class="disclosure area-progress"${areasOpen?' open':''}><summary>Postęp według obszarów</summary>
           <div class="area-scores">${areas.map(area=>`<div><b>${h(area.name)}</b><span>${h(progressLabel(area))} · ${h(coverage(area))}</span></div>`).join('')}</div>
-        </details>`;
+        </details>
+      </div>`;
     }
 
     function renderEvidenceChoices() {
@@ -185,12 +236,20 @@
       v('question-evidence-list').innerHTML=ids.map(id=>`<option value="${h(id)}"></option>`).join('');
     }
 
+    function clearQuestionFilters(){
+      for(const id of ['question-search','question-area','question-filter'])v(id).value='';
+    }
+
     function renderQuestions(program) {
       const target=v('questions');
       if(!program){target.replaceChildren();return;}
       const area=v('question-area').value, filter=v('question-filter').value;
+      const query=v('question-search').value.trim().toLocaleLowerCase('pl');
       const known=knownEvidence(), key=getState().learning.selected;
-      const shown=program.template.questions.filter(question=>!area||question.area===area)
+      const openId=target.dataset.context===filterContext?target.querySelector('.question-card[open]')?.dataset.question:null;
+      target.dataset.context=filterContext;
+      const shown=program.template.questions.filter(question=>
+        (!area||question.area===area)&&(!query||`${question.id} ${question.question}`.toLocaleLowerCase('pl').includes(query)))
         .map(question=>{
           const answer=program.answers[question.id]??answerDefaults();
           return {question,answer,review:reviewAnswer(question,answer,known)};
@@ -199,11 +258,18 @@
           if(filter==='incomplete')return review.issues.length;
           return !filter||review.status===filter;
         });
+      v('question-count').textContent='Widoczne pytania: '+shown.length+' z '+program.template.questions.length;
+      v('clear-question-filters').hidden=!(area||filter||query);
       target.innerHTML=shown.length?shown.map(({question,answer,review})=>{
         const id=h(question.id);
         const existing=getState().findings.find(item=>matchesFinding(item,question.id,key));
-        return `<article class="panel question-card" data-question="${id}">
-          <div class="question-heading"><div><small>${id}</small><h3>${explain(question.question)}</h3></div><span class="status-tag" data-question-status>${h(answerLabel(answer,review))}</span></div>
+        return `<details class="question-card" name="audit-question" data-question="${id}"${openId===question.id?' open':''}>
+          <summary class="question-heading">
+            <span class="question-title"><small>${id}</small><strong>${h(question.question)}</strong></span>
+            <span class="status-tag ${statusTone[review.outcome]??''}" data-question-status>${h(answerLabel(answer,review))}</span>
+            <span class="disclosure-arrow" aria-hidden="true"></span>
+          </summary>
+          <div class="question-body">
           <div class="question-target"><p><b>Ocena „Zgodne”</b> · ${explain(targetForQuestion(program.template,question))}</p>
             <p><span class="question-priority${question.risk==='wysokie'?' high':''}">Priorytet ${h(priorityLabels[question.risk].toLowerCase())}</span> ${explain(question.riskReason)}</p></div>
           <details><summary>Jak ocenić to pytanie?</summary>
@@ -222,7 +288,8 @@
             <button type="button" class="btn btn-light btn-sm" data-question-action="evidence">Dodaj dowód</button>
             <button type="button" class="btn btn-accent btn-sm" data-question-action="finding"${!existing&&!['partial','nonconform'].includes(answer.status)?' hidden':''}>${existing?'Otwórz ustalenie':'Utwórz ustalenie'}</button>
           </div>
-        </article>`;
+          </div>
+        </details>`;
       }).join(''):'<p class="empty-state">Brak pytań w wybranym obszarze lub z tą oceną.</p>';
       decorate(target);
     }
@@ -234,23 +301,27 @@
       v('learning-scope-text').textContent=state.config.scope||'Zakres nie został jeszcze opisany.';
       v('learning-consent').value=state.learning.consent;
       const {learning}=state;
-      const active=activeProgramKeys(learning);
+      const active=activeProgramKeys(learning).filter(key=>key!==ownQuestionKey);
       v('module-options').innerHTML=moduleChoices(learning);
       renderPreparation(learning);
       const option=key=>{
         const {template}=learning.programs[key];
         return `<option value="${h(key)}"${key===learning.selected?' selected':''}>${h(template.name)} (wersja ${h(template.version)})</option>`;
       };
-      v('audit-programs').innerHTML=`<label class="field">Moduł pytań<select id="audit-program">
-        <option value="">Wybierz moduł</option>${active.map(option).join('')}
+      const nis2Active=active.filter(key=>nis2ModuleIds.includes(learning.programs[key].template.id));
+      v('audit-programs').innerHTML=`<label class="field">Lista pytań<select id="audit-program">
+        <option value="">Wybierz moduł</option>${active.filter(key=>!nis2Active.includes(key)).map(option).join('')}
+        ${nis2Active.length?`<optgroup label="NIS2 / KSC · ${h(nis2ProfileLabels[currentNis2Profile(learning)])}">${nis2Active.map(option).join('')}</optgroup>`:''}
+        ${Object.hasOwn(learning.programs,ownQuestionKey)?`<optgroup label="Pytania projektu"><option value="${ownQuestionKey}"${learning.selected===ownQuestionKey?' selected':''}>Pytania własne</option></optgroup>`:''}
         ${learning.pausedPrograms.length?`<optgroup label="Wyłączone z zakresu">${learning.pausedPrograms.map(option).join('')}</optgroup>`:''}
       </select></label><a class="btn btn-light" href="#modules">Edytuj moduły</a>
-      ${active.length?'':'<p class="muted">Włącz moduł w zakresie audytu, aby rozpocząć ocenę.</p>'}`;
+      ${active.length||hasProgram?'':'<p class="muted">Włącz moduł lub dodaj własne pytanie, aby rozpocząć ocenę.</p>'}`;
       decorate(v('audit-programs'));
       v('paused-module-note').hidden=!learning.pausedPrograms.includes(learning.selected);
       const context=state.id+'/'+state.learning.selected;
       const area=v('question-area'), filter=v('question-filter');
       const areaValue=filterContext===context?area.value:'', filterValue=filterContext===context?filter.value:'';
+      if(filterContext!==context)v('question-search').value='';
       filterContext=context;
       area.innerHTML='<option value="">Wszystkie obszary</option>'+(program?.template.areas.map(item=>`<option value="${h(item.id)}">${h(item.name)}</option>`).join('')??'');
       filter.innerHTML='<option value="">Wszystkie oceny</option><option value="incomplete">Do uzupełnienia</option><option value="priority-open">Wysoki priorytet bez potwierdzenia</option>'+Object.entries(results).map(([key,label])=>`<option value="${h(key)}">${h(label)}</option>`).join('');
@@ -278,7 +349,7 @@
       program.answers[id]=answer;
       save();
       const review=reviewAnswer(question,answer,knownEvidence());
-      card.querySelector('[data-question-status]').textContent=answerLabel(answer,review);
+      updateQuestionStatus(card,answer,review);
       const existing=getState().findings.some(item=>matchesFinding(item,id,getState().learning.selected));
       card.querySelector('[data-question-action="finding"]').hidden=!existing&&!['partial','nonconform'].includes(answer.status);
       card.querySelector('[data-answer-issues]').innerHTML=questionWarning(review.issues);
@@ -286,14 +357,24 @@
       if(answer.status!==current.status)renderDemo(program);
       if(field==='status'&&v('question-filter').value){
         renderQuestions(program);
-        (v('answer-'+id)??v('question-filter')).focus({preventScroll:true});
+        const next=v('answer-'+id);
+        if(next)next.closest('.question-card').open=true;
+        (next??v('question-filter')).focus({preventScroll:true});
       }
+    }
+
+    function updateQuestionStatus(card,answer,review){
+      const badge=card.querySelector('[data-question-status]');
+      badge.className='status-tag '+(statusTone[review.outcome]??'');
+      badge.textContent=answerLabel(answer,review);
     }
 
     function focusOnScreen(id) {
       requestAnimationFrame(()=>{
         const field=v(id);
         if(!field)return;
+        const disclosure=field.closest('details');
+        if(disclosure)disclosure.open=true;
         field.focus({preventScroll:true});
         field.scrollIntoView({block:'center'});
       });
@@ -314,6 +395,12 @@
       attachEvidence(program,pending.id,entry.id);
       v('evidence-return-link').href='#audit/'+pending.key+'/'+pending.id;
       v('evidence-return').hidden=false;
+    }
+
+    function cancelEvidence(){
+      const pending=pendingEvidence;
+      pendingEvidence=null;
+      return pending?.projectId===getState().id?'audit/'+pending.key+'/'+pending.id:null;
     }
 
     function openEvidencePicker(question, program) {
@@ -337,17 +424,45 @@
       v('report-module-options').innerHTML=activeProgramKeys(learning).map(key=>{
         const program=learning.programs[key];
         return `<label class="inline-check"><input type="checkbox" data-report-program="${h(key)}"${selected.includes(key)?' checked':''}${scope!=='custom'?' disabled':''}>
-          ${h(program.template.name)} · wersja ${h(program.template.version)} · ${h(progressLabel(metrics(program,known).total))}</label>`;
+          ${h(program.template.name)}${key===ownQuestionKey?'':' · wersja '+h(program.template.version)} · ${h(progressLabel(metrics(program,known).total))}</label>`;
       }).join('');
     }
 
     function bind() {
       renderGlossary();
+      const ownDialog=v('own-question-dialog'),ownForm=v('own-question-form');
+      v('add-own-question').addEventListener('click',()=>{
+        ownForm.reset();
+        v('own-question-message').textContent='';
+        ownDialog.showModal();
+      });
+      ownDialog.addEventListener('click',event=>{
+        if(event.target.closest('[data-close-own-question]'))ownDialog.close();
+      });
+      ownForm.addEventListener('submit',event=>{
+        event.preventDefault();
+        if(!hasProject())return;
+        const item=addOwnQuestion(getState().learning,Object.fromEntries(new FormData(ownForm)));
+        if(!item){
+          v('own-question-message').textContent='Wpisz treść pytania.';
+          ownForm.elements.question.focus();
+          return;
+        }
+        save();
+        ownDialog.close();
+        go('audit/'+ownQuestionKey+'/'+item.id);
+      });
       v('demo-documents').innerHTML=materials.map(([id,title,content])=>`<details class="demo-document"><summary>${h(id)} · ${h(title)}</summary><p>${h(content)}</p></details>`).join('');
       v('module-options').addEventListener('change',event=>{
         const input=event.target;
-        if(!input.matches('input[name="program"]')||!hasProject())return;
+        if(!hasProject())return;
         const {learning}=getState();
+        if(input.name==='nis2-profile'){
+          setNis2Profile(learning,input.value,templates);
+          save();
+          return;
+        }
+        if(!input.matches('input[name="program"]'))return;
         const key=input.value;
         if(input.checked){
           const template=templates.find(item=>programKey(item)===key);
@@ -362,12 +477,6 @@
         const field=event.target.dataset.preparation;
         if(!field||!hasProject())return;
         getState().learning.preparation[field]=event.target.value;
-        save();
-      });
-      v('guide-steps').addEventListener('click',event=>{
-        const link=event.target.closest('[data-guide-step]');
-        if(!link||!hasProject()||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-        getState().learning.step=Number(link.dataset.guideStep);
         save();
       });
       v('learning-consent').addEventListener('input',event=>{
@@ -392,7 +501,7 @@
           const question=program.template.questions.find(item=>item.id===pick.id);
           const answer=program.answers[pick.id],review=reviewAnswer(question,answer,knownEvidence());
           card.querySelector('[data-answer-issues]').innerHTML=questionWarning(review.issues);
-          card.querySelector('[data-question-status]').textContent=answerLabel(answer,review);
+          updateQuestionStatus(card,answer,review);
           field.focus();
         }
         renderSummary(program);
@@ -400,10 +509,11 @@
       v('learning-summary').addEventListener('click',event=>{
         const filter=event.target.closest('[data-question-filter]')?.dataset.questionFilter;
         if(!filter)return;
-        v('question-area').value='';
+        clearQuestionFilters();
         v('question-filter').value=filter;
         renderQuestions(activeProgram());
-        v('question-filter').focus();
+        v('question-filter').focus({preventScroll:true});
+        v('question-toolbar').scrollIntoView({block:'start'});
       });
       v('report-modules').addEventListener('change',event=>{
         const {learning}=getState();
@@ -436,6 +546,12 @@
         }
       });
       for(const id of ['question-area','question-filter'])v(id).addEventListener('change',()=>renderQuestions(activeProgram()));
+      v('question-search').addEventListener('input',()=>renderQuestions(activeProgram()));
+      v('clear-question-filters').addEventListener('click',()=>{
+        clearQuestionFilters();
+        renderQuestions(activeProgram());
+        v('question-search').focus();
+      });
       v('questions').addEventListener('input',event=>{if(event.target.tagName!=='SELECT')answerChanged(event);});
       v('questions').addEventListener('change',event=>{if(event.target.tagName==='SELECT')answerChanged(event);});
       v('questions').addEventListener('click',event=>{
@@ -482,6 +598,35 @@
       </svg>`;
     }
 
+    function assessmentTable(program,questions,known,proof){
+      const note=answer=>h(answer.note.trim()||'Nie podano').replace(/\n/g,'<br>');
+      return `<table class="pdf-table">
+        <thead><tr><th>Pytanie i odniesienie</th><th>Ocena i uzasadnienie</th><th>Dowody</th></tr></thead><tbody>
+        ${questions.map(question=>{
+          const answer=program.answers[question.id]??answerDefaults();
+          return `<tr><td><b>${h(question.id)} · ${h(question.question)}</b><br><small>${h(question.reference)}</small><br>Cel · ${h(targetForQuestion(program.template,question))}</td>
+            <td>${h(answerLabel(answer,reviewAnswer(question,answer,known)))}<br>${note(answer)}</td><td>${proof(answer.evidence)}</td></tr>`;
+        }).join('')}</tbody></table>`;
+    }
+
+    function ownQuestionReport(proof){
+      const program=statePrograms()[ownQuestionKey];
+      return program?.template.questions.length
+        ?`<section class="pdf-section"><h2>Pytania własne</h2>${assessmentTable(program,program.template.questions,knownEvidence(),proof)}</section>`:'';
+    }
+
+    function moduleAssessments(keys,proof,includeEmpty=false){
+      const known=knownEvidence();
+      return keys.map(key=>statePrograms()[key])
+        .filter(program=>program.template.level===3||['CLOUD','SUPPLY'].includes(program.template.id))
+        .map(program=>{
+          const answered=program.template.questions.filter(question=>scoreStatus(program.answers[question.id])!=='unassessed');
+          if(!answered.length&&!includeEmpty)return '';
+          return `<h3>${h(program.template.name)}</h3>${answered.length
+            ?assessmentTable(program,answered,known,proof):'<p>Brak ocenionych pytań w tym module.</p>'}`;
+        }).join('');
+    }
+
     function report(preview=false) {
       const state=getState(), programs=state.learning.programs;
       const keys=reportPrograms(state.learning), selected=new Set(keys), known=knownEvidence();
@@ -517,7 +662,7 @@
       const moduleSummary=keys.map(key=>{
         const program=programs[key], {total,areas}=metrics(program,known);
         return `<article class="report-module" data-report-module="${h(key)}">
-          <h3>${h(program.template.name)} · wersja ${h(program.template.version)}</h3>
+          <h3>${h(program.template.name)}${key===ownQuestionKey?'':' · wersja '+h(program.template.version)}</h3>
           <p><b>${h(progressLabel(total))}</b> · ${h(progressDetails(total))}</p>
           <p>Wysoki priorytet do sprawdzenia · ${h(total.priorityOpen)}</p>
           ${moduleMethod(program.template)}
@@ -571,24 +716,17 @@
           ${findings.map(({item})=>`<tr><td>${text(item.id)}<br>${h(labels[item.status])}</td><td>${text(item.action)}</td><td>${text(item.owner)}</td><td>${text(item.due)}</td></tr>`).join('')}</tbody></table>`:'<p>Brak zapisanych działań.</p>'}
         ${decisions?'<h3>Ponowne sprawdzenia i akceptacje ryzyka</h3>'+decisions:''}
         <h3>Lista powiązanych dowodów</h3>
-        ${evidence.length?`<table class="pdf-table"><thead><tr><th>ID i opis</th><th>Źródło i data</th></tr></thead><tbody>
-          ${evidence.map(item=>`<tr id="${h(evidenceAnchors.get(item.id.toLowerCase()))}"><td><b>${text(item.id)}</b> · ${text(item.title)}</td><td>${text(item.location)} · ${text(item.date)}</td></tr>`).join('')}</tbody></table>`:'<p>Brak powiązanych dowodów.</p>'}
+        ${evidence.length?`<table class="pdf-table"><thead><tr><th>ID i opis</th><th>Źródło i data</th><th>Próba i wynik</th></tr></thead><tbody>
+          ${evidence.map(item=>`<tr id="${h(evidenceAnchors.get(item.id.toLowerCase()))}"><td><b>${text(item.id)}</b> · ${text(item.title)}</td><td>${text(item.location)} · ${text(item.date)}</td><td>${text(item.sample)}</td></tr>`).join('')}</tbody></table>`:'<p>Brak powiązanych dowodów.</p>'}
         <p class="pdf-small">Raport przedstawia wstępną ocenę w granicach opisanego zakresu i zbadanej próby.</p>
       </section>`;
-      const readiness=keys.map(key=>programs[key]).filter(program=>program.template.level===3).map(program=>{
-        const answered=program.template.questions.filter(question=>scoreStatus(program.answers[question.id])!=='unassessed');
-        return `<h3>${h(program.template.name)}</h3>${answered.length?`<table class="pdf-table">
-          <thead><tr><th>Pytanie i odniesienie</th><th>Ocena i uzasadnienie</th><th>Dowody</th></tr></thead><tbody>
-          ${answered.map(question=>{
-            const answer=program.answers[question.id];
-            return `<tr><td><b>${h(question.id)}</b> · ${h(question.question)}<br><small>${h(question.reference)}</small><br>Cel · ${h(targetForQuestion(program.template,question))}</td>
-              <td>${h(answerLabel(answer,reviewAnswer(question,answer,known)))}<br>${text(answer.note)}</td><td>${proof(answer.evidence)}</td></tr>`;
-          }).join('')}</tbody></table>`:'<p>Brak ocenionych pytań w tym module.</p>'}`;
-      }).join('');
-      return heading+issues+plan+(readiness?`<section class="pdf-section short-page"><h2>4. Oceny w modułach gotowości i zabezpieczeń</h2>${readiness}</section>`:'');
+      const readiness=moduleAssessments(keys,proof,true);
+      const own=selected.has(ownQuestionKey)?ownQuestionReport(proof):'';
+      return heading+issues+plan+(readiness?`<section class="pdf-section short-page"><h2>4. Oceny z wybranych list kontrolnych</h2>${readiness}</section>`:'')+own;
     }
 
-    return { render, bind, moduleChoices, linkEvidence, report, reportStyles, renderModuleSelection, jumpToQuestion };
+    return { render, bind, moduleChoices, linkEvidence, cancelEvidence, report, ownQuestionReport, moduleAssessments, reportStyles,
+      renderModuleSelection, jumpToQuestion, rememberStage };
   }
 
   window.createAuditLearningUI=createLearningUI;

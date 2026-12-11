@@ -556,10 +556,10 @@ export default function Dashboard({ navigate }: Props) {
   const visibleOrder = availableOrder.filter(id => !hidden.has(id))
 
   return (
-    <div className="p-4 sm:p-6 max-w-[1600px] mx-auto space-y-4">
+    <div className="space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold text-ink-primary">{tr("Dashboard")}</h1>
+          <h1 className="workspace-title text-ink-primary">{tr("Dashboard")}</h1>
           <p className="text-xs text-ink-muted font-mono mt-1">{today}{currentOrg && ` · ${currentOrg.name}`}</p>
         </div>
 
