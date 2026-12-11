@@ -32,21 +32,25 @@ for (const [group,ids] of Object.entries(guide.standards)) {
 
 const text = value => typeof value==='string' && Boolean(value.trim());
 const unique = (array, label) => assert.equal(new Set(array).size,array.length,label+' zawiera powtórzone identyfikatory');
-assert.equal(templates.length,16);
+assert.equal(templates.length,20);
 assert.equal(templates.filter(item=>item.level===1).length,1);
-assert.equal(templates.filter(item=>item.level===2).length,7);
+assert.equal(templates.filter(item=>item.level===2).length,8);
 const readinessReferences = {
   NIS2: /^NIS2 art\./,
   'NIS2-OPS': /^NIS2 art\./,
   'NIS2-KSC': /^(?:NIS2 art\.|KSC )/,
   ISO27001: /^ISO\/IEC 27001:2022, (pkt |rozdz\. )/,
   'ISO27001-SZBI': /^ISO\/IEC 27001:2022, (pkt |rozdz\. )/,
+  'ISO27001-MAT': /^ISO\/IEC 27001:2022, (pkt |rozdz\. )/,
   ISO27002: /^ISO\/IEC 27002:2022, obszar/,
+  'ISO27002-OPS': /^ISO\/IEC 27002:2022, obszar/,
+  'ISO27002-VERIFY': /^ISO\/IEC 27002:2022, obszar/,
   RODO: /^RODO art\./,
   KRI: /^KRI § (?:19|20)/
 };
 const topicReferences = {
   CLOUD: /^NIST CSF 2\.0 – /,
+  'CLOUD-ADV': /^NIST CSF 2\.0 – /,
   SUPPLY: /^NIST CSF 2\.0 – GV\.SC/
 };
 assert.deepEqual(Array.from(templates.filter(item=>item.level===3), item=>item.id),Object.keys(readinessReferences));
@@ -59,7 +63,7 @@ for (const template of templates) {
   for (const field of templateFields) assert.ok(text(template[field]),template.id+' — brak '+field);
   assert.ok(Number.isInteger(template.version)&&template.version>=1,'Niepoprawna wersja '+template.id);
   const count = template.questions.length;
-  const [min,max]=({1:[40,50],2:[12,30],3:[5,16]})[template.level];
+  const [min,max]=({1:[40,50],2:[8,30],3:[5,16]})[template.level];
   assert.ok(count>=min&&count<=max,'Niepoprawna liczba pytań w '+template.id);
   const areas = new Set(template.areas.map(area=>area.id));
   unique(template.areas.map(item=>item.id),template.id+' — obszary');
@@ -126,11 +130,12 @@ const html = read('index.html');
 assert.ok(html.includes("connect-src 'none'"));
 const includes = [...html.matchAll(/<script[^>]*\bsrc="([^"]+)"/g)].map(match=>match[1]);
 for (const file of includes) assert.ok(file.startsWith('assets/')&&fs.existsSync(path.join(root,file)),'Brak lokalnego skryptu '+file);
-for (const name of ['intake-data','intake-ui','project-data','templates-data','demo-data','showcase-data','resources-data','learning-support','learning-ui','followup-ui']) {
+for (const name of ['intake-data','intake-ui','project-data','audit-estimate','templates-data','demo-data','showcase-data','resources-data','learning-support','learning-ui','followup-ui']) {
   assert.ok(includes.indexOf('assets/'+name+'.js')>=0&&includes.indexOf('assets/'+name+'.js')<includes.indexOf('assets/app-v2.js'),
     'Niewłaściwa kolejność załadowania '+name);
 }
 assert.ok(includes.indexOf('assets/intake-data.js')<includes.indexOf('assets/project-data.js'));
+assert.ok(includes.indexOf('assets/audit-estimate.js')<includes.indexOf('assets/learning-ui.js'));
 assert.ok(includes.indexOf('assets/learning-support.js')<includes.indexOf('assets/learning-ui.js'));
 assert.ok(includes.indexOf('assets/templates-data.js')<includes.indexOf('assets/intake-ui.js'));
 console.log('OK: '+activityIds.length+' kategorii działalności.');

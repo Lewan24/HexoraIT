@@ -185,8 +185,21 @@
   }
 
   const programKey=template=>template.id+'-'+template.version;
-  const nis2ModuleIds=['NIS2','NIS2-OPS','NIS2-KSC'];
-  const nis2Profile=value=>['0','1','2','3'].includes(String(value))?Number(value):0;
+  const auditProfiles={
+    nis2:{name:'NIS2 / KSC',ids:['NIS2','NIS2-OPS','NIS2-KSC'],
+      help:'Podstawowy rozpoznaje luki. Rozszerzony sprawdza zabezpieczenia na próbkach. Kompleksowy obejmuje także wybrane obowiązki KSC i zgłoszenia.'},
+    iso27001:{name:'ISO/IEC 27001',ids:['ISO27001','ISO27001-SZBI','ISO27001-MAT'],
+      help:'Podstawowy rozpoznaje stan SZBI. Rozszerzony ocenia przykładowe dowody. Kompleksowy sprawdza ciągłość działania systemu zarządzania na przestrzeni kilku okresów.'},
+    iso27002:{name:'ISO/IEC 27002',ids:['ISO27002','ISO27002-OPS','ISO27002-VERIFY'],
+      help:'Podstawowy przegląda wybrane zabezpieczenia. Rozszerzony sprawdza stosowanie kontroli. Kompleksowy ocenia skuteczność, wyjątki i powtórne weryfikacje.'},
+    cloud:{name:'Chmura i SaaS',ids:['CLOUD','CLOUD-ADV'],
+      help:'Podstawowy obejmuje konfigurację i odpowiedzialność. Rozszerzony dodaje kontrolę dostępu awaryjnego, integracji, zmian i sytuacji kryzysowych.'}
+  };
+  const profileModuleIds=new Set(Object.values(auditProfiles).flatMap(profile=>profile.ids));
+  function profileModules(profile, value) {
+    const level=Number(value);
+    return Number.isInteger(level)&&level>0&&level<=profile.ids.length?profile.ids.slice(0,level):[];
+  }
   const ownQuestionProgram={
     id:'OWN',version:1,level:2,name:'Pytania własne',
     description:'Pytania dotyczące tego projektu.',audience:'Audyt wewnętrzny',
@@ -268,15 +281,15 @@
     return key;
   }
 
-  function currentNis2Profile(learning) {
+  function auditProfileLevel(learning, profile) {
     return activeProgramKeys(learning).reduce((level,key)=>
-      Math.max(level,nis2ModuleIds.indexOf(learning.programs[key].template.id)+1),0);
+      Math.max(level,profile.ids.indexOf(learning.programs[key].template.id)+1),0);
   }
 
-  function setNis2Profile(learning,value,catalog) {
+  function setAuditProfile(learning,profile,value,catalog) {
     const active=new Set(activeProgramKeys(learning));
-    const saved=Object.entries(learning.programs).filter(([,program])=>nis2ModuleIds.includes(program.template.id));
-    const enabled=nis2ModuleIds.slice(0,nis2Profile(value)).map(id=>{
+    const saved=Object.entries(learning.programs).filter(([,program])=>profile.ids.includes(program.template.id));
+    const enabled=profileModules(profile,value).map(id=>{
       const versions=saved.filter(([,program])=>program.template.id===id);
       return versions.find(([key])=>active.has(key))?.[0]??versions[0]?.[0]??
         ensureProgram(learning,catalog.find(template=>template.id===id));
@@ -287,6 +300,10 @@
     learning.pausedPrograms=[...paused];
     const available=activeProgramKeys(learning);
     if(!available.includes(learning.selected))learning.selected=enabled[0]??available[0]??null;
+  }
+
+  function estimateScope(value){
+    return ['focused','standard','complex'].includes(value)?value:'standard';
   }
 
   function addOwnQuestion(learning, fields) {
@@ -353,7 +370,7 @@
       ? [...new Set(keys.filter(key=>typeof key==='string'&&Object.hasOwn(programs,key)))] : [];
     const reportPrograms=value.reportPrograms==='all'?'all':Array.isArray(value.reportPrograms)?knownKeys(value.reportPrograms):null;
     const preparation=fields({},isRecord(value.preparation)?value.preparation:{},['contacts','materials','interview','sample']);
-    return { selected:value.selected, programs, reportPrograms, pausedPrograms:knownKeys(value.pausedPrograms).filter(key=>key!==ownQuestionKey),
+    return { selected:value.selected, programs, reportPrograms, estimateScope:estimateScope(value.estimateScope), pausedPrograms:knownKeys(value.pausedPrograms).filter(key=>key!==ownQuestionKey),
       preparation, consent:text(value.consent), step:Number.isInteger(value.step) ? Math.max(0,Math.min(6,value.step)) : 0 };
   }
 
@@ -361,7 +378,7 @@
     if (!idPattern.test(text(id))) throw Error('Nieprawidłowy identyfikator projektu.');
     // W schemacie 3 pole mode zachowuje preferowany format raportu.
     return { ...legacy, schema:3, id, mode, auditDate:'', demo:false, intake:null,
-      learning:{ selected:null, programs:{}, reportPrograms:'all', pausedPrograms:[], preparation:{}, consent:'', step:0 } };
+      learning:{ selected:null, programs:{}, reportPrograms:'all', pausedPrograms:[], preparation:{}, consent:'', step:0, estimateScope:'standard' } };
   }
 
   function migrateProject(project,normalizeLegacy,id) {
@@ -390,5 +407,5 @@
   window.AUDIT_PROJECT_DATA = { normalizeProject, dateOnly, risk, reviewAnswer, targetProgress, findingFromQuestion, riskLevel, results,
     learningProgram, ensureProgram, newProject, migrateProject, normalizeV3, normalizeWorkspace,
     scoreStatus, evidenceReferences, questionSource, programKey, activeProgramKeys, reportPrograms, recordDecision, latestClosingDecision, actionRows,
-    addOwnQuestion, ownQuestionKey, nis2ModuleIds, nis2Profile, currentNis2Profile, setNis2Profile };
+    addOwnQuestion, ownQuestionKey, auditProfiles, profileModuleIds, profileModules, auditProfileLevel, setAuditProfile, estimateScope };
 })();

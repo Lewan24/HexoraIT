@@ -92,7 +92,7 @@ test('odrzuca zły schemat i uszkodzone sekcje, ignoruje klucze spoza katalogu',
 const {
   reviewAnswer, targetProgress, findingFromQuestion, newProject, migrateProject, normalizeV3, normalizeWorkspace, learningProgram,
   scoreStatus,evidenceReferences,questionSource,reportPrograms,recordDecision,latestClosingDecision,actionRows,addOwnQuestion,ownQuestionKey,
-  activeProgramKeys,currentNis2Profile,setNis2Profile
+  activeProgramKeys,auditProfiles,auditProfileLevel,setAuditProfile,profileModules
 } = sandbox.window.AUDIT_PROJECT_DATA;
 sandbox.structuredClone = structuredClone;
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../assets/templates-data.js'), 'utf8'), sandbox);
@@ -108,28 +108,28 @@ test('poziomy NIS2 rozszerzają zakres bez utraty migawki, ocen ani ustaleń', (
   const firstQuestion=original.template.questions[0];
   const answer={status:'partial',note:'Wynik próby.',evidence:'E-001'};
   original.answers[firstQuestion.id]=answer;
-  assert.equal(currentNis2Profile(project.learning),1);
-  setNis2Profile(project.learning,2,templates);
+  assert.equal(auditProfileLevel(project.learning,auditProfiles.nis2),1);
+  setAuditProfile(project.learning,auditProfiles.nis2,2,templates);
   assert.deepEqual(Array.from(activeProgramKeys(project.learning)),['NIS2-1','NIS2-OPS-1']);
   assert.equal(project.learning.programs['NIS2-1'],original);
   assert.equal(project.learning.programs['NIS2-1'].answers[firstQuestion.id],answer);
-  setNis2Profile(project.learning,3,templates);
+  setAuditProfile(project.learning,auditProfiles.nis2,3,templates);
   const deep=project.learning.programs['NIS2-KSC-1'];
   const deepQuestion=deep.template.questions[0];
   deep.answers[deepQuestion.id]=answer;
   project.findings.push(findingFromQuestion(deepQuestion,answer,'U-001','NIS2-KSC-1'));
-  assert.equal(currentNis2Profile(project.learning),3);
+  assert.equal(auditProfileLevel(project.learning,auditProfiles.nis2),3);
   assert.equal(activeProgramKeys(project.learning).reduce((total,key)=>total+project.learning.programs[key].template.questions.length,0),35);
   project.learning.selected='NIS2-KSC-1';
-  setNis2Profile(project.learning,1,templates);
+  setAuditProfile(project.learning,auditProfiles.nis2,1,templates);
   assert.equal(project.learning.selected,'NIS2-1');
   assert.deepEqual(Array.from(reportPrograms(project.learning)),['NIS2-1']);
   const reopened=normalizeV3(JSON.parse(JSON.stringify(project)),normalize);
-  assert.equal(currentNis2Profile(reopened.learning),1);
+  assert.equal(auditProfileLevel(reopened.learning,auditProfiles.nis2),1);
   assert.equal(questionSource(reopened.findings[0],reopened.learning.programs).question.id,deepQuestion.id);
-  setNis2Profile(reopened.learning,3,templates);
+  setAuditProfile(reopened.learning,auditProfiles.nis2,3,templates);
   assert.equal(reopened.learning.programs['NIS2-KSC-1'].answers[deepQuestion.id].evidence,'E-001');
-  setNis2Profile(reopened.learning,0,templates);
+  setAuditProfile(reopened.learning,auditProfiles.nis2,0,templates);
   assert.equal(reopened.learning.selected,null);
   assert.deepEqual(Array.from(activeProgramKeys(reopened.learning)),[]);
 });
@@ -421,4 +421,51 @@ test('rozpoznanie firmy przechodzi przez kopię JSON i walidację starszych proj
   assert.deepEqual(Array.from(data.systems),['personal']);
   assert.equal(data.dutiesRecent,'yes');
   assert.equal(data.turnover,null);
+});
+
+test('profile ISO i SaaS są niezależne, a stare projekty zachowują indywidualnie wybrane moduły', () => {
+  const {templates}=sandbox.window.AUDIT_TEMPLATES;
+  const project=newProject(defaults(),'stary-projekt-iso');
+  const former=learningProgram(templates.find(template=>template.id==='ISO27001-SZBI'));
+  const questionId=former.template.questions[0].id;
+  former.answers[questionId]={status:'partial',note:'Ocena sprzed dodania profili',evidence:''};
+  project.learning.programs['ISO27001-SZBI-1']=former;
+  project.learning.selected='ISO27001-SZBI-1';
+  const restored=normalizeV3(JSON.parse(JSON.stringify(project)),normalize);
+  assert.deepEqual(Array.from(activeProgramKeys(restored.learning)),['ISO27001-SZBI-1']);
+  setAuditProfile(restored.learning,auditProfiles.iso27001,3,templates);
+  setAuditProfile(restored.learning,auditProfiles.iso27002,2,templates);
+  setAuditProfile(restored.learning,auditProfiles.cloud,2,templates);
+  for(const [profile,level,count] of [[auditProfiles.iso27001,3,25],[auditProfiles.iso27002,2,15],[auditProfiles.cloud,2,20]]){
+    assert.equal(auditProfileLevel(restored.learning,profile),level);
+    const chosen=activeProgramKeys(restored.learning).map(key=>restored.learning.programs[key].template)
+      .filter(template=>profile.ids.includes(template.id));
+    assert.equal(chosen.reduce((total,template)=>total+template.questions.length,0),count);
+  }
+  setAuditProfile(restored.learning,auditProfiles.iso27001,0,templates);
+  assert.equal(restored.learning.programs['ISO27001-SZBI-1'].answers[questionId].note,'Ocena sprzed dodania profili');
+  assert.equal(auditProfileLevel(restored.learning,auditProfiles.iso27002),2);
+  assert.equal(auditProfileLevel(restored.learning,auditProfiles.cloud),2);
+  assert.deepEqual(Array.from(profileModules(auditProfiles.cloud,3)),[]);
+  assert.equal(restored.learning.estimateScope,'standard');
+  restored.learning.estimateScope='complex';
+  assert.equal(normalizeV3(JSON.parse(JSON.stringify(restored)),normalize).learning.estimateScope,'complex');
+});
+
+test('szacunek kosztu uwzględnia zakres, złożoność i pytania własne bez podwójnego zliczania modułu', () => {
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../assets/audit-estimate.js'), 'utf8'), sandbox);
+  const {estimateAudit}=sandbox.window.AUDIT_ESTIMATE;
+  const cloud=sandbox.window.AUDIT_TEMPLATES.templates.find(template=>template.id==='CLOUD');
+  const advanced=sandbox.window.AUDIT_TEMPLATES.templates.find(template=>template.id==='CLOUD-ADV');
+  assert.equal(estimateAudit([],'standard'),null);
+  const focused=estimateAudit([cloud],'focused');
+  const standard=estimateAudit([cloud],'standard');
+  const expanded=estimateAudit([cloud,advanced],'standard');
+  const complex=estimateAudit([cloud,advanced],'complex');
+  assert.ok(focused.net[1]<standard.net[1]);
+  assert.ok(expanded.net[0]>standard.net[0]);
+  assert.ok(complex.net[1]>expanded.net[1]);
+  assert.deepEqual(estimateAudit([cloud,cloud],'standard'),standard);
+  const custom=estimateAudit([{id:'OWN',questions:Array(10).fill({})}],'standard');
+  assert.ok(custom.net[0]>0 && custom.days[1]>custom.days[0]);
 });

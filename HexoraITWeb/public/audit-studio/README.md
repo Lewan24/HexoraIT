@@ -32,17 +32,18 @@ Wybierz rodzaj zlecenia w sekcji **Czy audytor może przyjąć zlecenie?**. Przy
 | **NIS2 / KSC – Podstawowy** | 9 pytań o nadzór kierownictwa, ryzyka, incydenty, ciągłość i dostawców. |
 | **NIS2 / KSC – Rozszerzony** | 23 pytania. Dodaje próbkowanie działania zabezpieczeń, obsługi alertów, odtwarzania, zmian i wyjątków. |
 | **NIS2 / KSC – Kompleksowy** | 35 pytań. Dodaje analizę zastosowania wybranych obowiązków KSC, wykaz, kanały zgłoszeń, dokumentację incydentów i ślad na potrzeby nadzoru. |
-| **Chmura i SaaS** | 12 pytań o role, udostępnianie, integracje, logi, retencję i odzyskiwanie danych. |
+| **Chmura i SaaS** | Podstawowy ma 12 pytań o role, udostępnianie, integracje, logi, retencję i odzyskiwanie danych. Rozszerzony ma 20 pytań i dodaje m.in. porównanie dzierżaw, weryfikację dostępu awaryjnego i odzyskiwanie poza zwykłym środowiskiem. |
 | **Dostawcy IT i łańcuch dostaw** | 12 pytań o ryzyko, wybór i nadzór dostawcy, obsługę incydentów i zakończenie współpracy. |
-| **Wstępna gotowość ISO/IEC 27001** | 7 pytań o zakres SZBI, odpowiedzialność, ryzyka, deklarację stosowania, pomiar i doskonalenie. |
-| **ISO/IEC 27001 – dowody funkcjonowania SZBI** | 10 pytań o praktyczne stosowanie kryteriów, m.in. aktualizację ryzyka po zmianie, dowody wdrożenia środków i działania korygujące. |
-| **Przegląd zabezpieczeń wg ISO/IEC 27002** | 7 pytań o przykładowe zabezpieczenia organizacyjne, osobowe, fizyczne i techniczne. |
+| **ISO/IEC 27001** | Podstawowy (7) rozpoznaje stan SZBI. Rozszerzony (17) dodaje dowody funkcjonowania. Kompleksowy (25) bada też decyzje i wyniki z kolejnych cykli SZBI. |
+| **ISO/IEC 27002** | Podstawowy (7) przegląda wybrane zabezpieczenia. Rozszerzony (15) sprawdza ich stosowanie. Kompleksowy (23) ocenia skuteczność, wyjątki i wyniki ponownych weryfikacji. |
 | **RODO – ochrona danych osobowych** | 12 pytań o rozliczalność, prawa osób, dostawców, retencję, ocenę skutków, naruszenia i skuteczność zabezpieczeń. |
 | **KRI – bezpieczeństwo informacji** | 12 pytań o wybrane wymagania § 19–20 dla systemów podmiotów realizujących zadania publiczne. |
 
 Zakres można zmieniać w trakcie pracy. Wyłączenie modułu zachowuje pytania, oceny i odwołania w projekcie. Wspólny rejestr pozwala przypiąć ten sam dowód do kilku pytań lub zadań. Krótki raport domyślnie obejmuje wszystkie włączone moduły nowego projektu.
 
-Poziomy NIS2 są kumulatywne. **Zakres audytu → Poziom przeglądu NIS2 / KSC** włącza dodatkowe części bez dublowania pytań. Zmiana poziomu zachowuje wyniki włączonych wcześniej części. Profil kompleksowy służy do przeglądu wybranych obowiązków w badanej próbie. Zakres formalny i wymagania sektorowe ustala się osobno dla organizacji.
+Poziomy NIS2, ISO/IEC 27001, ISO/IEC 27002 i Chmury są kumulatywne. W **Zakresie audytu** wybierz poziom odpowiedniego przeglądu. Zmiana poziomu zachowuje wyniki włączonych wcześniej części. Jeśli starszy projekt zawierał indywidualnie wybrane moduły, Studio pokazuje zapisany zestaw do chwili wyboru poziomu. Zakres formalny i wymagania sektorowe ustala się osobno dla organizacji.
+
+**Orientacyjny koszt audytu zewnętrznego** jest widoczny przy tworzeniu projektu i w zakresie audytu. Kalkulator uwzględnia wybrane moduły i pytania własne, skalę środowiska oraz wspólny czas na przygotowanie i raport. Wynik pokazuje przybliżony nakład pracy i widełki netto w PLN. Sekcja **Założenia i przykładowe ceny** zawiera stawkę przyjętą przez Studio oraz odnośniki do polskich cenników sprawdzonych w grudniu 2026 r.
 
 Menu **Narzędzia szczegółowe** otwiera dotychczasowy konfigurator planu, 93 karty zadań, macierz 68 kryteriów i formularze. Plan ma własne ustawienia zakresu i korzysta z danych tego samego projektu, w tym dowodów i ustaleń. Starsze projekty zachowują zapisany wariant raportu.
 

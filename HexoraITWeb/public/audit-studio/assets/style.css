@@ -376,8 +376,18 @@ dialog iframe{height:calc(100% - 69px);width:100%;border:none;background:#fff}
 .module-group{display:grid;gap:8px}
 .module-group+.module-group{margin-top:20px}
 .module-group h3,.module-group p{margin:0}
-.nis2-profile{display:grid;gap:7px;padding:12px;border:1px solid var(--accent-line);border-radius:8px;background:var(--accent-surface)}
-.nis2-profile .field{margin:0}
+.audit-profile{display:grid;gap:7px;padding:12px;border:1px solid var(--accent-line);border-radius:8px;background:var(--accent-surface);min-width:0}
+.audit-profile .field{margin:0}
+.audit-estimate{padding:14px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-width:0}
+.audit-estimate h3{margin:0 0 10px}
+.audit-estimate .field{max-width:430px;margin-bottom:10px}
+.audit-estimate .estimate-amount{margin:0 0 3px;color:var(--accent);font-size:clamp(17px,3vw,23px);font-weight:750}
+.audit-estimate [data-estimate-output] p:last-child{margin-bottom:10px}
+.audit-estimate details{font-size:13px;color:var(--muted)}
+.audit-estimate summary{cursor:pointer;color:var(--text);font-weight:650}
+.audit-estimate details[open] summary{margin-bottom:7px}
+.audit-estimate details p{margin:0 0 7px}
+.audit-estimate ul{margin:6px 0 0;padding-left:18px}
 .module-choice{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start}
 .module-choice>small{white-space:nowrap}
 #project-module-fieldset{margin:18px 0 0;min-width:0;border:1px solid var(--line);border-radius:9px;padding:12px}

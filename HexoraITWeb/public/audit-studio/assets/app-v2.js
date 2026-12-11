@@ -24,7 +24,7 @@
   const STORAGE_ESTIMATE=5*1024*1024;
   const {normalizeProject,dateOnly,risk,programKey,ensureProgram,
     newProject,migrateProject,normalizeV3,normalizeWorkspace,latestClosingDecision,questionSource,evidenceReferences,results,
-    nis2ModuleIds,nis2Profile,setNis2Profile,activeProgramKeys}=window.AUDIT_PROJECT_DATA;
+    estimateScope,activeProgramKeys}=window.AUDIT_PROJECT_DATA;
   const {createAuditFollowupUI,decisionLabel,labels:findingLabels}=window.AUDIT_FOLLOWUP;
   const {templates}=window.AUDIT_TEMPLATES;
   const {inline,decorate,bind:bindContextHelp}=window.AUDIT_SUPPORT;
@@ -432,6 +432,7 @@
     v('project-module-fieldset').hidden=Boolean(editingProjectId);
     v('project-module-fieldset').open=Boolean(intake);
     v('project-module-options').innerHTML=editingProjectId?'':learningUI.moduleChoices(null,intake?.modules);
+    learningUI.prepareProjectEstimate(Boolean(editingProjectId));
     if(editingProjectId){
       for(const key of ['name','org','lead','scope'])form.elements[key].value=state.config[key];
       form.elements.auditDate.value=state.auditDate||dateNow();
@@ -564,10 +565,8 @@
         else v('project-form-message').textContent=lastSaved;
         return;
       }
-      const chosen=new Set(data.getAll('program'));
-      const modules=templates.filter(template=>!nis2ModuleIds.includes(template.id)&&chosen.has(programKey(template)));
-      const nis2Level=nis2Profile(data.get('nis2-profile'));
-      if(!modules.length&&!nis2Level){
+      const modules=learningUI.templatesFromScope(data);
+      if(!modules.length){
         v('project-form-message').textContent='Wybierz co najmniej jeden moduł audytu.';
         v('project-module-fieldset').open=true;
         return;
@@ -578,8 +577,8 @@
       project.updated=new Date().toISOString();
       Object.assign(project.config,values,{standards:[],preset:'custom',type:'integrated'});
       for(const template of modules)ensureProgram(project.learning,template);
-      project.learning.selected=modules.length?programKey(modules[0]):null;
-      setNis2Profile(project.learning,nis2Level,templates);
+      project.learning.selected=programKey(modules[0]);
+      project.learning.estimateScope=estimateScope(data.get('estimate-scope'));
       if(await addProject(project,'modules/zgoda')){
         v('project-dialog').close();
         v('learning-consent').focus();

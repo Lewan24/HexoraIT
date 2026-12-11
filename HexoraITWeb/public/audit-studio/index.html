@@ -14,6 +14,7 @@
   <script defer src="assets/requirements-data.js"></script>
   <script defer src="assets/intake-data.js"></script>
   <script defer src="assets/project-data.js"></script>
+  <script defer src="assets/audit-estimate.js"></script>
   <script defer src="assets/templates-data.js"></script>
   <script defer src="assets/demo-data.js"></script>
   <script defer src="assets/showcase-data.js"></script>
@@ -186,6 +187,7 @@
             <h2>Moduły projektu</h2>
             <p class="muted">Wyłączenie modułu zachowuje oceny i powiązania. Wyłączony moduł wypada z zakresu krótkiego raportu.</p>
             <div id="module-options"></div>
+            <section id="scope-estimate" class="audit-estimate space-top"></section>
             <div class="button-row space-top"><a class="btn btn-accent" href="#prepare">Przygotuj wywiad</a><a class="btn btn-light" href="#audit">Przejdź do pytań</a></div>
           </div>
         </section>
@@ -455,6 +457,7 @@
         <p class="muted">Wybierz listy pytań do tego projektu. Możesz je zmienić później.</p>
         <div id="project-module-options"></div>
       </details>
+      <section id="new-estimate" class="audit-estimate space-top"></section>
       <p id="project-form-message" role="status"></p>
       <div class="button-row"><button class="btn btn-light" id="project-cancel" type="button">Anuluj</button><button class="btn btn-accent" type="submit">Zapisz projekt</button></div>
     </form>

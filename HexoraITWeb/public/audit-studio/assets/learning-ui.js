@@ -2,7 +2,7 @@
   'use strict';
   const { templates, targetForQuestion } = window.AUDIT_TEMPLATES;
   const { materials, answers: demoAnswers } = window.AUDIT_DEMO;
-  const { reviewAnswer, targetProgress, results, findingFromQuestion, riskLevel, scoreStatus, evidenceReferences, questionSource, ensureProgram, programKey, activeProgramKeys, reportPrograms, latestClosingDecision, addOwnQuestion, ownQuestionKey, nis2ModuleIds, currentNis2Profile, setNis2Profile } = window.AUDIT_PROJECT_DATA;
+  const { reviewAnswer, targetProgress, results, findingFromQuestion, riskLevel, scoreStatus, evidenceReferences, questionSource, ensureProgram, programKey, activeProgramKeys, reportPrograms, latestClosingDecision, addOwnQuestion, ownQuestionKey, auditProfiles, profileModuleIds, profileModules, auditProfileLevel, setAuditProfile, estimateScope } = window.AUDIT_PROJECT_DATA;
   const steps = [
     ['Zakres i zgoda','Wybierz moduły, opisz granice i zapisz, kto uzgodnił przegląd.','#modules'],
     ['Wywiad i materiały','Zaplanuj rozmowy, zbierz materiały i zapisz dobór próby.','#prepare'],
@@ -22,6 +22,10 @@
     ISO27001:['Lista wstępna obejmuje wybrane pytania o SZBI. Pełna ocena obejmuje wymagania rozdziałów 4–10 w zakresie SZBI i dobór zabezpieczeń wynikający z ryzyka oraz deklaracji stosowania. Norma nie przewiduje zaliczenia za procent pytań.','https://webstore.iec.ch/en/publication/79694'],
     ISO27002:['Wynik dotyczy sprawdzonych zabezpieczeń. ISO/IEC 27002 podaje wskazówki do ich doboru i wdrażania. Zestaw dostosowuje się do ryzyka i zakresu.','https://www.iso.org/standard/75652.html'],
     'ISO27001-SZBI':['Pytania pomagają dobrać dowody działania SZBI. Kryteria przeglądu uzgodnij na podstawie właściwego wydania normy, zakresu i deklaracji stosowania.','https://www.iso.org/standard/27001'],
+    'ISO27001-MAT':['Prześledź decyzje i wyniki w kolejnych cyklach SZBI. Dobierz próbę do zakresu i uzgodnionych wymagań.','https://www.iso.org/standard/27001'],
+    'ISO27002-OPS':['Sprawdź na próbkach stosowanie wybranych zabezpieczeń odpowiednich do ryzyka.','https://www.iso.org/standard/75652.html'],
+    'ISO27002-VERIFY':['Porównaj wyniki w kilku okresach lub usługach i sprawdź skuteczność działań po wykryciu odstępstw.','https://www.iso.org/standard/75652.html'],
+    'CLOUD-ADV':['Porównaj konfiguracje dzierżaw, sprawdzaj odzyskanie i kontroluj rolę integracji w zdarzeniach.','https://www.cisa.gov/resources-tools/services/secure-cloud-business-applications-scuba-project'],
     CLOUD:['Dobierz zakres do używanych usług i podziału obowiązków z dostawcami. Odniesienia do NIST CSF 2.0 wskazują obszary praktyk.','https://www.nist.gov/itl/smallbusinesscyber/quick-start-guides'],
     SUPPLY:['Zacznij od dostawców o największym wpływie na dostępność usług, bezpieczeństwo danych i obsługę incydentów.','https://csrc.nist.gov/pubs/sp/1305/final'],
     RODO:['Sprawdź, które obowiązki mają zastosowanie do badanych operacji i roli organizacji. Przy ocenie naruszenia udokumentuj przesłanki decyzji, także gdy zgłoszenie nie jest wymagane.','https://eur-lex.europa.eu/eli/reg/2016/679/oj?locale=PL'],
@@ -36,7 +40,10 @@
     return results[answer.status]+(draft?' · do uzupełnienia':'');
   };
   const priorityLabels={wysokie:'Wysoki',średnie:'Średni',niskie:'Niski'};
-  const nis2ProfileLabels=['Bez NIS2','Podstawowy','Rozszerzony','Kompleksowy'];
+  const profileLabels=['Wyłączony','Podstawowy','Rozszerzony','Kompleksowy'];
+  const {estimateAudit,dayRate,references:priceReferences}=window.AUDIT_ESTIMATE;
+  const money=new Intl.NumberFormat('pl-PL',{style:'currency',currency:'PLN',maximumFractionDigits:0});
+  const number=new Intl.NumberFormat('pl-PL',{maximumFractionDigits:2});
   const questionPlural=new Intl.PluralRules('pl');
   const questionCount=count=>count+' '+({one:'pytanie',few:'pytania'}[questionPlural.select(count)]??'pytań');
   const stagesByView={modules:0,prepare:1,audit:2,evidence:3,findings:4,report:5};
@@ -146,25 +153,84 @@
       const savedIds=new Set(saved.map(([,template])=>template.id));
       const options=[...saved,...templates.filter(template=>!savedIds.has(template.id)).map(template=>[programKey(template),template])];
       const active=new Set(learning?activeProgramKeys(learning):templates.filter(template=>chosen.includes(template.id)).map(programKey));
-      const currentLevel=learning?currentNis2Profile(learning):chosen.includes('NIS2')?1:0;
-      const stages=nis2ModuleIds.map(id=>templates.find(template=>template.id===id));
-      const nis2Choice=`<div class="nis2-profile">
-        <label class="field">Poziom przeglądu NIS2 / KSC
-          <select name="nis2-profile" aria-describedby="${learning?'scope':'new'}-nis2-help">${nis2ProfileLabels.map((label,level)=>
-            `<option value="${level}"${currentLevel===level?' selected':''}>${h(label)}${level?' · '+questionCount(stages.slice(0,level).reduce((count,template)=>count+template.questions.length,0)):''}</option>`).join('')}</select>
-        </label>
-        <p class="storage-note" id="${learning?'scope':'new'}-nis2-help">Podstawowy obejmuje rozpoznanie luk. Rozszerzony dodaje sprawdzenie zabezpieczeń na próbkach. Kompleksowy uwzględnia też zastosowanie KSC, zgłoszenia i nadzór.</p>
-        ${learning?'<p class="storage-note">Zmiana poziomu zachowuje oceny i dowody z wcześniej włączonych części.</p>':''}
-      </div>`;
+      const activeIds=options.filter(([key])=>active.has(key)).map(([,template])=>template.id);
+      function profileChoice(key,profile){
+        const stages=profile.ids.map(id=>templates.find(template=>template.id===id));
+        const activeParts=activeIds.filter(id=>profile.ids.includes(id));
+        const level=learning?auditProfileLevel(learning,profile):Math.max(0,...chosen.map(id=>profile.ids.indexOf(id)+1));
+        const custom=learning&&(level!==activeParts.length||profile.ids.slice(0,level).some(id=>!activeParts.includes(id)));
+        const helpId=(learning?'scope-':'new-')+key+'-help';
+        return `<div class="audit-profile">
+          <label class="field">Poziom przeglądu ${h(profile.name)}
+            <select name="${key}-profile" data-profile="${key}" aria-describedby="${helpId}">
+              ${custom?'<option value="" selected disabled>Własny zestaw z zapisanego projektu</option>':''}
+              ${profileLabels.slice(0,stages.length+1).map((label,index)=>
+                `<option value="${index}"${!custom&&level===index?' selected':''}>${h(key==='nis2'&&index===0?'Bez NIS2':label)}${index?' · '+questionCount(stages.slice(0,index).reduce((count,template)=>count+template.questions.length,0)):''}</option>`).join('')}
+            </select>
+          </label>
+          <p class="storage-note" id="${helpId}">${h(profile.help)}</p>
+        </div>`;
+      }
       return [[1,'Audyt podstawowy'],[2,'Przeglądy tematyczne'],[3,'Wymagania i standardy']].map(([level,label])=>`
         <div class="module-group" role="group" aria-label="${h(label)}"><h3>${h(label)}</h3>
-          ${level===3?nis2Choice:''}
-          ${options.filter(([,template])=>template.level===level&&!nis2ModuleIds.includes(template.id)).map(([key,template])=>`
+          ${Object.entries(auditProfiles).filter(([,profile])=>templates.find(template=>template.id===profile.ids[0]).level===level)
+            .map(([key,profile])=>profileChoice(key,profile)).join('')}
+          ${options.filter(([,template])=>template.level===level&&!profileModuleIds.has(template.id)).map(([key,template])=>`
             <label class="choice module-choice"><input type="checkbox" name="program" value="${h(key)}"${active.has(key)?' checked':''}>
               <span><b>${h(template.name)}</b><small>${h(template.description)}</small></span>
               <small>${questionCount(template.questions.length)} · ${h(template.duration)}</small>
             </label>`).join('')}
         </div>`).join('');
+    }
+
+    function templatesFromScope(data){
+      const ids=new Set(Object.entries(auditProfiles).flatMap(([key,profile])=>profileModules(profile,data.get(key+'-profile'))));
+      const picked=new Set(data.getAll('program'));
+      return templates.filter(template=>profileModuleIds.has(template.id)?ids.has(template.id):picked.has(programKey(template)));
+    }
+
+    function estimateControls(box,complexity){
+      box.innerHTML=`<h3>Orientacyjny koszt audytu zewnętrznego</h3>
+        <label class="field">Środowisko objęte audytem
+          <select name="estimate-scope">
+            <option value="focused">Jedna lokalizacja, kilka kluczowych systemów</option>
+            <option value="standard">Typowe MŚP, systemy lokalne i SaaS</option>
+            <option value="complex">Wiele lokalizacji, systemów lub dostawców</option>
+          </select>
+        </label>
+        <div data-estimate-output aria-live="polite"></div>
+        <details><summary>Założenia i przykładowe ceny</summary>
+          <p>Model Studio przyjmuje ${money.format(dayRate[0])}–${money.format(dayRate[1])} netto za roboczodzień. Nakład zależy od wybranych części audytu i skali środowiska. Przygotowanie i raport liczą się raz dla projektu.</p>
+          <p>Szacunek dotyczy przeglądu, wywiadów, próbkowania i raportu. Certyfikację, formalny audyt ustawowy, testy penetracyjne, dojazdy i wdrożenia wycenia się osobno.</p>
+          <p>Przykłady z publicznych cenników sprawdzonych w grudniu 2026 r.</p>
+          <ul>${priceReferences.map(ref=>`<li><a href="${h(ref.url)}" target="_blank" rel="noopener noreferrer">${h(ref.label)}</a> · ${h(ref.detail)}</li>`).join('')}</ul>
+        </details>`;
+      box.querySelector('select').value=estimateScope(complexity);
+    }
+
+    function updateEstimate(box,selected,complexity){
+      const estimate=estimateAudit(selected,complexity);
+      box.querySelector('[data-estimate-output]').innerHTML=estimate
+        ?`<p class="estimate-amount">${money.format(estimate.net[0])}–${money.format(estimate.net[1])} netto</p>
+          <p class="storage-note">Około ${number.format(estimate.days[0])}–${number.format(estimate.days[1])} roboczodni pracy zewnętrznej.</p>`
+        :'<p class="storage-note">Wybierz zakres, aby zobaczyć szacunek.</p>';
+    }
+
+    function updateProjectEstimate(){
+      const data=new FormData(v('project-form'));
+      updateEstimate(v('new-estimate'),templatesFromScope(data),data.get('estimate-scope'));
+    }
+
+    function prepareProjectEstimate(editing){
+      const box=v('new-estimate');
+      box.hidden=editing;
+      if(editing)return;
+      estimateControls(box,'standard');
+      updateProjectEstimate();
+    }
+
+    function updateScopeEstimate(learning){
+      updateEstimate(v('scope-estimate'),activeProgramKeys(learning).map(key=>learning.programs[key].template),learning.estimateScope);
     }
 
     function renderPreparation(learning){
@@ -303,15 +369,20 @@
       const {learning}=state;
       const active=activeProgramKeys(learning).filter(key=>key!==ownQuestionKey);
       v('module-options').innerHTML=moduleChoices(learning);
+      estimateControls(v('scope-estimate'),learning.estimateScope);
+      updateScopeEstimate(learning);
       renderPreparation(learning);
       const option=key=>{
         const {template}=learning.programs[key];
         return `<option value="${h(key)}"${key===learning.selected?' selected':''}>${h(template.name)} (wersja ${h(template.version)})</option>`;
       };
-      const nis2Active=active.filter(key=>nis2ModuleIds.includes(learning.programs[key].template.id));
+      const profiles=Object.values(auditProfiles).map(profile=>{
+        const parts=active.filter(key=>profile.ids.includes(learning.programs[key].template.id));
+        return parts.length?`<optgroup label="${h(profile.name)}">${parts.map(option).join('')}</optgroup>`:'';
+      }).join('');
       v('audit-programs').innerHTML=`<label class="field">Lista pytań<select id="audit-program">
-        <option value="">Wybierz moduł</option>${active.filter(key=>!nis2Active.includes(key)).map(option).join('')}
-        ${nis2Active.length?`<optgroup label="NIS2 / KSC · ${h(nis2ProfileLabels[currentNis2Profile(learning)])}">${nis2Active.map(option).join('')}</optgroup>`:''}
+        <option value="">Wybierz moduł</option>${active.filter(key=>!profileModuleIds.has(learning.programs[key].template.id)).map(option).join('')}
+        ${profiles}
         ${Object.hasOwn(learning.programs,ownQuestionKey)?`<optgroup label="Pytania projektu"><option value="${ownQuestionKey}"${learning.selected===ownQuestionKey?' selected':''}>Pytania własne</option></optgroup>`:''}
         ${learning.pausedPrograms.length?`<optgroup label="Wyłączone z zakresu">${learning.pausedPrograms.map(option).join('')}</optgroup>`:''}
       </select></label><a class="btn btn-light" href="#modules">Edytuj moduły</a>
@@ -453,13 +524,26 @@
         go('audit/'+ownQuestionKey+'/'+item.id);
       });
       v('demo-documents').innerHTML=materials.map(([id,title,content])=>`<details class="demo-document"><summary>${h(id)} · ${h(title)}</summary><p>${h(content)}</p></details>`).join('');
+      v('project-form').addEventListener('change',event=>{
+        if(event.target.matches('[data-profile],[name="program"],[name="estimate-scope"]'))updateProjectEstimate();
+      });
+      v('scope-estimate').addEventListener('change',event=>{
+        if(event.target.name!=='estimate-scope'||!hasProject())return;
+        const {learning}=getState();
+        learning.estimateScope=estimateScope(event.target.value);
+        save({navigation:true});
+        updateScopeEstimate(learning);
+      });
       v('module-options').addEventListener('change',event=>{
         const input=event.target;
         if(!hasProject())return;
         const {learning}=getState();
-        if(input.name==='nis2-profile'){
-          setNis2Profile(learning,input.value,templates);
+        if(Object.hasOwn(auditProfiles,input.dataset.profile)){
+          setAuditProfile(learning,auditProfiles[input.dataset.profile],input.value,templates);
+          const custom=input.querySelector('option[disabled]');
+          if(custom)custom.remove();
           save();
+          updateScopeEstimate(learning);
           return;
         }
         if(!input.matches('input[name="program"]'))return;
@@ -472,6 +556,7 @@
         const active=activeProgramKeys(learning);
         if(!active.includes(learning.selected))learning.selected=active[0]??null;
         save();
+        updateScopeEstimate(learning);
       });
       v('preparation-notes').addEventListener('input',event=>{
         const field=event.target.dataset.preparation;
@@ -618,7 +703,7 @@
     function moduleAssessments(keys,proof,includeEmpty=false){
       const known=knownEvidence();
       return keys.map(key=>statePrograms()[key])
-        .filter(program=>program.template.level===3||['CLOUD','SUPPLY'].includes(program.template.id))
+        .filter(program=>program.template.level===3||['CLOUD','CLOUD-ADV','SUPPLY'].includes(program.template.id))
         .map(program=>{
           const answered=program.template.questions.filter(question=>scoreStatus(program.answers[question.id])!=='unassessed');
           if(!answered.length&&!includeEmpty)return '';
@@ -725,7 +810,7 @@
       return heading+issues+plan+(readiness?`<section class="pdf-section short-page"><h2>4. Oceny z wybranych list kontrolnych</h2>${readiness}</section>`:'')+own;
     }
 
-    return { render, bind, moduleChoices, linkEvidence, cancelEvidence, report, ownQuestionReport, moduleAssessments, reportStyles,
+    return { render, bind, moduleChoices, templatesFromScope, prepareProjectEstimate, linkEvidence, cancelEvidence, report, ownQuestionReport, moduleAssessments, reportStyles,
       renderModuleSelection, jumpToQuestion, rememberStage };
   }
 
