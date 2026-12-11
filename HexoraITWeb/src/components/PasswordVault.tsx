@@ -10,6 +10,7 @@ import {
 import { useApp } from '../context/useApp'
 import type { PasswordEntry } from '../api/types'
 import { config } from '../../config'
+import { copyText } from '../lib/clipboard'
 import { PASSWORD_CATEGORIES } from '../lib/passwordImport'
 import PasswordGeneratorDialog from './PasswordGeneratorDialog'
 import PasswordImportDialog from './PasswordImportDialog'
@@ -255,18 +256,18 @@ function PasswordDetail({ selected, onBack, onEdit, onDelete }: {
     await ensureRevealed()
   }
 
-  const copy = async (text: string, which: 'user' | 'pass') => {
+  const copy = async (text: string | Promise<string | null>, which: 'user' | 'pass') => {
     try {
-      await navigator.clipboard.writeText(text)
+      if (!await copyText(text)) return
       setCopied(which)
       setTimeout(() => setCopied(null), 1800)
     } catch { toast(tr('Failed to copy to clipboard'), 'error') }
   }
 
-  const copyPassword = async () => {
-    const value = await ensureRevealed(false)
-    if (value !== null) await copy(value, 'pass')
-  }
+  const copyPassword = () => copy(
+    revealed?.id === selected.id ? revealed.value : ensureRevealed(false),
+    'pass',
+  )
 
   return (
     <div {...contextItem("passwords", selected.id, selected.name)} className="mx-auto max-w-4xl p-4 sm:p-6">
