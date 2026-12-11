@@ -387,10 +387,7 @@ export default function Warranty() {
 
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('All')
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => warrantyItems[0]?.id ?? null
-  )
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
+  const { selectedId, mobileDetailOpen, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
   const [addOpen, setAddOpen] = useState(false)
   const [editItem, setEditItem] = useState<WarrantyItem | null>(null)
 
@@ -404,19 +401,13 @@ export default function Warranty() {
   const effectiveSelectedId = selectedId ?? warrantyItems[0]?.id
   const selected = warrantyItems.find(w => w.id === effectiveSelectedId) ?? null
 
-  const selectItem = (id: string) => {
-    setSelectedId(id)
-    setMobileDetailOpen(true)
-  }
+  const selectItem = openRecord
 
   const handleDelete = async (id = selected?.id) => {
     if (!id) return
     await deleteWarranty(id)
     toast(tr("Warranty deleted"))
-    if (selected?.id === id) {
-      setMobileDetailOpen(false)
-      setSelectedId(null)
-    }
+    removeRecord(id)
   }
 
   if (isLoading) {
@@ -507,7 +498,7 @@ export default function Warranty() {
         {selected ? (
           <WarrantyDetail
             item={selected}
-            onBack={() => setMobileDetailOpen(false)}
+            onBack={closeRecord}
             onEdit={() => setEditItem(selected)}
             onDelete={handleDelete}
           />
@@ -553,3 +544,4 @@ export default function Warranty() {
     )}
   </>)
 }
+import { useWorkspaceRecord } from '../lib/workspaceHistory'

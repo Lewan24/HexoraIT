@@ -117,6 +117,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<PasswordEntry> Passwords => Set<PasswordEntry>();
+    public DbSet<PasswordFolder> PasswordFolders => Set<PasswordFolder>();
     public DbSet<Subnet> Subnets => Set<Subnet>();
     public DbSet<IPEntry> IPEntries => Set<IPEntry>();
     public DbSet<License> Licenses => Set<License>();
@@ -324,6 +325,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
         {
             e.Property(p => p.Name).HasMaxLength(200).IsRequired();
             e.Property(p => p.Tags).HasJsonStringList();
+            e.HasOne<PasswordFolder>().WithMany().HasForeignKey(p => p.FolderId).OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(p => p.DeletedAt).HasFilter("\"DeletedAt\" IS NOT NULL");
+            e.HasQueryFilter("ActivePasswords", p => p.DeletedAt == null);
+        });
+
+        b.Entity<PasswordFolder>(e =>
+        {
+            e.Property(p => p.Name).HasMaxLength(200).IsRequired();
+            e.HasIndex(p => new { p.OrganizationId, p.ParentId });
+            e.HasOne<Organization>().WithMany().HasForeignKey(p => p.OrganizationId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<PasswordFolder>().WithMany().HasForeignKey(p => p.ParentId).OnDelete(DeleteBehavior.NoAction);
         });
 
         b.Entity<Subnet>(e =>
@@ -527,7 +539,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
             if (!typeof(BaseEntity).IsAssignableFrom(entityType.ClrType)) continue;
 
             var filter = buildFilter.MakeGenericMethod(entityType.ClrType).Invoke(this, null);
-            b.Entity(entityType.ClrType).HasQueryFilter((LambdaExpression)filter!);
+            b.Entity(entityType.ClrType).HasQueryFilter("OrganizationAccess", (LambdaExpression)filter!);
 
             if (Database.IsNpgsql())
             {

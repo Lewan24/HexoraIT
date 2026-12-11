@@ -1,5 +1,6 @@
 import { http, qs } from './http'
 import type { PasswordImportEntry } from '../lib/passwordImport'
+import type { PasswordFolder } from './types'
 import type {
   CreateOrganizationInput, OrganizationInput, Asset, PasswordEntry, Subnet, IPEntry, IpReservationTarget, License, Contact, Contract,
   Plan, Incident, KnowledgeArticle, Task, Group, WarrantyItem,
@@ -25,7 +26,8 @@ export const adminApi = {
 }
 
 export const dashboardApi = {
-  get: (organizationId: string) => http.get<DashboardLayout | null>(`/dashboard-layout${qs({ organizationId })}`),
+  get: async (organizationId: string) =>
+    await http.get<DashboardLayout | null | undefined>(`/dashboard-layout${qs({ organizationId })}`) ?? null,
   save: (organizationId: string, layout: DashboardLayout) =>
     http.put<void>(`/dashboard-layout${qs({ organizationId })}`, layout),
   reset: (organizationId: string) => http.delete<void>(`/dashboard-layout${qs({ organizationId })}`),
@@ -84,13 +86,25 @@ export const assetsApi = {
 }
 
 export const passwordsApi = {
+  folders: (organizationId: string) => http.get<PasswordFolder[]>(`/passwords/folders${qs({ organizationId })}`),
+  createFolder: (organizationId: string, name: string, parentId: string | null) =>
+    http.post<PasswordFolder>(`/passwords/folders${qs({ organizationId })}`, { name, parentId }),
+  renameFolder: (organizationId: string, id: string, name: string) =>
+    http.put<PasswordFolder>(`/passwords/folders/${id}${qs({ organizationId })}`, { name }),
+  deleteFolder: (organizationId: string, id: string, destinationId: string | null) =>
+    http.delete<void>(`/passwords/folders/${id}${qs({ organizationId, destinationId: destinationId ?? undefined })}`),
+  moveFolder: (organizationId: string, id: string, folderId: string | null) =>
+    http.patch<PasswordFolder>(`/passwords/folders/${id}/move${qs({ organizationId })}`, { folderId }),
+  move: (id: string, folderId: string | null) => http.patch<PasswordEntry>(`/passwords/${id}/move`, { folderId }),
+  trash: (organizationId: string) => http.getAllPages<PasswordEntry>(`/passwords/trash${qs({ organizationId })}`),
+  restore: (id: string) => http.post<PasswordEntry>(`/passwords/trash/${id}/restore`),
   getAll: (organizationId: string) => http.getAllPages<PasswordEntry>(`/passwords${qs({ organizationId })}`),
   import: (organizationId: string, entries: PasswordImportEntry[]) =>
     http.post<PasswordEntry[]>(`/passwords/import${qs({ organizationId })}`, entries),
   reveal: (id: string) => http.get<string>(`/passwords/${id}/reveal`),
   create: (organizationId: string, data: Omit<PasswordEntry, 'id' | 'updatedAt' | 'strength'> & { password: string }) =>
     http.post<PasswordEntry>(`/passwords${qs({ organizationId })}`, data),
-  update: (id: string, data: Omit<PasswordEntry, 'id' | 'updatedAt' | 'strength'> & { password?: string }) =>
+  update: (id: string, data: Omit<PasswordEntry, 'id' | 'updatedAt' | 'strength'> & { password?: string; setFolder?: boolean }) =>
     http.put<void>(`/passwords/${id}`, data),
   delete: (id: string) => http.delete<void>(`/passwords/${id}`),
   toggleStar: (id: string) => http.patch<{ starred: boolean }>(`/passwords/${id}/star`),

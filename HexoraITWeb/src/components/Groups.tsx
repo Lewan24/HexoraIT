@@ -363,10 +363,7 @@ export default function Groups() {
 
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState<string>('All')
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => groups[0]?.id ?? null
-  )
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
+  const { selectedId, mobileDetailOpen, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
   const [addOpen, setAddOpen] = useState(false)
   const [editGroup, setEditGroup] = useState<Group | null>(null)
 
@@ -381,19 +378,13 @@ export default function Groups() {
   const selected =
     groups.find(g => g.id === effectiveSelectedId) ?? null
 
-  const selectGroup = (id: string) => {
-    setSelectedId(id)
-    setMobileDetailOpen(true)
-  }
+  const selectGroup = openRecord
 
   const handleDelete = async (id = selected?.id) => {
     if (!id) return
     await deleteGroup(id)
     toast(tr("Group deleted"))
-    if (selected?.id === id) {
-      setMobileDetailOpen(false)
-      setSelectedId(filtered.find(g => g.id !== id)?.id ?? null)
-    }
+    removeRecord(id)
   }
 
   if (isLoading) {
@@ -469,7 +460,7 @@ export default function Groups() {
         {selected ? (
           <GroupDetail
             group={selected}
-            onBack={() => setMobileDetailOpen(false)}
+            onBack={closeRecord}
             onEdit={() => setEditGroup(selected)}
             onDelete={handleDelete}
           />
@@ -507,3 +498,4 @@ export default function Groups() {
     )}
   </>)
 }
+import { useWorkspaceRecord } from '../lib/workspaceHistory'

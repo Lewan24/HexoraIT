@@ -3,6 +3,7 @@ import { Archive, Download, History, Plus } from 'lucide-react'
 import { v4 as uuid } from 'uuid'
 import { locale, tr, useLocale } from '../i18n'
 import { useApp } from '../context/useApp'
+import { updateWorkspaceParams, useWorkspaceLocation } from '../lib/workspaceHistory'
 import { organizationAuditsApi, type AuditAttachment, type AuditStatus, type AuditUpdate, type OrganizationAudit } from '../api/organizationAudits'
 
 const statuses: Record<AuditStatus, string> = {
@@ -24,10 +25,12 @@ export default function OrganizationAuditHistory({ onStudio }: { onStudio: () =>
 
 function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; orgName: string; writable: boolean; onStudio: () => void }) {
   useLocale()
-  const [archived, setArchived] = useState(false)
-  const [page, setPage] = useState(1)
+  const { searchParams } = useWorkspaceLocation()
+  const archived = searchParams.get('archive') === '1'
+  const parsedPage = Number(searchParams.get('page'))
+  const page = Number.isSafeInteger(parsedPage) && parsedPage >= 1 && parsedPage <= 10000 ? parsedPage : 1
   const [revision, setRevision] = useState(0)
-  const [selected, setSelected] = useState<string>()
+  const selected = searchParams.get('audit')
   const [creating, setCreating] = useState(false)
   const [notice, setNotice] = useState('')
   const [result, setResult] = useState<{ page: number; archived: boolean; revision: number; items?: OrganizationAudit[]; more?: boolean; error?: string }>()
@@ -51,9 +54,7 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
       <div className="flex flex-wrap gap-2">
         <button className={button} onClick={onStudio}>{tr('Conduct an audit')}</button>
         <button className={button} disabled={creating} onClick={() => {
-          setArchived(!archived)
-          setPage(1)
-          setSelected(undefined)
+          updateWorkspaceParams({ archive: archived ? null : '1', page: null, audit: null })
           setNotice('')
         }}><Archive size={16} />{tr(archived ? 'Back to audit history' : 'Show archived audits')}</button>
         {writable && !archived && <button className={button} onClick={() => setCreating(true)} disabled={creating}><Plus size={16} />{tr('Add audit')}</button>}
@@ -62,8 +63,7 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
 
     {creating && writable && <AuditForm orgId={orgId} onCancel={() => setCreating(false)} onSaved={() => {
       setCreating(false)
-      setPage(1)
-      setSelected(undefined)
+      updateWorkspaceParams({ page: null, audit: null }, { replace: true })
       setRevision(value => value + 1)
     }} />}
     {notice && <p role="status" className="text-sm text-ink-primary">{tr(notice)}</p>}
@@ -73,7 +73,7 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
     <ul className="space-y-2">
       {current?.items?.map(audit => <li key={audit.id}>
         <button className={`${card} flex w-full flex-wrap items-center justify-between gap-2 text-left hover:border-blue-500/50`}
-          aria-expanded={selected === audit.id} onClick={() => setSelected(selected === audit.id ? undefined : audit.id)}>
+          aria-expanded={selected === audit.id} onClick={() => updateWorkspaceParams({ audit: selected === audit.id ? null : audit.id })}>
           <span className="min-w-0 break-words font-medium text-ink-primary">{audit.title}</span>
           <span className="text-sm text-ink-muted"><time dateTime={audit.auditDate}>{new Date(`${audit.auditDate}T00:00:00`).toLocaleDateString(locale())}</time> · {tr(statuses[audit.status])}</span>
         </button>
@@ -81,15 +81,15 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
           const moved = (status === 'archived') !== archived
           setNotice(moved ? (archived ? 'Audit restored to history.' : 'Audit moved to the archive.') : '')
           if (moved) {
-            setSelected(undefined)
-            setPage(1)
+            updateWorkspaceParams({ audit: null, page: null }, { replace: true })
             setResult(undefined)
           }
           setRevision(value => value + 1)
         }} />}
       </li>)}
     </ul>
-    {current && <Pager page={page} more={current.more} change={value => { setSelected(undefined); setPage(value) }} />}
+    {current && <Pager page={page} more={current.more} change={value =>
+      updateWorkspaceParams({ audit: null, page: value > 1 ? String(value) : null })} />}
   </div>
 }
 

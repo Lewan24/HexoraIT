@@ -381,12 +381,9 @@ export default function Licenses() {
   const [category, setCategory] = useState<LicenseCategory | 'All'>('All')
   const [statusFilter, setStatusFilter] = useState<LicenseStatus | 'All'>('All')
   const [sortBy, setSortBy] = useState<'manual' | 'name' | 'expiry' | 'cost'>('manual')
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => licenses[0]?.id ?? null
-  )
+  const { selectedId, mobileDetailOpen, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
   const [modal, setModal] = useState<{ open: boolean; initial?: License }>({ open: false })
   const [catOpen, setCatOpen] = useState(false)
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
 
   const filtered = licenses
     .filter(l =>
@@ -425,7 +422,7 @@ export default function Licenses() {
 
   const handleDelete = async (id: string) => {
     await deleteLicense(id)
-    if (effectiveSelectedId === id) setSelectedId(filtered.find(l => l.id !== id)?.id ?? null)
+    removeRecord(id)
   }
 
   if (isLoading) {
@@ -537,7 +534,7 @@ export default function Licenses() {
                   const cc = CAT_COLORS[getLicenseCategoryFromString(lic.category)]
                   return (
                     <tr key={lic.id} {...contextItem('licenses', lic.id, lic.name, { open: tr('Open details') })}
-                      onClick={() => { setSelectedId(lic.id); setMobileDetailOpen(true) }}
+                      onClick={() => openRecord(lic.id)}
                       className={`cursor-pointer hover:bg-navy-700/50 transition-colors ${effectiveSelectedId === lic.id ? 'bg-navy-700/70 border-l-2 border-l-blue-500' : ''}`}>
                       <td className="px-4 py-3">
                         {canWrite('licenses', lic.id) && <>
@@ -581,7 +578,7 @@ export default function Licenses() {
         <div className={`lg:col-span-2 ${mobileDetailOpen ? 'block' : 'hidden lg:block'}`}>
           {mobileDetailOpen && (
             <button
-              onClick={() => setMobileDetailOpen(false)}
+              onClick={closeRecord}
               className="lg:hidden flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 mb-3 transition-colors">
                {tr("← Back to licenses")} </button>
           )}
@@ -610,3 +607,4 @@ export default function Licenses() {
     </div>
   )
 }
+import { useWorkspaceRecord } from '../lib/workspaceHistory'

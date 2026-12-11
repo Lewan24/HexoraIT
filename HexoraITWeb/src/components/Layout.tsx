@@ -8,7 +8,7 @@ import {
   ShieldCheck, Layers, FileCode, Sun, Moon,
   FolderOpen, BookOpenText, FileText, ClipboardCheck, History,
 } from 'lucide-react'
-import type { View } from '../App'
+import type { NavigateWorkspace, View } from '../App'
 import { useApp } from '../context/useApp'
 import { useAuth } from '../context/useAuth'
 import RecordOrderButton from './RecordOrderButton'
@@ -79,7 +79,7 @@ function NavigationSection({ label, compact, children }: {
 
 interface Props {
   currentView: View
-  navigate: (v: View, targetId?: string) => void
+  navigate: NavigateWorkspace
   onLogout: () => void
   children: React.ReactNode
 }
@@ -90,7 +90,7 @@ function Sidebar({
   currentView, navigate, onLogout, collapsed, onToggleCollapse, isMobile, onClose,
 }: {
   currentView: View
-  navigate: (v: View) => void
+  navigate: NavigateWorkspace
   onLogout: () => void
   collapsed: boolean
   onToggleCollapse: () => void
@@ -120,8 +120,8 @@ function Sidebar({
 
   const expiring = hiddenModules.includes('licenses') ? 0 : licenses.filter(l => l.status === 'expiring' || l.status === 'expired').length
 
-  const handleNav = (v: View) => {
-    navigate(v)
+  const handleNav = (v: View, organizationId?: string) => {
+    navigate(v, undefined, { organizationId })
     onClose?.()
   }
 
@@ -296,7 +296,7 @@ function Sidebar({
                 onClick={() => {
                   switchOrg(org.id)
                   setOrgOpen(false)
-                  navigate(user?.systemRole === 'Client' ? 'reports' : 'dashboard')
+                  navigate(user?.systemRole === 'Client' ? 'reports' : 'dashboard', undefined, { organizationId: org.id })
                   toast(tr("Switched to {{value1}}", { value1: org.name }), 'info')
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-2.5 hover:bg-navy-700 transition-colors text-left">
@@ -318,7 +318,7 @@ function Sidebar({
         </>
       )}
 
-      {orgModalOpen && user?.systemRole !== 'Client' && <OrganizationCreateModal onClose={() => setOrgModalOpen(false)} onCreated={org => { switchOrg(org.id); handleNav('dashboard') }} />}
+      {orgModalOpen && user?.systemRole !== 'Client' && <OrganizationCreateModal onClose={() => setOrgModalOpen(false)} onCreated={org => { switchOrg(org.id); handleNav('dashboard', org.id) }} />}
     </div>
   )
 }

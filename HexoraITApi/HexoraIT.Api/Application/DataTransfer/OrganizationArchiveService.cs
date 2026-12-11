@@ -298,7 +298,10 @@ public sealed class OrganizationArchiveService(AppDbContext db, ICurrentUserCont
             switch (record.Entity)
             {
                 case PasswordEntry password:
-                    password.EncryptedPassword = cipher.Encrypt(passwords[record.OriginalId].Data["Password"].GetString()!); break;
+                    password.EncryptedPassword = cipher.Encrypt(passwords[record.OriginalId].Data["Password"].GetString()!);
+                    password.FolderId = Optional("password-folders", password.FolderId);
+                    break;
+                case PasswordFolder folder: folder.ParentId = Optional("password-folders", folder.ParentId); break;
                 case IPEntry ip: ip.SubnetId = Id("networks", ip.SubnetId); ip.AssetId = Optional("assets", ip.AssetId); break;
                 case WorkTask task: task.ProjectId = Optional("projects", task.ProjectId); break;
                 case Plan plan: plan.AssetIds = plan.AssetIds.Select(id => Id("assets", id)).ToList(); plan.SubnetIds = plan.SubnetIds.Select(id => Id("networks", id)).ToList(); break;

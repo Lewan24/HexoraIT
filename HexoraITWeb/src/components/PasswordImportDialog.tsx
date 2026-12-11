@@ -2,18 +2,20 @@ import { useMemo, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { tr } from '../i18n'
 import { ApiError } from '../api/errors'
-import type { PasswordEntry } from '../api/types'
-import { parsePasswordFile, passwordTitle, PASSWORD_CATEGORIES, type PasswordImportEntry, type ParsedPassword } from '../lib/passwordImport'
+import type { PasswordEntry, PasswordFolder } from '../api/types'
+import { folderTrail } from '../lib/passwordFolders'
+import { parsePasswordFile, passwordImportKey, PASSWORD_CATEGORIES, type PasswordImportEntry, type ParsedPassword } from '../lib/passwordImport'
 import { PasswordDialog } from './PasswordDialog'
 import { passwordDialogButton, passwordDialogPrimary, passwordInput } from './passwordDialogStyles'
 
 type Preview = ReturnType<typeof parsePasswordFile>
 type Draft = { name: string; selected: boolean; replaceId: string }
+type VaultSnapshot = { entries: PasswordEntry[]; folders: PasswordFolder[] }
 
-function indexVault(entries: PasswordEntry[]) {
+function indexVault(entries: PasswordEntry[], folders: ReadonlyMap<string, PasswordFolder>) {
   const byTitle = new Map<string, PasswordEntry[]>()
   for (const entry of entries) {
-    const title = passwordTitle(entry.name)
+    const title = passwordImportKey(entry.name, folderTrail(folders, entry.folderId).map(folder => folder.name))
     const matches = byTitle.get(title)
     if (matches) matches.push(entry)
     else byTitle.set(title, [entry])
@@ -21,10 +23,9 @@ function indexVault(entries: PasswordEntry[]) {
   return byTitle
 }
 
-function countByTitle(entries: { name: string }[]) {
+function countByTitle(titles: string[]) {
   const counts = new Map<string, number>()
-  for (const entry of entries) {
-    const title = passwordTitle(entry.name)
+  for (const title of titles) {
     counts.set(title, (counts.get(title) ?? 0) + 1)
   }
   return counts
@@ -34,14 +35,16 @@ function validTitle(name: string) {
   return name.trim().length > 0 && name.length <= 200 && !name.includes('\0')
 }
 
-export default function PasswordImportDialog({ onClose, loadVault, onImport, canReplace }: {
+export default function PasswordImportDialog({ onClose, loadVault, onImport, canReplace, folders, destinationId }: {
   onClose: () => void
-  loadVault: () => Promise<PasswordEntry[]>
+  loadVault: () => Promise<VaultSnapshot>
   onImport: (entries: PasswordImportEntry[]) => Promise<void>
   canReplace: (id: string) => boolean
+  folders: PasswordFolder[]
+  destinationId: string | null
 }) {
   const [preview, setPreview] = useState<Preview>()
-  const [vault, setVault] = useState<PasswordEntry[]>([])
+  const [vault, setVault] = useState<VaultSnapshot>({ entries: [], folders })
   const [drafts, setDrafts] = useState(new Map<number, Draft>())
   const [blocked, setBlocked] = useState(new Set<string>())
   const [allowSameTitle, setAllowSameTitle] = useState(false)
@@ -50,11 +53,14 @@ export default function PasswordImportDialog({ onClose, loadVault, onImport, can
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const existingByTitle = useMemo(() => indexVault(vault), [vault])
+  const folderIndex = useMemo(() => new Map(vault.folders.map(folder => [folder.id, folder])), [vault.folders])
+  const basePath = folderTrail(folderIndex, destinationId).map(folder => folder.name)
+  const titleOf = (entry: ParsedPassword, name = entry.name) => passwordImportKey(name, [...basePath, ...(entry.folderPath ?? [])])
+  const existingByTitle = useMemo(() => indexVault(vault.entries, folderIndex), [vault.entries, folderIndex])
   const rows = (preview?.entries ?? []).flatMap(entry => {
     const draft = drafts.get(entry.row)
     if (!draft) return []
-    const title = passwordTitle(draft.name)
+    const title = titleOf(entry, draft.name)
     const existing = existingByTitle.get(title) ?? []
     return [{ entry, draft, title, existing, target: existing.find(item => item.id === draft.replaceId) }]
   })
@@ -65,7 +71,7 @@ export default function PasswordImportDialog({ onClose, loadVault, onImport, can
     else fileRowsByTitle.set(title, [entry.row])
   }
   const selected = rows.filter(({ draft }) => draft.selected)
-  const additions = countByTitle(selected.filter(({ target }) => !target).map(({ draft }) => draft))
+  const additions = countByTitle(selected.filter(({ target }) => !target).map(({ title }) => title))
   const targets = selected.flatMap(({ target }) => target ? [target.id] : [])
   const repeatedTarget = targets.length !== new Set(targets).size
   const duplicates = selected.some(({ title, existing }) => existing.length + (additions.get(title) ?? 0) > 1)
@@ -81,8 +87,8 @@ export default function PasswordImportDialog({ onClose, loadVault, onImport, can
     setRevealed(undefined)
     setError('')
     const extension = file.name.split('.').at(-1)?.toLowerCase()
-    if (extension !== 'json' && extension !== 'txt') {
-      setError('Choose a .json or .txt file.')
+    if (extension !== 'json' && extension !== 'txt' && extension !== 'csv') {
+      setError('Choose a .json, .csv or .txt file.')
       return
     }
     if (file.size > 10 * 1024 * 1024) {
@@ -93,12 +99,15 @@ export default function PasswordImportDialog({ onClose, loadVault, onImport, can
     setBusy(true)
     try {
       const parsed = parsePasswordFile(await file.text(), extension)
-      const existing = parsed.entries.length ? await loadVault() : []
-      const fileTitles = countByTitle(parsed.entries)
-      const existingTitles = indexVault(existing)
-      setDrafts(new Map(parsed.entries.map(({ name, row }) => {
-        const title = passwordTitle(name)
-        return [row, { name, selected: fileTitles.get(title) === 1 && !existingTitles.has(title), replaceId: '' }]
+      const existing = parsed.entries.length ? await loadVault() : vault
+      const freshFolders = new Map(existing.folders.map(folder => [folder.id, folder]))
+      const freshPath = folderTrail(freshFolders, destinationId).map(folder => folder.name)
+      const scopedTitle = (entry: ParsedPassword) => passwordImportKey(entry.name, [...freshPath, ...(entry.folderPath ?? [])])
+      const fileTitles = countByTitle(parsed.entries.map(scopedTitle))
+      const existingTitles = indexVault(existing.entries, freshFolders)
+      setDrafts(new Map(parsed.entries.map(entry => {
+        const title = scopedTitle(entry)
+        return [entry.row, { name: entry.name, selected: fileTitles.get(title) === 1 && !existingTitles.has(title), replaceId: '' }]
       })))
       setVault(existing)
       setPreview(parsed)
@@ -143,6 +152,7 @@ export default function PasswordImportDialog({ onClose, loadVault, onImport, can
     if (!canSave || busy) return
     const payload: PasswordImportEntry[] = selected.map(({ entry, draft, title, existing, target }) => ({
       name: draft.name.trim(), username: entry.username, password: entry.password, category,
+      folderId: destinationId, folderPath: entry.folderPath,
       ...(target && { replaceId: target.id, expectedUpdatedAt: target.updatedAt }),
       ...(existing.length + (additions.get(title) ?? 0) > 1 && { expectedTitleCount: existing.length }),
     }))
@@ -156,7 +166,7 @@ export default function PasswordImportDialog({ onClose, loadVault, onImport, can
       if (error instanceof ApiError && error.status === 409) {
         try {
           const fresh = await loadVault()
-          const updatedByTitle = indexVault(fresh)
+          const updatedByTitle = indexVault(fresh.entries, new Map(fresh.folders.map(folder => [folder.id, folder])))
           const details = error.details as { entryIndices?: number[] } | undefined
           const indices = Array.isArray(details?.entryIndices) ? details.entryIndices : []
           const reported = new Set(indices.flatMap(index => selected[index] ? [selected[index].title] : []))
@@ -194,6 +204,7 @@ export default function PasswordImportDialog({ onClose, loadVault, onImport, can
   function renderDetails(entry: ParsedPassword) {
     return <span className="min-w-0 flex-1 break-words text-ink-muted">
       {entry.username || tr('No username')} · {tr('File entry {{row}}', { row: entry.row })}
+      {entry.folderPath?.length ? <span className="block">{entry.folderPath.join(' / ')}</span> : null}
     </span>
   }
 
@@ -208,16 +219,16 @@ export default function PasswordImportDialog({ onClose, loadVault, onImport, can
     </>}>
       <label className="block space-y-1">
         <span>{tr('Password file')}</span>
-        <input type="file" className={passwordInput} accept=".json,.txt" disabled={busy}
+        <input type="file" className={passwordInput} accept=".json,.csv,.txt" disabled={busy}
           onChange={event => {
             const file = event.currentTarget.files?.[0]
             if (file) void readFile(file)
             event.currentTarget.value = ''
           }} />
       </label>
-      <p className="text-ink-muted">{tr('Use an unencrypted Bitwarden JSON export or a TXT file with one entry per line.')}{' '}
-        <code>{tr('Title login password')}</code>
-      </p>
+      <p className="text-ink-muted">{tr('Use a Bitwarden JSON or CSV export, or a TXT file with one entry per line.')}</p>
+      <p className="text-ink-muted">{tr('TXT accepts title, login and password. To include a folder path, add it as the first of four tab-separated columns.')}</p>
+      <p>{tr('Import into: {{folder}}', { folder: basePath.join(' / ') || tr('Vault root') })}</p>
       {error && <p role="alert" className="text-red-400">{tr(error)}</p>}
       {preview && <>
         {preview.invalidRows.length > 0 && <p role="status" className="text-orange-400">
@@ -269,9 +280,10 @@ export default function PasswordImportDialog({ onClose, loadVault, onImport, can
                     aria-label={tr('Title for file entry {{row}}', { row: entry.row })} aria-invalid={!validTitle(draft.name)}
                     onChange={event => {
                       const name = event.target.value
-                      const changedTitle = passwordTitle(name) !== title
+                      const newTitle = titleOf(entry, name)
+                      const changedTitle = newTitle !== title
                       edit(entry.row, { name, ...(changedTitle && { replaceId: '' }),
-                        ...(blocked.has(passwordTitle(name)) && { selected: false }) })
+                        ...(blocked.has(newTitle) && { selected: false }) })
                     }} />
                   {!validTitle(draft.name) && <p className="text-red-400">{tr('Enter a title for this entry.')}</p>}
                   {revealed === entry.row && <p className="break-all whitespace-pre-wrap font-mono">{entry.password}</p>}

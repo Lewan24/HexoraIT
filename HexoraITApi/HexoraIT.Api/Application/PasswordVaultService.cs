@@ -17,9 +17,17 @@ public interface IPasswordVaultService
     Task<ApiOperationResult> UpdateAsync(Guid id, UpdatePasswordDto dto, CancellationToken token = default);
     Task<ApiOperationResult> DeleteAsync(Guid id, CancellationToken token = default);
     Task<ApiOperationResult> ToggleStarAsync(Guid id, CancellationToken token = default);
+    Task<ApiOperationResult> GetFoldersAsync(Guid organizationId, CancellationToken token = default);
+    Task<ApiOperationResult> CreateFolderAsync(Guid organizationId, CreatePasswordFolderDto dto, CancellationToken token = default);
+    Task<ApiOperationResult> RenameFolderAsync(Guid organizationId, Guid id, RenamePasswordFolderDto dto, CancellationToken token = default);
+    Task<ApiOperationResult> DeleteFolderAsync(Guid organizationId, Guid id, Guid? destinationId, CancellationToken token = default);
+    Task<ApiOperationResult> MoveFolderAsync(Guid organizationId, Guid id, Guid? destinationId, CancellationToken token = default);
+    Task<ApiOperationResult> MovePasswordAsync(Guid id, Guid? destinationId, CancellationToken token = default);
+    Task<ApiOperationResult> GetTrashAsync(Guid organizationId, PaginationParameters? pagination, CancellationToken token = default);
+    Task<ApiOperationResult> RestoreAsync(Guid id, CancellationToken token = default);
 }
 
-public sealed class PasswordVaultService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext,
+public sealed partial class PasswordVaultService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext,
     IPasswordCipher cipher, ISecurityAuditLogger securityAudit) : IPasswordVaultService
 {
     private const string ImportConflict = "The vault contains conflicting entries. Review the preview and try again.";
@@ -50,6 +58,7 @@ public sealed class PasswordVaultService(AppDbContext db, AppMapper mapper, ICur
     {
         if (!await userContext.HasPermissionAsync(organizationId, "passwords", write: true)) return new(StatusCodes.Status403Forbidden);
         await using var transaction = await LockTitleWritesAsync(organizationId, token);
+        if (!await FolderExistsAsync(organizationId, dto.FolderId, token)) return InvalidFolder();
         var item = mapper.Create(dto);
         item.OrganizationId = organizationId;
         SetPassword(item, dto.Password);
@@ -68,26 +77,52 @@ public sealed class PasswordVaultService(AppDbContext db, AppMapper mapper, ICur
             string.IsNullOrEmpty(entry.Password) || entry.Password.Length > 10000 ||
             string.IsNullOrWhiteSpace(entry.Category) || entry.Category.Length > 200 ||
             entry.Name.Contains('\0') || entry.Username.Contains('\0') || entry.Category.Contains('\0') ||
+            (entry.FolderPath is { } path && (path.Count > 32 || path.Any(name => !ValidFolderName(name)))) ||
             entry.ReplaceId.HasValue != entry.ExpectedUpdatedAt.HasValue || entry.ExpectedTitleCount is < 0))
             return new(StatusCodes.Status400BadRequest, "Invalid password import entries.");
 
         var incoming = entries.Select(entry => entry!).ToList();
-        var newEntriesByTitle = incoming.Where(entry => entry.ReplaceId is null)
-            .ToLookup(entry => ImportTitle(entry.Name), StringComparer.OrdinalIgnoreCase);
         var replacedIds = incoming.Where(entry => entry.ReplaceId.HasValue)
             .ToLookup(entry => entry.ReplaceId!.Value);
         if (replacedIds.Any(group => group.Count() > 1)) return new(StatusCodes.Status409Conflict, ImportConflict);
 
         await using var transaction = await LockTitleWritesAsync(organizationId, token);
+        var existingFolders = incoming.Any(entry => entry.FolderId.HasValue || entry.FolderPath?.Count > 0)
+            ? await Folders(organizationId).AsNoTracking().ToListAsync(token) : [];
+        var folderIds = existingFolders.Select(folder => folder.Id).ToHashSet();
+        if (incoming.Any(entry => entry.FolderId is { } id && !folderIds.Contains(id))) return InvalidFolder();
+        var folderIndex = existingFolders.ToLookup(folder => (folder.ParentId, ImportKey(folder.Name)))
+            .ToDictionary(group => group.Key, group => group.First().Id);
+        var pendingFolders = new List<PasswordFolder>();
+        Guid? Destination(ImportPasswordDto entry)
+        {
+            var parent = entry.FolderId;
+            foreach (var name in entry.FolderPath ?? [])
+            {
+                var key = (parent, ImportKey(name));
+                if (!folderIndex.TryGetValue(key, out var id))
+                {
+                    var folder = new PasswordFolder { OrganizationId = organizationId, ParentId = parent, Name = name.Trim() };
+                    pendingFolders.Add(folder);
+                    folderIndex[key] = id = folder.Id;
+                }
+                parent = id;
+            }
+            return parent;
+        }
+        var destinations = incoming.Select(Destination).ToArray();
+        var titles = incoming.Select((entry, index) => (FolderId: destinations[index], Title: ImportKey(entry.Name))).ToArray();
+        var newEntriesByTitle = titles.Where((_, index) => !incoming[index].ReplaceId.HasValue).ToLookup(title => title);
+
         // Check the organization's complete title set without exposing records hidden by item permissions.
-        var existingTitles = await db.Passwords.IgnoreQueryFilters().Where(item => item.OrganizationId == organizationId)
-            .Select(item => new { item.Id, item.Name }).ToListAsync(token);
-        var matches = existingTitles.ToLookup(item => ImportTitle(item.Name), StringComparer.OrdinalIgnoreCase);
+        var existingTitles = await db.Passwords.IgnoreQueryFilters().Where(item => item.OrganizationId == organizationId && item.DeletedAt == null)
+            .Select(item => new { item.Id, item.Name, item.FolderId }).ToListAsync(token);
+        var matches = existingTitles.ToLookup(item => (item.FolderId, Title: ImportKey(item.Name)));
         var conflicts = new List<int>();
         for (var index = 0; index < incoming.Count; index++)
         {
             var entry = incoming[index];
-            var title = ImportTitle(entry.Name);
+            var title = titles[index];
             var matchingEntries = matches[title];
             var existingCount = matchingEntries.Count();
             // The preview authorizes duplicate titles against a specific number of existing entries.
@@ -109,13 +144,16 @@ public sealed class PasswordVaultService(AppDbContext db, AppMapper mapper, ICur
             return new(StatusCodes.Status409Conflict, ImportConflict);
 
         var saved = new List<PasswordEntry>(incoming.Count);
-        foreach (var entry in incoming)
+        db.PasswordFolders.AddRange(pendingFolders);
+        for (var index = 0; index < incoming.Count; index++)
         {
+            var entry = incoming[index];
             var item = entry.ReplaceId is { } target
                 ? replacements[target]
                 : new PasswordEntry { OrganizationId = organizationId, Category = entry.Category };
             item.Name = entry.Name.Trim();
             item.Username = entry.Username;
+            item.FolderId = destinations[index];
             SetPassword(item, entry.Password);
             if (!entry.ReplaceId.HasValue) db.Passwords.Add(item);
             saved.Add(item);
@@ -139,6 +177,14 @@ public sealed class PasswordVaultService(AppDbContext db, AppMapper mapper, ICur
         if (item is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "passwords", true, item.Id)) return new(StatusCodes.Status403Forbidden);
         await using var transaction = await LockTitleWritesAsync(item.OrganizationId, token);
+        if (dto.SetFolder)
+        {
+            if (!await FolderExistsAsync(item.OrganizationId, dto.FolderId, token)) return InvalidFolder();
+            if (dto.FolderId is { } folder && folder != item.FolderId &&
+                !await userContext.HasPermissionAsync(item.OrganizationId, "passwords", resourceId: Guid.Empty))
+                return new(StatusCodes.Status403Forbidden);
+            item.FolderId = dto.FolderId;
+        }
         mapper.Update(dto, item);
         if (!string.IsNullOrEmpty(dto.Password))
             SetPassword(item, dto.Password);
@@ -157,6 +203,7 @@ public sealed class PasswordVaultService(AppDbContext db, AppMapper mapper, ICur
     }
 
     private static string ImportTitle(string title) => title.Trim().Normalize();
+    internal static string ImportKey(string title) => ImportTitle(title).ToUpperInvariant();
 
     private async Task<IDbContextTransaction?> LockTitleWritesAsync(Guid organizationId, CancellationToken token)
     {
@@ -186,8 +233,10 @@ public sealed class PasswordVaultService(AppDbContext db, AppMapper mapper, ICur
         var item = await db.Passwords.FirstOrDefaultAsync(candidate => candidate.Id == id, token);
         if (item is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "passwords", true, item.Id)) return new(StatusCodes.Status403Forbidden);
-        db.Passwords.Remove(item);
-        await db.SaveChangesAsync(token);
+        await using var transaction = await LockTitleWritesAsync(item.OrganizationId, token);
+        item.DeletedAt = DateTime.UtcNow;
+        try { await SaveVaultAsync(transaction, token); }
+        catch (DbUpdateConcurrencyException) { return VaultChanged(); }
         return new(StatusCodes.Status204NoContent);
     }
 

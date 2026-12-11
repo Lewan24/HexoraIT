@@ -4,7 +4,7 @@ import test from 'node:test'
 import { parsePasswordFile, passwordTitle } from '../src/lib/passwordImport.ts'
 import { randomPassword, randomPassphrase } from '../src/lib/passwordGenerator.ts'
 
-test('Bitwarden import extracts login credentials, preserves spaces in secrets, and ignores folders', () => {
+test('Bitwarden import extracts login credentials and their folders while preserving spaces in secrets', () => {
   const file = {
     encrypted: false,
     folders: [{ id: 'folder', name: 'Network' }],
@@ -16,7 +16,7 @@ test('Bitwarden import extracts login credentials, preserves spaces in secrets, 
     ],
   }
   assert.deepEqual(parsePasswordFile(JSON.stringify(file), 'json'), {
-    entries: [{ name: 'Admin VPN', username: '', password: ' sample ', row: 1 }],
+    entries: [{ name: 'Admin VPN', username: '', password: ' sample ', row: 1, folderPath: ['Network'] }],
     skipped: 2,
     invalidRows: [4],
   })
@@ -33,6 +33,32 @@ test('TXT import reads the last two fields as login and password and reports mal
     skipped: 0,
     invalidRows: [3],
   })
+})
+
+test('Bitwarden imports nested folder paths in JSON and CSV and preserves literal credentials', () => {
+  const json = JSON.stringify({
+    folders: [{ id: 'net', name: 'Firma / Sieć' }],
+    items: [
+      { type: 1, name: 'Router', folderId: 'net', login: { username: 'admin', password: ' pass, "quoted" ' } },
+      { type: 1, name: 'Unknown', folderId: 'missing', login: { password: 'invalid' } },
+    ],
+  })
+  const csv = 'folder,type,name,notes,login_username,login_password\r\n"Firma/Sieć",login,Router,"line 1\r\nline 2",admin," pass, ""quoted"" "\r\n'
+  for (const [file, format] of [[json, 'json'], [csv, 'csv']]) {
+    const result = parsePasswordFile(file, format)
+    assert.deepEqual(result.entries[0].folderPath, ['Firma', 'Sieć'])
+    assert.equal(result.entries[0].password, ' pass, "quoted" ')
+    assert.equal(result.entries.length, 1)
+  }
+  assert.deepEqual(parsePasswordFile(json, 'json').invalidRows, [2])
+})
+
+test('TXT can carry a folder path in a four-column tab-separated record', () => {
+  const result = parsePasswordFile('Firma/Sieć\tRouter główny\troot\t literal password \nCompany//Servers\tInvalid\tuser\tsecret', 'txt')
+  assert.deepEqual(result.entries, [{
+    row: 1, name: 'Router główny', username: 'root', password: ' literal password ', folderPath: ['Firma', 'Sieć'],
+  }])
+  assert.deepEqual(result.invalidRows, [2])
 })
 
 test('character generator includes chosen groups and respects exclusions', () => {

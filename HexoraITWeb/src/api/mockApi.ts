@@ -36,6 +36,7 @@ type DemoState = {
   memberships: Membership[]
   deletedOrganizationIds: string[]
   resources: Record<ResourceName, Entity[]>
+  passwordFolders?: Entity[]
   roles: Entity[]
   privateNotes?: Entity[]
   dashboards: Record<string, unknown>
@@ -1168,13 +1169,8 @@ async function request<T>(
     writeState(state)
     return { status: task.status } as T
   }
-  const revealMatch = route.match(/^\/passwords\/([^/]+)\/reveal$/)
-  if (revealMatch && method === "GET") {
-    const password = state.resources.passwords.find(
-      (item) => item.id === revealMatch[1],
-    )?.password
-    return String(password ?? "") as T
-  }
+  if (route === '/passwords' || route.startsWith('/passwords/'))
+    return demoPasswordVault(state, user, method, url, body) as T
   if (route === '/subnets/sync-assets' && method === 'POST') {
     const orgId = organizationId(url)
     if (!demoPermission(state, user, orgId, 'assets') || !demoPermission(state, user, orgId, 'networks')) throw new ApiError(403, 'Access forbidden.')
@@ -1297,7 +1293,7 @@ async function request<T>(
   }
 
   const resourceMatch = route.match(
-    /^\/(assets|passwords|subnets|licenses|contacts|contracts|plans|incidents|knowledge|projects|tasks|groups|warranties)(?:\/([^/]+))?(?:\/(star|document))?$/,
+    /^\/(assets|subnets|licenses|contacts|contracts|plans|incidents|knowledge|projects|tasks|groups|warranties)(?:\/([^/]+))?(?:\/(star|document))?$/,
   )
   if (resourceMatch) {
     const collection = resourceMatch[1]! as ResourceName
@@ -1329,15 +1325,9 @@ async function request<T>(
         organizationId: organizationId(url),
         updatedAt: now(),
         createdAt: now(),
-        strength: collection === "passwords" ? "strong" : body.strength,
       })
       items.push(created)
       writeState(state)
-      if (collection === "passwords") {
-        const { password: _password, ...publicEntry } = created
-        void _password
-        return publicEntry as T
-      }
       return created as T
     }
     const item = items.find((value) => value.id === entityId)
@@ -1371,6 +1361,213 @@ async function request<T>(
     501,
     `This operation is not available in demo mode: ${method} ${route}`,
   )
+}
+
+function demoPasswordVault(state: DemoState, user: DemoUser, method: string, url: URL, body: Record<string, unknown>) {
+  const [, , section, entryId, action] = url.pathname.split('/')
+  const scoped = !section || section === 'folders' || section === 'import' || (section === 'trash' && method === 'GET')
+  const orgId = scoped ? organizationId(url) : ''
+  const cutoff = Date.now() - 7 * 86400000
+  const current = state.resources.passwords
+  const records = current.filter(item => !item.deletedAt || Date.parse(String(item.deletedAt)) > cutoff)
+  if (records.length !== current.length) {
+    state.resources.passwords = records
+    writeState(state)
+  }
+  const allFolders = state.passwordFolders ??= []
+  const folders = allFolders.filter(folder => folder.organizationId === orgId)
+  const entries = records.filter(entry => entry.organizationId === orgId)
+  const readable = (entry: Entity) => demoPermission(state, user, String(entry.organizationId), 'passwords', false, entry.id)
+  const writable = (entry: Entity) => demoPermission(state, user, String(entry.organizationId), 'passwords', true, entry.id)
+  const moduleRead = demoPermission(state, user, orgId, 'passwords')
+  const moduleWrite = demoPermission(state, user, orgId, 'passwords', true)
+  const forbid = () => { throw new ApiError(403, 'Access forbidden.') }
+  const missing = () => { throw new ApiError(404, 'Demo item not found.') }
+  const publicEntry = ({ password, ...entry }: Entity) => {
+    void password
+    return entry
+  }
+  const key = (name: unknown) => String(name).trim().normalize().toUpperCase()
+  const validateFolder = (target: unknown, organization = orgId) => {
+    if (target != null && !allFolders.some(folder => folder.id === target && folder.organizationId === organization))
+      throw new ApiError(400, 'Invalid password folder destination.')
+    return target ?? null
+  }
+  const findSibling = (items: Entity[], parentId: unknown, name: unknown) =>
+    items.find(folder => (folder.parentId ?? null) === parentId && key(folder.name) === key(name))
+
+  if (section === 'folders') {
+    if (method === 'GET') {
+      if (moduleRead) return folders
+      const visible = new Set<string>()
+      for (const entry of entries.filter(readable)) {
+        let parent = folders.find(folder => folder.id === entry.folderId)
+        while (parent && !visible.has(parent.id)) {
+          visible.add(parent.id)
+          const ancestor = parent.parentId
+          parent = folders.find(folder => folder.id === ancestor)
+        }
+      }
+      return folders.filter(folder => visible.has(folder.id))
+    }
+    if (!moduleWrite) return forbid()
+    const folder = folders.find(candidate => candidate.id === entryId)
+    if (entryId && !folder) return missing()
+    if (method === 'PATCH' && action === 'move' && folder) {
+      const destination = validateFolder(body.folderId)
+      const visited = new Set<string>()
+      for (let ancestor = folders.find(candidate => candidate.id === destination); ancestor; ) {
+        if (ancestor.id === folder.id || visited.has(ancestor.id))
+          throw new ApiError(400, 'Invalid password folder destination.')
+        visited.add(ancestor.id)
+        const parent = ancestor.parentId
+        ancestor = folders.find(candidate => candidate.id === parent)
+      }
+      if (findSibling(folders.filter(candidate => candidate.id !== folder.id), destination, folder.name))
+        throw new ApiError(409, 'A password folder with this name already exists here.')
+      folder.parentId = destination
+      writeState(state)
+      return folder
+    }
+    if (method === 'POST' || method === 'PUT') {
+      const parentId = folder ? folder.parentId ?? null : validateFolder(body.parentId)
+      const name = typeof body.name === 'string' ? body.name.trim() : ''
+      if (!name || name.length > 200) throw new ApiError(400, 'Invalid password folder name.')
+      if (findSibling(folders.filter(candidate => candidate.id !== entryId), parentId, name))
+        throw new ApiError(409, 'A password folder with this name already exists here.')
+      const saved = folder ?? { id: id(), organizationId: orgId, parentId, name }
+      saved.name = name
+      if (!folder) allFolders.push(saved)
+      writeState(state)
+      return saved
+    }
+    if (method === 'DELETE' && folder) {
+      const destination = validateFolder(url.searchParams.get('destinationId'))
+      for (let ancestor = folders.find(candidate => candidate.id === destination); ancestor; ) {
+        if (ancestor.id === folder.id) throw new ApiError(400, 'Invalid password folder destination.')
+        const parent = ancestor.parentId
+        ancestor = folders.find(candidate => candidate.id === parent)
+      }
+      const contents = entries.filter(entry => entry.folderId === folder.id)
+      if (!contents.every(writable)) return forbid()
+      for (const entry of contents) entry.folderId = destination
+      const siblings = folders.filter(candidate => candidate.id !== folder.id && (candidate.parentId ?? null) === destination)
+      for (const child of folders.filter(candidate => candidate.parentId === folder.id)) {
+        const original = String(child.name)
+        for (let number = 2; findSibling(siblings, destination, child.name); number++) {
+          const suffix = ` (${number})`
+          child.name = original.slice(0, 200 - suffix.length) + suffix
+        }
+        child.parentId = destination
+        siblings.push(child)
+      }
+      state.passwordFolders = allFolders.filter(candidate => candidate.id !== folder.id)
+      writeState(state)
+      return
+    }
+  }
+
+  if (section === 'trash') {
+    if (method === 'GET') return entries.filter(entry => entry.deletedAt && readable(entry))
+      .sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt))).map(publicEntry)
+    if (method === 'POST' && action === 'restore') {
+      const entry = records.find(candidate => candidate.id === entryId && candidate.deletedAt && readable(candidate))
+      if (!entry) return missing()
+      if (!writable(entry)) return forbid()
+      entry.deletedAt = null
+      entry.updatedAt = now()
+      writeState(state)
+      return publicEntry(entry)
+    }
+  }
+
+  if (section === 'import' && method === 'POST') {
+    if (!moduleWrite) return forbid()
+    if (!Array.isArray(body) || !body.length || body.length > 5000) throw new ApiError(400, 'Invalid password import entries.')
+    const pending: Entity[] = []
+    const imported = (body as Record<string, unknown>[]).map(row => {
+      let parentId = validateFolder(row.folderId)
+      if (!Array.isArray(row.folderPath ?? [])) throw new ApiError(400, 'Invalid password folder destination.')
+      for (const name of (row.folderPath ?? []) as string[]) {
+        let folder = findSibling(folders, parentId, name) ?? findSibling(pending, parentId, name)
+        if (!folder) {
+          folder = { id: id(), organizationId: orgId, parentId, name }
+          pending.push(folder)
+        }
+        parentId = folder.id
+      }
+      const matches = entries.filter(entry => !entry.deletedAt && (entry.folderId ?? null) === parentId && key(entry.name) === key(row.name))
+      const replacement = matches.find(entry => entry.id === row.replaceId)
+      return { row, parentId, matches, replacement }
+    })
+    const added = new Map<string, number>()
+    const group = (parent: unknown, name: unknown) => JSON.stringify([parent, key(name)])
+    for (const { row, parentId } of imported) {
+      const title = group(parentId, row.name)
+      if (!row.replaceId) added.set(title, (added.get(title) ?? 0) + 1)
+    }
+    const replaced = new Set<string>()
+    const conflicts = imported.flatMap(({ row, parentId, matches, replacement }, index) => {
+      if (row.replaceId && (!replacement || replacement.updatedAt !== row.expectedUpdatedAt || replaced.has(replacement.id))) return [index]
+      if (replacement) replaced.add(replacement.id)
+      return (row.expectedTitleCount != null ? matches.length !== row.expectedTitleCount
+        : matches.length + (added.get(group(parentId, row.name)) ?? 0) > 1) ? [index] : []
+    })
+    if (conflicts.length) throw new ApiError(409, 'The vault contains conflicting entries. Review the preview and try again.', { entryIndices: conflicts })
+    if (!imported.every(({ replacement }) => !replacement || writable(replacement))) return forbid()
+    allFolders.push(...pending)
+    const saved = imported.map(({ row, parentId, replacement }) => {
+      const entry = replacement ?? { id: id(), organizationId: orgId, category: row.category, tags: [], starred: false, notes: '' }
+      Object.assign(entry, { name: row.name, username: row.username, password: row.password, folderId: parentId, strength: 'strong', updatedAt: now() })
+      if (!replacement) records.push(entry)
+      return publicEntry(entry)
+    })
+    if (records !== state.resources.passwords) state.resources.passwords = records
+    writeState(state)
+    return saved
+  }
+
+  if (!section && method === 'GET') return entries.filter(entry => !entry.deletedAt && readable(entry)).sort(compareDemoOrder).map(publicEntry)
+  if (!section && method === 'POST') {
+    if (!moduleWrite) return forbid()
+    const entry = { ...body, id: id(), organizationId: orgId, folderId: validateFolder(body.folderId), strength: 'strong', updatedAt: now() }
+    state.resources.passwords = [...records, entry]
+    writeState(state)
+    return publicEntry(entry)
+  }
+
+  const entry = records.find(candidate => candidate.id === section && !candidate.deletedAt && readable(candidate))
+  if (!entry) return missing()
+  if (method === 'GET' && entryId === 'reveal') return String(entry.password ?? '')
+  if (!writable(entry)) return forbid()
+  if (method === 'PATCH' && entryId === 'star') {
+    entry.starred = !entry.starred
+    writeState(state)
+    return { starred: entry.starred }
+  }
+  if (method === 'PATCH' && entryId === 'move') {
+    const folderId = validateFolder(body.folderId, entry.organizationId)
+    if (folderId && folderId !== entry.folderId && !demoPermission(state, user, String(entry.organizationId), 'passwords')) return forbid()
+    entry.folderId = folderId
+    entry.updatedAt = now()
+    writeState(state)
+    return publicEntry(entry)
+  }
+  if (method === 'PUT') {
+    const folderId = body.setFolder ? validateFolder(body.folderId, entry.organizationId) : entry.folderId
+    if (folderId && folderId !== entry.folderId && !demoPermission(state, user, String(entry.organizationId), 'passwords')) return forbid()
+    const { name, username, category, tags, notes, starred, password } = body
+    const metadata = { name, username, category, tags, notes, starred }
+    Object.assign(entry, metadata, { folderId, updatedAt: now(), ...(typeof password === 'string' && password !== '' && { password }) })
+    writeState(state)
+    return
+  }
+  if (method === 'DELETE') {
+    entry.deletedAt = now()
+    writeState(state)
+    return
+  }
+  return missing()
 }
 
 function fileRevision(file: Entity) {

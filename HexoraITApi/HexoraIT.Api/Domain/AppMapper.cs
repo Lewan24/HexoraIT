@@ -23,6 +23,7 @@ public sealed partial class AppMapper
     [MapperIgnoreTarget(nameof(PasswordEntry.EncryptedPassword))]
     public partial PasswordEntry Create(CreatePasswordDto source);
     [MapperIgnoreTarget(nameof(PasswordEntry.EncryptedPassword))]
+    [MapperIgnoreTarget(nameof(PasswordEntry.FolderId))]
     public partial void Update(UpdatePasswordDto source, PasswordEntry target);
 
     public partial IPEntryDto ToDto(IPEntry source);

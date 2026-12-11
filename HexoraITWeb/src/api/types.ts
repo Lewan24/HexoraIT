@@ -58,8 +58,16 @@ export interface Asset extends OrderedRecord {
 }
 
 export interface PasswordEntry extends OrderedRecord {
+  folderId?: string | null
+  deletedAt?: string | null
   id: string; name: string; username: string; category: string
   tags: string[]; updatedAt: string; strength: PasswordStrength; starred: boolean; notes: string
+}
+
+export interface PasswordFolder {
+  id: string
+  name: string
+  parentId: string | null
 }
 
 export interface IPEntry extends OrderedRecord { isAutoManaged?: boolean; id: string; ip: string; label: string; status: IPEntryStatus; assetId?: string; plainText?: string; notes: string }

@@ -16,7 +16,7 @@ public record CreateLicenseDto(
     [Range(0, int.MaxValue)] int SeatsUsed,
     DateOnly PurchaseDate,
     DateOnly ExpiryDate,
-    [Range(typeof(decimal), "-9999999999999999.99", "9999999999999999.99")] decimal Cost,
+    [Range(typeof(decimal), "-9999999999999999.99", "9999999999999999.99", ParseLimitsInInvariantCulture = true)] decimal Cost,
     [Required, StringLength(10)] string Currency,
     [StringLength(10000)] string LicenseKey,
     [StringLength(100000)] string Notes);
@@ -30,7 +30,7 @@ public record UpdateLicenseDto(
     [Range(0, int.MaxValue)] int SeatsUsed,
     DateOnly PurchaseDate,
     DateOnly ExpiryDate,
-    [Range(typeof(decimal), "-9999999999999999.99", "9999999999999999.99")] decimal Cost,
+    [Range(typeof(decimal), "-9999999999999999.99", "9999999999999999.99", ParseLimitsInInvariantCulture = true)] decimal Cost,
     [Required, StringLength(10)] string Currency,
     [StringLength(10000)] string LicenseKey,
     [StringLength(100000)] string Notes);

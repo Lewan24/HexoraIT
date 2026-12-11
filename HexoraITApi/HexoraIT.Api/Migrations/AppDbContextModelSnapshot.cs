@@ -1536,9 +1536,15 @@ namespace HexoraITApi.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<byte[]>("EncryptedPassword")
                         .IsRequired()
                         .HasColumnType("bytea");
+
+                    b.Property<Guid?>("FolderId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -1580,9 +1586,40 @@ namespace HexoraITApi.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DeletedAt")
+                        .HasFilter("\"DeletedAt\" IS NOT NULL");
+
+                    b.HasIndex("FolderId");
+
                     b.HasIndex("OrganizationId");
 
                     b.ToTable("Passwords");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.PasswordFolder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentId");
+
+                    b.HasIndex("OrganizationId", "ParentId");
+
+                    b.ToTable("PasswordFolders");
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.Plan", b =>
@@ -2407,6 +2444,11 @@ namespace HexoraITApi.Migrations
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.PasswordEntry", b =>
                 {
+                    b.HasOne("HexoraITApi.Domain.Entities.PasswordFolder", null)
+                        .WithMany()
+                        .HasForeignKey("FolderId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("HexoraITApi.Domain.Entities.Organization", "Organization")
                         .WithMany("Passwords")
                         .HasForeignKey("OrganizationId")
@@ -2414,6 +2456,20 @@ namespace HexoraITApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.PasswordFolder", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HexoraITApi.Domain.Entities.PasswordFolder", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.Plan", b =>

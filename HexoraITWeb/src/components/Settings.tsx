@@ -50,7 +50,7 @@ import type {
   OrganizationSummary,
 } from "../api/types"
 
-import type { View } from "../App"
+import type { NavigateWorkspace } from "../App"
 
 import OrganizationCreateModal from "./OrganizationCreateModal"
 import OrganizationArchiveButton from "./OrganizationArchiveButton"
@@ -60,6 +60,8 @@ import OrganizationDataTransfer from "./OrganizationDataTransfer"
 import OrganizationActivity from "./OrganizationActivity"
 import { config } from "../../config"
 import { resetDemoData } from "../demo"
+
+import { closeWorkspacePanel, openWorkspacePanel, useWorkspaceParam } from "../lib/workspaceHistory"
 
 type Section = "activity" | "data-transfer" | "customization" | "profile" | "organizations" | "roles" | "appearance" | "security" | "notifications" | "about"
 
@@ -818,7 +820,7 @@ function ProfileSection() {
   )
 }
 
-function OrganizationsSection({ navigate }: { navigate: (v: View) => void }) {
+function OrganizationsSection({ navigate }: { navigate: NavigateWorkspace }) {
   useLocale()
 
   const {
@@ -981,13 +983,13 @@ function OrganizationsSection({ navigate }: { navigate: (v: View) => void }) {
                 </div>
                 <div className="flex gap-1 flex-shrink-0 flex-wrap">
                   <OrganizationArchiveButton org={org} onChanged={() => { if (currentOrg?.id === org.id && !org.isArchived) navigate('home') }} />
-                  {canManage && !org.isArchived && <button data-context-action={tr('Customize organization')} onClick={() => { switchOrg(org.id); navigate('organization-customization') }} className="rounded-lg border border-blue-500/20 px-2.5 py-1.5 text-xs text-blue-400">{tr('Customize organization')}</button>}
+                  {canManage && !org.isArchived && <button data-context-action={tr('Customize organization')} onClick={() => { switchOrg(org.id); navigate('organization-customization', undefined, { organizationId: org.id }) }} className="rounded-lg border border-blue-500/20 px-2.5 py-1.5 text-xs text-blue-400">{tr('Customize organization')}</button>}
                   {!org.isArchived && currentOrg?.id !== org.id && (
                     <button
                       data-context-action={tr("Switch")}
                       onClick={() => {
                         switchOrg(org.id)
-                        navigate("dashboard")
+                        navigate("dashboard", undefined, { organizationId: org.id })
                         toast(
                           tr("Switched to {{value1}}", { value1: org.name }),
                           "info",
@@ -1542,7 +1544,7 @@ function AboutSection() {
 export default function Settings({
   navigate,
 }: {
-  navigate: (v: View) => void
+  navigate: NavigateWorkspace
 }) {
   useLocale()
 
@@ -1554,11 +1556,10 @@ export default function Settings({
   const canViewActivity = !!currentOrg && !isClient && !!access?.canManageRoles
   const canCustomize = !!currentOrg && !currentOrg.isArchived && ["Owner", "Admin"].includes(currentOrg.role)
 
-  const [active, setActive] = useState<Section>("profile")
-
-  const [mobileSection, setMobileSection] = useState(false)
-
-  const activeSection = SECTIONS.find((s) => s.id === active)!
+  const [section] = useWorkspaceParam('section')
+  const activeSection = SECTIONS.find(s => s.id === section) ?? SECTIONS[0]!
+  const active = activeSection.id
+  const mobileSection = section !== null
 
   const content = () => {
     switch (
@@ -1621,10 +1622,7 @@ export default function Settings({
             ).map((s) => (
               <button
                 key={s.id}
-                onClick={() => {
-                  setActive(s.id)
-                  setMobileSection(true)
-                }}
+                onClick={() => openWorkspacePanel('section', s.id)}
                 className={`w-full flex items-center justify-between px-4 py-3 text-sm border-b border-edge-subtle last:border-0 transition-colors text-left group
                   ${
                     active === s.id
@@ -1663,7 +1661,7 @@ export default function Settings({
           } md:block`}
         >
           <button
-            onClick={() => setMobileSection(false)}
+            onClick={() => closeWorkspacePanel('section')}
             className="md:hidden flex items-center gap-2 text-xs text-blue-400 mb-3 hover:text-blue-300 transition-colors"
           >
             {tr("← Back to settings")}{" "}

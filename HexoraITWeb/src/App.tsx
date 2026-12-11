@@ -1,6 +1,6 @@
 import { auditApi } from './api/audit'
 import { tr, useLocale } from './i18n'
-import { lazy, Suspense, useState, useEffect, useRef } from 'react'
+import { lazy, Suspense, useState, useEffect, useRef, type ReactNode } from 'react'
 import { AuthProvider } from './context/AuthContext'
 import { AppProvider } from './context/AppProvider'
 import Login from './components/Login'
@@ -11,6 +11,7 @@ import { useApp } from './context/useApp'
 import PermissionGate from './components/PermissionGate'
 import ItemContextMenu from './components/ui/ItemContextMenu'
 import type { ContextResource } from './components/ui/contextItems'
+import { changeWorkspaceLocation, readWorkspaceView, useWorkspaceLocation, type View } from './lib/workspaceHistory'
 
 const AuditStudio = lazy(() => import('./components/AuditStudio'))
 const OrganizationAuditHistory = lazy(() => import('./components/OrganizationAuditHistory'))
@@ -39,11 +40,8 @@ const PrivateNotes = lazy(() => import('./components/PrivateNotes'))
 const ClientReports = lazy(() => import('./components/ClientReports'))
 const UserGuide = lazy(() => import('./components/UserGuide'))
 
-export type View =
-  | 'home' | 'audit-studio' | 'audit-history' | 'organization-documentation' | 'organization-customization' | 'dashboard' | 'assets' | 'asset-detail' | 'passwords' | 'files'
-  | 'networks' | 'licenses' | 'contacts' | 'contracts' | 'operations'
-  | 'plans' | 'incidents' | 'knowledge' | 'tasks' | 'settings'
-  | 'groups' | 'warranty' | 'diagram' | 'adminpanel' | 'private-notes' | 'reports' | 'help'
+export type { View } from './lib/workspaceHistory'
+export type NavigateWorkspace = (view: View, id?: string, options?: { organizationId?: string; replace?: boolean }) => void
 
 const AUDIT_PATH = `${import.meta.env.BASE_URL}audyt`
 const isAuditPath = (path: string) => path === AUDIT_PATH || path === AUDIT_PATH + '/'
@@ -51,50 +49,54 @@ const isAuditPath = (path: string) => path === AUDIT_PATH || path === AUDIT_PATH
 function AuthenticatedApp() {
   useLocale()
   const { logout, user } = useAuth()
-  const [view, setView] = useState<View>(user?.systemRole === 'Client' ? 'reports' : 'home')
-  const [auditPage, setAuditPage] = useState<'unopened' | 'active' | 'retained'>(() =>
-    isAuditPath(window.location.pathname) ? 'active' : 'unopened')
-  const returningFromAudit = useRef(false)
-  const inAudit = auditPage === 'active'
-  const activeView = inAudit ? 'audit-studio' : view
+  const url = useWorkspaceLocation()
+  const fallback = user?.systemRole === 'Client' ? 'reports' : 'home'
+  const view = readWorkspaceView(url, AUDIT_PATH, fallback)
+  const inAudit = view === 'audit-studio'
+  const [auditOpened, setAuditOpened] = useState(inAudit)
+  if (inAudit && !auditOpened) setAuditOpened(true)
+  const organizationId = url.searchParams.get('org')
   const draftRequest = useRef(0)
   const [operationDraft, setOperationDraft] = useState<{ organizationId: string; resources: ContextResource[]; request: number }>()
-  const [selectedAssetId, setSelectedAssetId] = useState<string | null>(null)
 
   useEffect(() => {
-    const syncAuditPath = () => {
-      returningFromAudit.current = false
-      setAuditPage(previous => isAuditPath(window.location.pathname) ? 'active' : previous === 'unopened' ? 'unopened' : 'retained')
-    }
-    window.addEventListener('popstate', syncAuditPath)
-    return () => window.removeEventListener('popstate', syncAuditPath)
+    const clearDraft = () => setOperationDraft(undefined)
+    window.addEventListener('popstate', clearDraft)
+    return () => window.removeEventListener('popstate', clearDraft)
   }, [])
 
+  const returningFromAudit = useRef(false)
+  useEffect(() => { if (!inAudit) returningFromAudit.current = false }, [inAudit])
   const leaveAudit = () => {
     if (returningFromAudit.current) return
     if (window.history.state?.enteredFromHexora) {
       returningFromAudit.current = true
       window.history.back()
     } else {
-      window.history.replaceState(null, '', import.meta.env.BASE_URL)
-      setAuditPage('retained')
+      changeWorkspaceLocation(new URL(import.meta.env.BASE_URL, url), { replace: true })
     }
   }
 
-  const navigate = (v: View, id?: string) => {
-    if (v === 'audit-studio') {
-      if (!isAuditPath(window.location.pathname)) {
-        auditApi.report('navigation', AUDIT_PATH)
-        window.history.pushState({ enteredFromHexora: true }, '', AUDIT_PATH)
-        setAuditPage('active')
-      }
-      return
+  const navigate: NavigateWorkspace = (v, id, options) => {
+    const next = new URL(v === 'audit-studio' ? AUDIT_PATH : import.meta.env.BASE_URL, url)
+    if (v !== 'audit-studio' && v !== fallback) next.searchParams.set('view', v)
+    if (v === 'asset-detail') {
+      const asset = id ?? (view === 'asset-detail' ? url.searchParams.get('item') : null)
+      if (asset) next.searchParams.set('item', asset)
     }
-    auditApi.report('navigation', '/' + v)
+    if (v !== 'home' && v !== 'help' && v !== 'adminpanel') {
+      let org = organizationId
+      try { org = localStorage.getItem('current_org_id') || org } catch { /* use the current route */ }
+      org = options?.organizationId ?? org
+      if (org) next.searchParams.set('org', org)
+    }
+    if (next.href === url.href) return
+    auditApi.report('navigation', v === 'audit-studio' ? AUDIT_PATH : '/' + v)
     setOperationDraft(undefined)
-    if (inAudit) leaveAudit()
-    setView(v)
-    if (id !== undefined) setSelectedAssetId(id)
+    changeWorkspaceLocation(next, {
+      state: v === 'audit-studio' && !inAudit ? { enteredFromHexora: true } : null,
+      replace: options?.replace,
+    })
   }
 
   const content = (() => {
@@ -107,7 +109,7 @@ function AuthenticatedApp() {
       case 'reports': return <ClientReports />
       case 'dashboard':    return <Dashboard navigate={navigate} />
       case 'assets':       return <AssetInventory navigate={navigate} />
-      case 'asset-detail': return <AssetDetails assetId={selectedAssetId} navigate={navigate} />
+      case 'asset-detail': return <AssetDetails assetId={url.searchParams.get('item')} navigate={navigate} />
       case 'passwords':    return <PasswordVault />
       case 'private-notes': return <PrivateNotes />
       case 'files': return <FileExplorer />
@@ -130,10 +132,9 @@ function AuthenticatedApp() {
   })()
 
   return (
-    <AppProvider loadOrganizationData={['dashboard', 'assets', 'asset-detail', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'operations'].includes(activeView)}>
-      <OrganizationLifecycleRedirect view={activeView} navigate={navigate} />
+    <AppProvider loadOrganizationData={['dashboard', 'assets', 'asset-detail', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'operations'].includes(view)}>
       {/* Keep Studio mounted on return so pending local saves can finish. */}
-      {auditPage !== 'unopened' && <div hidden={!inAudit}>
+      {auditOpened && <div hidden={!inAudit}>
         <Suspense fallback={(
           <div className="flex h-dvh items-center justify-center bg-navy-950">
             <span className="text-xs font-mono text-ink-muted">{tr('loading...')}</span>
@@ -142,6 +143,8 @@ function AuthenticatedApp() {
           <AuditStudio onBack={leaveAudit} onHistory={() => navigate('audit-history')} />
         </Suspense>
       </div>}
+      <OrganizationHistory organizationId={organizationId}>
+      <OrganizationLifecycleRedirect view={view} navigate={next => navigate(next, undefined, { replace: true })} />
       {!inAudit && <ItemContextMenu onCreate={(organizationId, resources) => {
         navigate('operations')
         setOperationDraft({ organizationId, resources, request: ++draftRequest.current })
@@ -158,9 +161,26 @@ function AuthenticatedApp() {
           </PermissionGate>
         </Layout>
       </ItemContextMenu>}
+      </OrganizationHistory>
       <ToastContainer/>
     </AppProvider>
   )
+}
+
+function OrganizationHistory({ organizationId, children }: { organizationId: string | null; children: ReactNode }) {
+  const { currentOrg, orgs, orgsLoading, switchOrg } = useApp()
+  const requested = orgs.find(org => org.id === organizationId)
+  useEffect(() => {
+    if (requested && !requested.isArchived && requested.id !== currentOrg?.id) switchOrg(requested.id)
+  }, [requested, currentOrg?.id, switchOrg])
+
+  if (!organizationId || organizationId === currentOrg?.id) return children
+  if (orgsLoading || (requested && !requested.isArchived))
+    return <p role="status" className="p-6 text-sm text-ink-muted">{tr('Loading organization permissions…')}</p>
+  return <div className="space-y-3 p-6 text-sm">
+    <p role="alert">{tr('Access forbidden')}</p>
+    <a href={import.meta.env.BASE_URL} className="text-ink-link">{tr('All organizations')}</a>
+  </div>
 }
 
 function OrganizationLifecycleRedirect({ view, navigate }: { view: View; navigate: (view: View) => void }) {

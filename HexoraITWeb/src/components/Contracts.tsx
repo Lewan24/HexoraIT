@@ -290,10 +290,9 @@ export default function Contracts() {
   const { contracts, isLoading, addContract, uploadContractDocument, updateContract, deleteContract, toggleStarContract, toast, canWrite } = useApp()
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<ContractStatus | 'All'>('All')
-  const [selectedId, setSelectedId] = useState<string | null>(
-    () => contracts[0]?.id ?? null
-  )
-  const [mobileDetailOpen, setMobileDetailOpen] = useState(false)
+  const { selectedId: routeId, mobileDetailOpen, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
+  const [savedId, setSavedId] = useState<string | null>(null)
+  const selectedId = routeId ?? savedId
   const [modal, setModal] = useState<{ open: boolean; initial?: Contract }>({ open: false })
   const savedContract = useRef<Contract | null>(null)
   const [catOpen, setCatOpen] = useState(false)
@@ -324,7 +323,7 @@ export default function Contracts() {
     }
     // Retain the server ID after partial success so retries never create duplicates.
     savedContract.current = saved
-    setSelectedId(saved.id)
+    setSavedId(saved.id)
     if (pendingFile) {
       try {
         savedContract.current = await uploadContractDocument(saved.id, pendingFile)
@@ -339,8 +338,8 @@ export default function Contracts() {
 
   const handleDelete = async (id: string) => {
     await deleteContract(id)
-    if (activeSelectedId === id) setSelectedId(filtered.find(c => c.id !== id)?.id ?? null)
-    setMobileDetailOpen(false)
+    if (savedId === id) setSavedId(null)
+    removeRecord(id)
   }
 
   if (isLoading) {
@@ -438,7 +437,7 @@ export default function Contracts() {
                   const sc = STATUS_CONFIG[c.status]
                   return (
                     <tr key={c.id} {...contextItem('contracts', c.id, c.name, { open: tr('Open details') })}
-                      onClick={() => { setSelectedId(c.id); setMobileDetailOpen(true) }}
+                      onClick={() => openRecord(c.id)}
                       className={`cursor-pointer hover:bg-navy-700/50 transition-colors ${activeSelectedId === c.id ? 'bg-navy-700/70 border-l-2 border-l-blue-500' : ''}`}>
                       <td className="px-4 py-3">
                         {canWrite('contracts', c.id) && <>
@@ -479,7 +478,7 @@ export default function Contracts() {
         {/* Detail */}
         <div className={`lg:col-span-2 ${mobileDetailOpen ? 'block' : 'hidden lg:block'}`}>
           {mobileDetailOpen && (
-            <button onClick={() => setMobileDetailOpen(false)}
+            <button onClick={closeRecord}
               className="lg:hidden flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 mb-3 transition-colors">
               <ArrowLeft size={14} />  {tr("Back to contracts")} </button>
           )}
@@ -508,3 +507,4 @@ export default function Contracts() {
     </div>
   )
 }
+import { useWorkspaceRecord } from '../lib/workspaceHistory'

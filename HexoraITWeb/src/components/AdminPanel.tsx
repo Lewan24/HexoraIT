@@ -336,12 +336,14 @@ function EmailConfiguration() {
 
 export default function AdminPanel() {
   useLocale()
-  const [tab, setTab] = useState<'users' | 'audit' | 'email'>('users')
+  const [section, setSection] = useWorkspaceParam('section')
+  const tab = section === 'audit' || section === 'email' ? section : 'users'
   return <div>
     <div className="mb-6"><h1 className="workspace-title">{tr('Administration')}</h1><p className="mt-1 text-sm text-ink-muted">{tr('Manage access and investigate security activity.')}</p></div>
     <div className="mb-6 inline-flex flex-wrap gap-1 rounded-xl border border-edge-subtle bg-navy-800 p-1" role="tablist" aria-label={tr('Administration')}>
-      {(['users', 'audit', 'email'] as const).map(value => <button key={value} id={`tab-${value}`} aria-controls={`panel-${value}`} role="tab" aria-selected={tab === value} onClick={() => setTab(value)} className={`rounded-lg px-3 py-2.5 text-xs font-medium transition-colors sm:px-5 ${tab === value ? 'bg-blue-500/15 text-blue-400 shadow-sm' : 'text-ink-muted hover:text-ink-primary'}`}>{tr(value === 'users' ? 'Users' : value === 'audit' ? 'Security audit' : 'Email service')}</button>)}
+      {(['users', 'audit', 'email'] as const).map(value => <button key={value} id={`tab-${value}`} aria-controls={`panel-${value}`} role="tab" aria-selected={tab === value} onClick={() => setSection(value === 'users' ? null : value)} className={`rounded-lg px-3 py-2.5 text-xs font-medium transition-colors sm:px-5 ${tab === value ? 'bg-blue-500/15 text-blue-400 shadow-sm' : 'text-ink-muted hover:text-ink-primary'}`}>{tr(value === 'users' ? 'Users' : value === 'audit' ? 'Security audit' : 'Email service')}</button>)}
     </div>
     <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>{tab === 'audit' ? <AuditLog /> : tab === 'email' ? <EmailConfiguration /> : <UserManagement />}</div>
   </div>
 }
+import { useWorkspaceParam } from '../lib/workspaceHistory'

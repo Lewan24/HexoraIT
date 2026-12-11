@@ -47,6 +47,7 @@ internal static class ArchiveSelection
             {
                 case "networks": await Load("networks"); await Load("ip-entries"); break;
                 case "diagram": await Load("diagram-nodes"); await Load("diagram-edges"); break;
+                case "passwords": await Load("password-folders"); await Load("passwords"); break;
                 case "files": await Load("files", request.FileIds); if (request.FileIds is null) await Load("folders"); break;
                 default: await Load(section); break;
             }

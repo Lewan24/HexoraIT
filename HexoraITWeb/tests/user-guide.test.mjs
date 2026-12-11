@@ -10,6 +10,7 @@ async function renderGuide(role) {
   const source = read('../src/components/UserGuide.tsx')
     .replace("import manual from '../content/instrukcja-obslugi.md?raw'", `const manual = ${JSON.stringify(read('../src/content/instrukcja-obslugi.md'))}`)
     .replace("import { useAuth } from '../context/useAuth'", `const useAuth = () => ({ user: { systemRole: '${role}' } })`)
+    .replace("import { useWorkspaceParam } from '../lib/workspaceHistory'", "const useWorkspaceParam = () => [null, () => {}]")
     .replace("import './UserGuide.css'", '')
     .replace("from 'react'", `from '${import.meta.resolve('react')}'`)
     .replace("from 'lucide-react'", `from '${import.meta.resolve('lucide-react')}'`)

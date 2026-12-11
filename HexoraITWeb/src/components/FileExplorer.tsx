@@ -15,6 +15,7 @@ import { getPreviewKind, formatFileSize } from '../lib/filePreview'
 import FilePreviewModal from './FilePreviewModal'
 import type { FileFolder, StoredFile } from '../api/types'
 import { ApiError } from '../api/http'
+import { closeWorkspacePanel, openWorkspacePanel, updateWorkspaceParams, useWorkspaceParam } from '../lib/workspaceHistory'
 
 function iconFor(file: StoredFile) {
   const kind = getPreviewKind(file.name, file.mimeType)
@@ -39,7 +40,12 @@ export default function FileExplorer({ networkProjects = false }: { networkProje
 function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) {
   useLocale()
   const { currentOrg, toast, canWrite } = useApp()
-  const [breadcrumbs, setBreadcrumbs] = useState<Crumb[]>([{ id: undefined, name: 'Files' }])
+  const [pathParam] = useWorkspaceParam('path')
+  const [previewId] = useWorkspaceParam('file')
+  const folderPath = networkProjects ? '' : pathParam ?? ''
+  const ancestorIds = folderPath ? folderPath.split('/').filter(Boolean) : []
+  const currentFolderId = ancestorIds.at(-1)
+  const [folderHistory, setFolderHistory] = useState<{ path: string; crumbs: Crumb[] }>({ path: '', crumbs: [] })
   const [folders, setFolders] = useState<FileFolder[]>([])
   const [files, setFiles] = useState<StoredFile[]>([])
   const [loading, setLoading] = useState(true)
@@ -52,7 +58,6 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
   const [menuOpenId, setMenuOpenId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'file' | 'folder'; id: string; name: string } | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [previewFile, setPreviewFile] = useState<StoredFile | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const replacementInputRef = useRef<HTMLInputElement>(null)
   const replacementTarget = useRef<StoredFile | null>(null)
@@ -62,40 +67,69 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
   const [renaming, setRenaming] = useState(false)
   const [moveTarget, setMoveTarget] = useState<{ type: 'file' | 'folder'; id: string; name: string; currentFolderId?: string } | null>(null)
 
-  const currentFolderId = breadcrumbs[breadcrumbs.length - 1]?.id
+  const request = useRef(0)
+  const invalidateRequest = useCallback(() => { request.current++ }, [])
+  const previewFile = files.find(file => file.id === previewId)
+  const breadcrumbs = [{ id: undefined, name: 'Files' }, ...(folderHistory.path === folderPath ? folderHistory.crumbs : [])]
   const canCreate = canWrite('files')
 
   const load = useCallback(async () => {
     if (!currentOrg) return
+    if (!networkProjects && (new URL(window.location.href).searchParams.get('path') ?? '') !== folderPath) return
+    const version = ++request.current
     setLoading(true)
     setLoadFailed(false)
     try {
-      const [f, fl] = await Promise.all([
-        networkProjects ? Promise.resolve([]) : filesApi.getFolders(currentOrg.id, currentFolderId),
-        filesApi.getFiles(currentOrg.id, currentFolderId, networkProjects),
+      const trail = folderPath ? folderPath.split('/').filter(Boolean) : []
+      if (trail.length > 100) {
+        setLoadFailed(true)
+        return
+      }
+      const requestedFolderId = trail.at(-1)
+      const [f, fl, ancestors] = await Promise.all([
+        networkProjects ? Promise.resolve([]) : filesApi.getFolders(currentOrg.id, requestedFolderId),
+        filesApi.getFiles(currentOrg.id, requestedFolderId, networkProjects),
+        Promise.all(trail.map((_, index) => filesApi.getFolders(currentOrg.id, trail[index - 1]))),
       ])
+      if (request.current !== version) return
+      const crumbs = trail.flatMap((id, index) => {
+        const folder = ancestors[index]?.find(item => item.id === id)
+        return folder ? [{ id, name: folder.name }] : []
+      })
+      if (crumbs.length !== trail.length) {
+        setFolders([])
+        setFiles([])
+        setLoadFailed(true)
+        return
+      }
+      setFolderHistory({ path: folderPath, crumbs })
       setFolders(f)
       setFiles(fl)
     } catch {
-      if (networkProjects) setLoadFailed(true)
-      else toast(tr("Failed to load files"), 'error')
+      if (request.current !== version) return
+      setLoadFailed(true)
+      if (!networkProjects) toast(tr("Failed to load files"), 'error')
     } finally {
-      setLoading(false)
+      if (request.current === version) setLoading(false)
     }
-  }, [currentOrg, currentFolderId, networkProjects, toast])
+  }, [currentOrg, folderPath, networkProjects, toast, setFiles, setFolders, setFolderHistory, setLoadFailed, setLoading])
 
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void load() }, [load])
+  useEffect(() => { void load(); return invalidateRequest }, [load, invalidateRequest])
   useEffect(() => {
     const refresh = (event: Event) => { const detail = (event as CustomEvent).detail; if (detail?.organizationId === currentOrg?.id && ['files', 'folders'].includes(detail.resource)) void load() }
     window.addEventListener('organization-record-order-changed', refresh)
     return () => window.removeEventListener('organization-record-order-changed', refresh)
   }, [load, currentOrg?.id])
 
-  const openFolder = (folder: FileFolder) => setBreadcrumbs(prev => [...prev, { id: folder.id, name: folder.name }])
-  const jumpTo = (index: number) => setBreadcrumbs(prev => prev.slice(0, index + 1))
+  const openFolder = (folder: FileFolder) => {
+    if (folderHistory.path === folderPath && !ancestorIds.includes(folder.id))
+      updateWorkspaceParams({ path: [...ancestorIds, folder.id].join('/'), file: null })
+  }
+  const jumpTo = (index: number) => updateWorkspaceParams({ path: ancestorIds.slice(0, index).join('/'), file: null })
+  const openPreview = (file: StoredFile) => openWorkspacePanel('file', file.id)
 
-  const handleUpload = useCallback(async (fileList: FileList | File[]) => {
+  const handleUpload = async (fileList: FileList | File[]) => {
     if (uploading || !currentOrg || !canCreate)
         return
 
@@ -138,7 +172,7 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
 
     await load()
     setUploading(false)
-  }, [uploading, currentOrg, canCreate, previewFile, toast, load, currentFolderId, networkProjects])
+  }
 
   const handleReplace = async (file: File) => {
     const target = replacementTarget.current
@@ -296,7 +330,7 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
         </div>
       )}
 
-      {loading ? (
+      {(loading || (!loadFailed && folderHistory.path !== folderPath)) ? (
         <div className="flex items-center justify-center py-20"><Loader2 size={20} className="animate-spin text-ink-muted" /></div>
       ) : loadFailed ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-edge-default bg-navy-800 p-4 text-sm">
@@ -354,7 +388,7 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
                   className={`w-full flex flex-col items-center gap-2 p-3 sm:p-4 rounded-xl bg-navy-800 border border-edge-subtle transition-colors ${previewable ? 'hover:border-edge-strong hover:bg-navy-750' : 'cursor-default'}`}>
                   <div className="flex justify-center order-1">
                     {previewable && (
-                      <button data-context-action={tr("Preview")} onClick={() => setPreviewFile(file)} title={tr("Preview")}
+                      <button data-context-action={tr("Preview")} onClick={() => openPreview(file)} title={tr("Preview")}
                       className="cursor-pointer p-2 rounded-lg text-ink-muted hover:text-blue-400 hover:bg-navy-700 transition transition-all hover:scale-[1.4]">
                         <Eye size={13} className='text-green-500' />
                       </button>
@@ -380,7 +414,7 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
                     </button>}
                   </div>
 
-                  <div onClick={previewable ? () => setPreviewFile(file) : undefined} className={`flex w-full flex-col items-center justify-center gap-2 ${previewable ? 'cursor-pointer' : ''}`}>
+                  <div onClick={previewable ? () => openPreview(file) : undefined} className={`flex w-full flex-col items-center justify-center gap-2 ${previewable ? 'cursor-pointer' : ''}`}>
                     {networkProjects ? <FileCode size={18} className="text-blue-400" aria-hidden="true" /> : iconFor(file)}
                     <p className="text-xs text-ink-primary truncate w-full text-center px-1"><RecordIndex index={file.sortIndex} />{file.name}</p>
                     <p className="text-xs tabular-nums text-ink-muted">{formatFileSize(file.size)}</p>
@@ -465,10 +499,9 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
       )}
 
       {previewFile && <FilePreviewModal key={previewFile.id} file={previewFile} canEdit={canWrite('files', previewFile.id)}
-        onClose={() => setPreviewFile(null)}
+        onClose={() => closeWorkspacePanel('file')}
         onSaved={updated => {
           setFiles(items => items.map(item => item.id === updated.id ? updated : item))
-          setPreviewFile(updated)
           toast(tr('File updated'))
         }} />}
     </div>

@@ -348,6 +348,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
   // ── Passwords ──
   const addPassword = useCallback(async (p: Omit<PasswordEntry, 'id' | 'updatedAt' | 'strength'> & { password: string }) => {
     const created = await guarded(() => passwordsApi.create(currentOrgId, p), 'Failed to save password')
+    if (currentOrgRef.current !== currentOrgId) return
     setData(d => ({ ...d, passwords: [created, ...d.passwords] }))
     toast(tr("Password \"{{value1}}\" saved", { value1: p.name }))
   }, [currentOrgId, guarded, toast])
@@ -367,7 +368,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
   }, [currentOrgId, toast])
 
   const updatePassword = useCallback(async ({ password, ...entry }: PasswordEntry & { password?: string }) => {
-    await guarded(() => passwordsApi.update(entry.id, { ...entry, password }), 'Failed to update password')
+    await guarded(() => passwordsApi.update(entry.id, { ...entry, password, setFolder: true }), 'Failed to update password')
     if (currentOrgRef.current !== currentOrgId) return
     setData(d => ({ ...d, passwords: d.passwords.map(x => x.id === entry.id ? { ...x, ...entry } : x) }))
     try { await reloadPasswords() } catch { toast(tr('Failed to reload passwords'), 'error') }
@@ -377,9 +378,10 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
   const deletePassword = useCallback(async (id: string) => {
     const name = data.passwords.find(p => p.id === id)?.name
     await guarded(() => passwordsApi.delete(id), 'Failed to delete password')
+    if (currentOrgRef.current !== currentOrgId) return
     setData(d => ({ ...d, passwords: d.passwords.filter(p => p.id !== id) }))
-    toast(tr("Password \"{{value1}}\" deleted", { value1: name }), 'info')
-  }, [data.passwords, guarded, toast])
+    toast(tr('Password “{{name}}” moved to trash', { name }), 'info')
+  }, [currentOrgId, data.passwords, guarded, toast])
 
   const toggleStarPassword = useCallback(async (id: string) => {
     const { starred } = await guarded(() => passwordsApi.toggleStar(id), 'Failed to update password')

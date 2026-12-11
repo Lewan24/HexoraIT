@@ -4,6 +4,7 @@ using HexoraITApi.Application;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace HexoraIT.Tests.Application;
@@ -102,6 +103,135 @@ public sealed class SecureDocumentServiceTests : IDisposable
 
         var (_, readOnly) = _fixture.SeedUserWithOrg(OrgRole.ReadOnly);
         (await service.ImportAsync(readOnly.Id, [entry])).StatusCode.Should().Be(StatusCodes.Status403Forbidden);
+    }
+
+    [Fact]
+    public async Task PasswordFolders_ReparentEntriesAndChildrenWithoutDeletingSecrets()
+    {
+        var (owner, org) = _fixture.SeedUserWithOrg();
+        var service = Passwords();
+        var source = (await service.CreateFolderAsync(org.Id, new("Source", null))).Value.Should().BeOfType<PasswordFolderDto>().Subject;
+        var child = (await service.CreateFolderAsync(org.Id, new("Nested", source.Id))).Value.Should().BeOfType<PasswordFolderDto>().Subject;
+        var target = (await service.CreateFolderAsync(org.Id, new("Target", null))).Value.Should().BeOfType<PasswordFolderDto>().Subject;
+        await service.CreateFolderAsync(org.Id, new("Nested", target.Id));
+        var direct = (await service.CreateAsync(org.Id, Password("direct secret") with { FolderId = source.Id })).Value.Should().BeOfType<PasswordListDto>().Subject;
+        var nested = (await service.CreateAsync(org.Id, Password("nested secret") with { FolderId = child.Id })).Value.Should().BeOfType<PasswordListDto>().Subject;
+        var (_, foreign) = _fixture.SeedUserWithOrg();
+        var foreignFolder = (await service.CreateFolderAsync(foreign.Id, new("Foreign", null))).Value.Should().BeOfType<PasswordFolderDto>().Subject;
+        _fixture.ActAs(owner.Id);
+
+        (await service.DeleteFolderAsync(org.Id, source.Id, child.Id)).StatusCode.Should().Be(400);
+        (await service.DeleteFolderAsync(org.Id, source.Id, foreignFolder.Id)).StatusCode.Should().Be(400);
+        (await service.CreateAsync(org.Id, Password("wrong") with { FolderId = foreignFolder.Id })).StatusCode.Should().Be(400);
+        (await service.DeleteFolderAsync(org.Id, source.Id, target.Id)).StatusCode.Should().Be(204);
+        var folders = (await service.GetFoldersAsync(org.Id)).Value.Should().BeOfType<List<PasswordFolderDto>>().Subject;
+        folders.Should().NotContain(folder => folder.Id == source.Id);
+        folders.Should().Contain(folder => folder.Id == child.Id && folder.ParentId == target.Id && folder.Name == "Nested (2)");
+        (await service.RevealAsync(nested.Id)).Value.Should().Be("nested secret");
+        (await service.DeleteFolderAsync(org.Id, target.Id, null)).StatusCode.Should().Be(204);
+        var active = (await service.GetAllAsync(org.Id, null)).Value.Should().BeOfType<List<PasswordListDto>>().Subject;
+        active.Should().Contain(entry => entry.Id == direct.Id && entry.FolderId == null);
+        active.Should().Contain(entry => entry.Id == nested.Id && entry.FolderId == child.Id);
+        (await service.RevealAsync(direct.Id)).Value.Should().Be("direct secret");
+    }
+
+    [Fact]
+    public async Task PasswordVault_MovesFoldersAndPasswordsWithoutChangingTheirContents()
+    {
+        var (owner, org) = _fixture.SeedUserWithOrg();
+        var service = Passwords();
+        var source = (await service.CreateFolderAsync(org.Id, new("Source", null))).Value.Should().BeOfType<PasswordFolderDto>().Subject;
+        var child = (await service.CreateFolderAsync(org.Id, new("Nested", source.Id))).Value.Should().BeOfType<PasswordFolderDto>().Subject;
+        var target = (await service.CreateFolderAsync(org.Id, new("Target", null))).Value.Should().BeOfType<PasswordFolderDto>().Subject;
+        var conflict = (await service.CreateFolderAsync(org.Id, new("Source", target.Id))).Value.Should().BeOfType<PasswordFolderDto>().Subject;
+        var item = (await service.CreateAsync(org.Id, new("Login", "known-user", "secret", "Other", ["tag"], "note", child.Id)))
+            .Value.Should().BeOfType<PasswordListDto>().Subject;
+        var (outsider, foreign) = _fixture.SeedUserWithOrg();
+        var foreignFolder = (await service.CreateFolderAsync(foreign.Id, new("Foreign", null))).Value.Should().BeOfType<PasswordFolderDto>().Subject;
+        (await service.MovePasswordAsync(item.Id, null)).StatusCode.Should().Be(404);
+        _fixture.Db.UserOrganizations.Add(new UserOrganization { OrganizationId = org.Id, UserId = outsider.Id, Role = OrgRole.ReadOnly });
+        await _fixture.Db.SaveChangesAsync();
+        (await service.MovePasswordAsync(item.Id, null)).StatusCode.Should().Be(403);
+        (await service.MoveFolderAsync(org.Id, child.Id, null)).StatusCode.Should().Be(403);
+        _fixture.ActAs(owner.Id);
+
+        (await service.MovePasswordAsync(item.Id, foreignFolder.Id)).StatusCode.Should().Be(400);
+        (await service.MoveFolderAsync(org.Id, source.Id, child.Id)).StatusCode.Should().Be(400);
+        (await service.MoveFolderAsync(org.Id, source.Id, foreignFolder.Id)).StatusCode.Should().Be(400);
+        (await service.MoveFolderAsync(org.Id, source.Id, target.Id)).StatusCode.Should().Be(409);
+        (await service.MoveFolderAsync(org.Id, conflict.Id, child.Id)).StatusCode.Should().Be(200);
+        (await service.MoveFolderAsync(org.Id, source.Id, target.Id)).StatusCode.Should().Be(200);
+        (await _fixture.Db.PasswordFolders.SingleAsync(folder => folder.Id == child.Id)).ParentId.Should().Be(source.Id);
+        (await _fixture.Db.Passwords.SingleAsync(entry => entry.Id == item.Id)).FolderId.Should().Be(child.Id);
+
+        var moved = (await service.MovePasswordAsync(item.Id, null)).Value.Should().BeOfType<PasswordListDto>().Subject;
+        moved.FolderId.Should().BeNull();
+        moved.Username.Should().Be("known-user");
+        moved.Tags.Should().Equal("tag");
+        moved.Notes.Should().Be("note");
+        (await service.RevealAsync(item.Id)).Value.Should().Be("secret");
+        (await service.DeleteAsync(item.Id)).StatusCode.Should().Be(204);
+        (await service.MovePasswordAsync(item.Id, child.Id)).StatusCode.Should().Be(404);
+    }
+
+    [Fact]
+    public async Task PasswordTrash_RequiresPermissionAndExpiresBeforePhysicalPurge()
+    {
+        var (owner, org) = _fixture.SeedUserWithOrg();
+        var service = Passwords();
+        var folder = (await service.CreateFolderAsync(org.Id, new("Servers", null))).Value.Should().BeOfType<PasswordFolderDto>().Subject;
+        var item = (await service.CreateAsync(org.Id, Password("persisted secret") with { FolderId = folder.Id })).Value.Should().BeOfType<PasswordListDto>().Subject;
+        var expired = (await service.CreateAsync(org.Id, Password("expired secret"))).Value.Should().BeOfType<PasswordListDto>().Subject;
+        (await service.DeleteAsync(item.Id)).StatusCode.Should().Be(204);
+        var expiredRow = await _fixture.Db.Passwords.SingleAsync(entry => entry.Id == expired.Id);
+        var clock = DateTime.UtcNow;
+        expiredRow.DeletedAt = clock.AddDays(-7);
+        await _fixture.Db.SaveChangesAsync();
+
+        (await service.GetAllAsync(org.Id, null)).Value.Should().BeOfType<List<PasswordListDto>>().Subject.Should().BeEmpty();
+        (await service.RevealAsync(item.Id)).StatusCode.Should().Be(404);
+        (await service.ToggleStarAsync(item.Id)).StatusCode.Should().Be(404);
+        (await service.RestoreAsync(expired.Id)).StatusCode.Should().Be(404);
+        var trash = (await service.GetTrashAsync(org.Id, null)).Value.Should().BeOfType<List<PasswordListDto>>().Subject;
+        trash.Should().ContainSingle(entry => entry.Id == item.Id && entry.DeletedAt != null);
+
+        var (foreign, _) = _fixture.SeedUserWithOrg();
+        (await service.GetTrashAsync(org.Id, null)).StatusCode.Should().Be(403);
+        (await service.RestoreAsync(item.Id)).StatusCode.Should().Be(404);
+        _fixture.Db.UserOrganizations.Add(new UserOrganization { OrganizationId = org.Id, UserId = foreign.Id, Role = OrgRole.ReadOnly });
+        await _fixture.Db.SaveChangesAsync();
+        (await service.RestoreAsync(item.Id)).StatusCode.Should().Be(403);
+        _fixture.ActAs(owner.Id);
+
+        (await PasswordTrashCleanup.PurgeAsync(_fixture.Db, clock, default)).Should().Be(1);
+        (await _fixture.Db.Passwords.IgnoreQueryFilters().AnyAsync(entry => entry.Id == expired.Id)).Should().BeFalse();
+        var restored = (await service.RestoreAsync(item.Id)).Value.Should().BeOfType<PasswordListDto>().Subject;
+        restored.FolderId.Should().Be(folder.Id);
+        restored.DeletedAt.Should().BeNull();
+        (await service.RevealAsync(item.Id)).Value.Should().Be("persisted secret");
+        (await service.GetTrashAsync(org.Id, null)).Value.Should().BeOfType<List<PasswordListDto>>().Subject.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task PasswordImport_CreatesSharedNestedPathsAtomicallyAndScopesDuplicatesToFolders()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var service = Passwords();
+        var baseFolder = (await service.CreateFolderAsync(org.Id, new("Import", null))).Value.Should().BeOfType<PasswordFolderDto>().Subject;
+        var entry = new ImportPasswordDto("Router", "login", "secret", "Network", null, null, FolderId: baseFolder.Id, FolderPath: ["Company", "Network"]);
+
+        (await service.ImportAsync(org.Id, [entry, entry])).StatusCode.Should().Be(409);
+        (await _fixture.Db.PasswordFolders.CountAsync()).Should().Be(1);
+        var result = (await service.ImportAsync(org.Id, [entry, entry with { FolderPath = ["company", "Other"] }]))
+            .Value.Should().BeOfType<List<PasswordListDto>>().Subject;
+        result.Select(item => item.FolderId).Distinct().Should().HaveCount(2);
+        var folders = (await service.GetFoldersAsync(org.Id)).Value.Should().BeOfType<List<PasswordFolderDto>>().Subject;
+        var common = folders.Should().ContainSingle(folder => folder.ParentId == baseFolder.Id && folder.Name == "Company").Subject;
+        folders.Where(folder => folder.ParentId == common.Id).Should().HaveCount(2);
+        (await service.ImportAsync(org.Id, [entry with { FolderPath = ["company", "network"] }])).StatusCode.Should().Be(409);
+        (await service.ImportAsync(org.Id, [entry with { ReplaceId = result[1].Id, ExpectedUpdatedAt = result[1].UpdatedAt }])).StatusCode.Should().Be(409);
+        (await service.ImportAsync(org.Id, [entry with { Name = "Unique", FolderPath = ["COMPANY", "network"] }])).StatusCode.Should().Be(200);
+        (await _fixture.Db.PasswordFolders.CountAsync()).Should().Be(4);
     }
 
     [Fact]

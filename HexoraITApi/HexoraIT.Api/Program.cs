@@ -73,6 +73,7 @@ builder.Services.AddScoped<ISubnetService, SubnetService>();
 builder.Services.AddScoped<IPrivateNoteService, PrivateNoteService>();
 builder.Services.AddScoped<IDashboardLayoutService, DashboardLayoutService>();
 builder.Services.AddScoped<IPasswordVaultService, PasswordVaultService>();
+builder.Services.AddHostedService<PasswordTrashCleanup>();
 builder.Services.AddScoped<IContractService, ContractService>();
 builder.Services.AddScoped<IWarrantyService, WarrantyService>();
 builder.Services.AddScoped<IFileExplorerService, FileExplorerService>();

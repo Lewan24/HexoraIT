@@ -70,7 +70,7 @@ public sealed class SecurityPipelineTests
     }
 
     [Theory]
-    [InlineData("/api/passwords", 7)]
+    [InlineData("/api/passwords", 15)]
     [InlineData("/api/contracts", 8)]
     [InlineData("/api/warranties", 8)]
     public void SensitiveAndDocumentMinimalApis_AuthorizeEveryOperation(string routePrefix, int expectedCount)
@@ -81,6 +81,42 @@ public sealed class SecurityPipelineTests
             .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith(routePrefix, StringComparison.Ordinal) == true).ToList();
         endpoints.Should().HaveCount(expectedCount);
         endpoints.Should().AllSatisfy(endpoint => endpoint.Metadata.GetMetadata<IAuthorizeData>().Should().NotBeNull());
+    }
+
+    [Fact]
+    public async Task DashboardLayout_ReturnsNoContentUntilSavedAndAfterReset()
+    {
+        using var factory = new SecurityWebApplicationFactory();
+        var user = new User { Email = "dashboard@test.local", DisplayName = "Dashboard", PasswordHash = [1], PasswordSalt = [1] };
+        var organization = new Organization { Name = "Dashboard organization" };
+        string token;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Database.EnsureCreatedAsync();
+            db.AddRange(user, organization);
+            db.UserOrganizations.Add(new UserOrganization { UserId = user.Id, OrganizationId = organization.Id, Role = OrgRole.Owner });
+            await db.SaveChangesAsync();
+            token = scope.ServiceProvider.GetRequiredService<IJwtTokenService>()
+                .CreateToken(user.Id, user.Email, user.SystemRole, user.SecurityStamp);
+        }
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var path = $"/api/dashboard-layout?organizationId={organization.Id}";
+        using var first = await client.GetAsync(path);
+        first.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await first.Content.ReadAsByteArrayAsync()).Should().BeEmpty();
+
+        using var saved = await client.PutAsJsonAsync(path, new { sectionOrder = new[] { "assets" }, hiddenSections = Array.Empty<string>(), maxItems = 8 });
+        saved.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        using var loaded = await client.GetAsync(path);
+        loaded.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await loaded.Content.ReadFromJsonAsync<HexoraITApi.Domain.Dtos.DashboardLayoutDto>())!.MaxItems.Should().Be(8);
+
+        using var reset = await client.DeleteAsync(path);
+        reset.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        using var afterReset = await client.GetAsync(path);
+        afterReset.StatusCode.Should().Be(HttpStatusCode.NoContent);
     }
 
     [Theory]

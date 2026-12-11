@@ -157,8 +157,10 @@ export default function ItemContextMenu({ children, onCreate }: { children: Reac
     if (!commands.length) return
     event.preventDefault()
     event.stopPropagation()
-    setMenu({ x: event.clientX, y: event.clientY, actions: commands,
-      origin: event.currentTarget instanceof HTMLElement ? event.currentTarget : null, count: resources.length })
+    const origin = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+    const anchor = event.detail === 0 && event.type === 'click' ? origin?.getBoundingClientRect() : undefined
+    setMenu({ x: anchor?.left ?? event.clientX, y: anchor?.bottom ?? event.clientY, actions: commands,
+      origin, count: resources.length })
   }
 
   return (

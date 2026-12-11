@@ -69,7 +69,12 @@ function OperationWorkspace({
   useLocale()
   const { canWrite } = useApp()
   const { user } = useAuth()
-  const [selected, setSelected] = useState<string>()
+  const [selectedParam] = useWorkspaceParam('operation')
+  const selected = selectedParam ?? undefined
+  const setSelected = (id?: string) => {
+    if (id) openWorkspacePanel('operation', id)
+    else if (selected) closeWorkspacePanel('operation')
+  }
   const [draftResources, setDraftResources] = useState(draft?.resources)
   const [creating, setCreating] = useState<OperationTemplate | true | undefined>(draft ? true : undefined)
   const [templates, setTemplates] = useState<OperationTemplate[]>([])
@@ -86,7 +91,9 @@ function OperationWorkspace({
   const [risk, setRisk] = useState("")
   const [type, setType] = useState("")
   const [sort, setSort] = useState("modified")
-  const [section, setSection] = useState("register")
+  const [operationTab, setOperationTab] = useWorkspaceParam('operationTab')
+  const section = operationTab && ['mine', 'approvals', 'templates', 'policy'].includes(operationTab) ? operationTab : 'register'
+  const setSection = (next: string) => setOperationTab(next === 'register' ? null : next)
   const [page, setPage] = useState(1)
   const [refresh, setRefresh] = useState(0)
   const [error, setError] = useState("")
@@ -1024,3 +1031,4 @@ function OperationEditor({
     </div>
   )
 }
+import { closeWorkspacePanel, openWorkspacePanel, useWorkspaceParam } from '../lib/workspaceHistory'

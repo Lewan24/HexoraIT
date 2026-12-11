@@ -82,7 +82,7 @@ export default function UserGuide() {
   const { user } = useAuth()
   const isClient = user?.systemRole === 'Client'
   const sections = isClient ? [{ id: 'client', title: 'Przewodnik klienta', topics: clientTopics }] : chapters
-  const [selected, setSelected] = useState(sections[0]!.id)
+  const [selected, setSelected] = useWorkspaceParam('chapter')
   const [query, setQuery] = useState('')
   const active = sections.find(section => section.id === selected) ?? sections[0]!
   const normalized = query.trim().toLocaleLowerCase('pl')
@@ -106,7 +106,7 @@ export default function UserGuide() {
       <aside className="lg:sticky lg:top-6 rounded-xl border border-edge-subtle bg-navy-900 p-3">
         <h2 className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">Rozdziały</h2>
         <nav aria-label="Rozdziały instrukcji" className="space-y-1">{sections.map((section, index) =>
-          <button key={section.id} aria-current={!normalized && active.id === section.id ? 'page' : undefined} onClick={() => { setSelected(section.id); setQuery('') }} className={`w-full flex items-start gap-3 text-left p-3 rounded-lg text-sm ${!normalized && active.id === section.id ? 'bg-blue-500/10 text-ink-primary font-medium' : 'text-ink-secondary hover:bg-navy-700'}`}>
+          <button key={section.id} aria-current={!normalized && active.id === section.id ? 'page' : undefined} onClick={() => { setSelected(index === 0 ? null : section.id); setQuery('') }} className={`w-full flex items-start gap-3 text-left p-3 rounded-lg text-sm ${!normalized && active.id === section.id ? 'bg-blue-500/10 text-ink-primary font-medium' : 'text-ink-secondary hover:bg-navy-700'}`}>
             <span className="text-ink-muted font-mono text-xs mt-0.5">0{index + 1}</span>{section.title}
           </button>)}</nav>
         <div className="mt-4 border-t border-edge-subtle p-3 text-xs leading-relaxed text-ink-muted flex gap-2"><Info size={16} className="flex-shrink-0 mt-0.5" /><p>Dostępność opisanych funkcji zależy od uprawnień Twojego konta. Potrzebujesz dostępu? Skontaktuj się z opiekunem.</p></div>
@@ -127,3 +127,4 @@ export default function UserGuide() {
     </div>
   </div>
 }
+import { useWorkspaceParam } from '../lib/workspaceHistory'

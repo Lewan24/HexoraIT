@@ -18,7 +18,8 @@ public sealed class DashboardLayoutService(AppDbContext db, ICurrentUserContext 
     {
         if (!await userContext.HasPermissionAsync(organizationId, "dashboard")) return new(StatusCodes.Status403Forbidden);
         var layout = await FindAsync(organizationId, cancellationToken);
-        return new(StatusCodes.Status200OK, layout is null ? null : new DashboardLayoutDto(layout.SectionOrder, layout.HiddenSections, layout.MaxItems));
+        if (layout is null) return new(StatusCodes.Status204NoContent);
+        return new(StatusCodes.Status200OK, new DashboardLayoutDto(layout.SectionOrder, layout.HiddenSections, layout.MaxItems));
     }
 
     public async Task<ApiOperationResult> SaveAsync(Guid organizationId, DashboardLayoutDto dto, CancellationToken cancellationToken = default)
