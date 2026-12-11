@@ -54,3 +54,32 @@ Compose ufa adresowi frontendu. Dla dodatkowego proxy, np. Nginx Proxy Manager, 
 - Przed aktualizacją wykonaj kopię, przetestuj migracje na osobnej bazie i wdrażaj zgodne obrazy API i frontendu. API uruchamia migracje EF Core przy starcie, więc używane konto bazy potrzebuje praw do zmian schematu. Sprawdź logowanie, uprawnienia i pobieranie plików po aktualizacji.
 - Skonfiguruj trwały odbiór logów `HexoraIT.SecurityAudit` poza kontenerem. Aby korzystać z potwierdzania e-mail, resetu hasła i powiadomień, skonfiguruj SMTP w panelu administracyjnym oraz sprawdź publiczny adres aplikacji.
 - Eksport ZIP przenosi wybrane dane organizacji. Do odtworzenia całej instalacji używaj kopii bazy, plików i kluczy. Projekty CyberAudit Studio zapisywane w przeglądarce zabezpieczaj osobnymi eksportami JSON.
+
+### Klucze sejfu haseł
+
+Data Protection rotuje klucze automatycznie. Zachowuj cały zestaw plików, także wygasłe klucze. Po zmianie kontenera, katalogu projektu Compose albo nazwy stosu sprawdź, czy API nadal używa tego samego fizycznego wolumenu i bazy. Polecenie poniżej pokazuje źródło i punkt montowania każdego wolumenu, bez wypisywania sekretów.
+
+```bash
+docker inspect hexoraitapi --format '{{range .Mounts}}{{println .Type .Name .Source .Destination}}{{end}}'
+```
+
+W repozytorium klucze są montowane do `/app/data-protection-keys`. Jeżeli montowanie wskazuje nowy wolumen, wykonaj kopię bazy i obu zestawów kluczy z tej samej instalacji. Przywróć brakujące pliki z poprzedniego zestawu do katalogu używanego przez API. Zachowaj pliki odwołania kluczy oraz klucze utworzone po zmianie obrazu, bo mogły już posłużyć do zapisu. Jeżeli pliki o tej samej nazwie różnią się zawartością, zachowaj obie kopie i ustal ich pochodzenie przed nadpisaniem. Sprawdź odczyt plików przez użytkownika kontenera i uruchom ponownie samo API. Zachowaj nazwę aplikacji Data Protection `HexoraITApi`. Jeśli poprzednie klucze były chronione certyfikatem, potrzebny jest również ten certyfikat z kluczem prywatnym. Przechowuj kopie kluczy z ograniczonym dostępem i unikaj `down -v` w stosie z danymi.
+
+Jeśli zmieniasz nazwę projektu Compose, możesz przypiąć dotychczasowy wolumen w pliku nadpisującym. Ustaw `HEXORAIT_KEY_RING_VOLUME` na istniejącą nazwę z pola `Name` w `docker inspect`. Compose zgłosi błąd, jeśli wskazany wolumen nie istnieje.
+
+```yaml
+volumes:
+  hexorait-dataprotectionkeys-storage:
+    external: true
+    name: ${HEXORAIT_KEY_RING_VOLUME:?Set the existing key volume name}
+```
+
+Przed aktualizacją przetestuj nowy obraz z kopią bazy oraz kopią całego zestawu kluczy. W uruchomionym kontenerze nowej wersji wykonaj kontrolę z tymi samymi zmiennymi środowiska, których używa API.
+
+```bash
+docker exec hexoraitapi dotnet /app/HexoraITApi.dll --check-data-protection
+```
+
+Polecenie podaje liczbę sprawdzonych i nieczytelnych zapisów sejfu oraz sekretów SMTP. Pomija migracje, zapisy w bazie i generowanie kluczy. Kod wyjścia 1 oznacza co najmniej jeden sekret, którego nie dało się odczytać. Porównaj liczbę sprawdzonych wpisów z oczekiwaną liczbą z kopii. Wynik z pustej bazy nie potwierdza możliwości odczytu danych produkcyjnych.
+
+Jeżeli lista sejfu jest pusta, sprawdź odpowiedzi żądań organizacji w zakładce Network i upewnij się, że API używa właściwej bazy. Lista sejfu zawiera metadane. Klucze są potrzebne przy odczytaniu wartości po wybraniu „Pokaż hasło”.

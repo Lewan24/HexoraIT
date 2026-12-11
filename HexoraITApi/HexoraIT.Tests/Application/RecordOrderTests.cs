@@ -108,12 +108,26 @@ public sealed class RecordOrderTests : IDisposable
         contracts.Single().SortIndex.Should().Be(17);
         var warranties = (List<WarrantyItemDto>)(await new WarrantyService(fixture.Db, fixture.Mapper, fixture.UserContext, fixture.Storage, Microsoft.Extensions.Logging.Abstractions.NullLogger<WarrantyService>.Instance).GetAllAsync(org.Id, null)).Value!;
         warranties.Single().SortIndex.Should().Be(17);
-        var dtoTypes = new Dictionary<string, Type> { ["assets"] = typeof(AssetDto), ["passwords"] = typeof(PasswordListDto), ["networks"] = typeof(SubnetDto), ["licenses"] = typeof(LicenseDto), ["contacts"] = typeof(ContactDto), ["plans"] = typeof(PlanDto), ["incidents"] = typeof(IncidentDto), ["knowledge"] = typeof(KnowledgeArticleDto), ["tasks"] = typeof(WorkTaskDto), ["projects"] = typeof(ProjectDto), ["groups"] = typeof(GroupDto), ["folders"] = typeof(FileFolderDto), ["files"] = typeof(StoredFileDto), ["ip-entries"] = typeof(IPEntryDto) };
-        foreach (var (resource, dtoType) in dtoTypes)
+        var mapper = fixture.Mapper;
+        var mappedIndices = new Dictionary<string, int?>
         {
-            var dto = fixture.Mapper.Map(entities[resource], entities[resource].GetType(), dtoType);
-            dtoType.GetProperty("SortIndex")!.GetValue(dto).Should().Be(17, resource);
-        }
+            ["assets"] = mapper.ToDto((Asset)entities["assets"]).SortIndex,
+            ["passwords"] = mapper.ToDto((PasswordEntry)entities["passwords"]).SortIndex,
+            ["networks"] = mapper.ToDto((Subnet)entities["networks"]).SortIndex,
+            ["licenses"] = mapper.ToDto((HexoraITApi.Domain.Entities.License)entities["licenses"]).SortIndex,
+            ["contacts"] = mapper.ToDto((Contact)entities["contacts"]).SortIndex,
+            ["plans"] = mapper.ToDto((Plan)entities["plans"]).SortIndex,
+            ["incidents"] = mapper.ToDto((Incident)entities["incidents"]).SortIndex,
+            ["knowledge"] = mapper.ToDto((KnowledgeArticle)entities["knowledge"]).SortIndex,
+            ["tasks"] = mapper.ToDto((WorkTask)entities["tasks"]).SortIndex,
+            ["projects"] = mapper.ToDto((Project)entities["projects"]).SortIndex,
+            ["groups"] = mapper.ToDto((Group)entities["groups"]).SortIndex,
+            ["folders"] = mapper.ToDto((FileFolder)entities["folders"]).SortIndex,
+            ["files"] = mapper.ToDto((StoredFile)entities["files"]).SortIndex,
+            ["ip-entries"] = mapper.ToDto((IPEntry)entities["ip-entries"]).SortIndex,
+        };
+        foreach (var (resource, sortIndex) in mappedIndices)
+            sortIndex.Should().Be(17, resource);
     }
 
     [Fact]

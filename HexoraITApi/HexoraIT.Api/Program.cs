@@ -20,7 +20,8 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
-var builder = WebApplication.CreateBuilder(args);
+var checkDataProtection = args is ["--check-data-protection"];
+var builder = WebApplication.CreateBuilder(checkDataProtection ? [] : args);
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
 {
     options.MultipartBodyLengthLimit = HexoraITApi.Application.DataTransfer.ArchiveSchema.MaxArchiveBytes + 1024 * 1024;
@@ -30,7 +31,7 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(optio
 builder.Services.AddDbContext<AppDbContext>(opt =>
     opt.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
 
-builder.Services.AddAutoMapper(cfg => cfg.AddProfile<AppMappingProfile>());
+builder.Services.AddSingleton<AppMapper>();
 
 builder.Services.AddScoped<IAppInitializer, AppInitializer>();
 builder.Services.AddScoped<HexoraITApi.Application.Operations.OperationService>();
@@ -40,7 +41,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IPasswordCipher, DataProtectionPasswordCipher>();
 var dataProtectionKeysPath = builder.Configuration["FileStorage:DataProtectionKeysPath"] ?? 
                              throw new InvalidOperationException("FileStorage:DataProtectionKeysPath is not configured.");
-builder.Services.AddDataProtection()
+var dataProtection = builder.Services.AddDataProtection()
     .SetApplicationName("HexoraITApi")
     .PersistKeysToFileSystem(new DirectoryInfo(dataProtectionKeysPath))
     .UnprotectKeysWithAnyCertificate()
@@ -48,7 +49,10 @@ builder.Services.AddDataProtection()
     {
         EncryptionAlgorithm = EncryptionAlgorithm.AES_256_CBC,
         ValidationAlgorithm = ValidationAlgorithm.HMACSHA256
-    });;
+    });
+
+if (checkDataProtection)
+    dataProtection.DisableAutomaticKeyGeneration();
 
 builder.Services.AddScoped<IFileStorage, LocalFileStorage>();
 builder.Services.AddScoped<IPasswordHasher, Pbkdf2PasswordHasher>();
@@ -254,6 +258,20 @@ builder.Services.AddSwaggerGen(options => options.SwaggerDoc("v2", new()
 
 var app = builder.Build();
 ValidateStartupConfiguration(app.Configuration);
+
+if (checkDataProtection)
+{
+    await using (app)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var result = await DataProtectionCheck.RunAsync(scope.ServiceProvider);
+        Console.WriteLine($"Vault entries checked: {result.Vault.Checked}; unreadable: {result.Vault.Unreadable}.");
+        Console.WriteLine($"SMTP secrets checked: {result.Smtp.Checked}; unreadable: {result.Smtp.Unreadable}.");
+        Environment.ExitCode = result.Vault.Unreadable == 0 && result.Smtp.Unreadable == 0 ? 0 : 1;
+    }
+
+    return;
+}
 
 app.Use(async (context, next) =>
 {

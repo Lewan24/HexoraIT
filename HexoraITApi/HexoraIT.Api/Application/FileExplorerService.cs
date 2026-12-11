@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
 using HexoraITApi.Api.Interfaces;
+using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
@@ -26,7 +25,7 @@ public interface IFileExplorerService
     Task<ApiOperationResult> MoveFileAsync(Guid id, MoveFileDto dto, CancellationToken token = default);
 }
 
-public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurrentUserContext userContext,
+public sealed class FileExplorerService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext,
     IFileStorage storage, ILogger<FileExplorerService> logger) : IFileExplorerService
 {
     public async Task<ApiOperationResult> GetFoldersAsync(Guid organizationId, Guid? parentFolderId, PaginationParameters? pagination, CancellationToken token = default)
@@ -35,8 +34,9 @@ public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurren
         if (!Pagination.TryResolve(pagination, out var window)) return new(StatusCodes.Status400BadRequest, "Both page and pageSize must be supplied together.");
         var query = db.FileFolders.Where(folder => folder.OrganizationId == organizationId && folder.ParentFolderId == parentFolderId);
         var total = await query.CountAsync(token);
-        var items = await query.OrderBy(folder => folder.SortIndex ?? int.MaxValue).ThenBy(folder => folder.Id).Skip(window.Offset).Take(window.PageSize)
-            .ProjectTo<FileFolderDto>(mapper.ConfigurationProvider).ToListAsync(token);
+        var page = query.OrderBy(folder => folder.SortIndex ?? int.MaxValue).ThenBy(folder => folder.Id)
+            .Skip(window.Offset).Take(window.PageSize);
+        var items = await mapper.Project(page).ToListAsync(token);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
 
@@ -48,7 +48,7 @@ public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurren
             return new(StatusCodes.Status400BadRequest, "Parent folder does not exist in this organization.");
         var folder = new FileFolder { OrganizationId = organizationId, Name = dto.Name.Trim(), ParentFolderId = dto.ParentFolderId };
         db.FileFolders.Add(folder); await db.SaveChangesAsync(token);
-        return new(StatusCodes.Status200OK, mapper.Map<FileFolderDto>(folder));
+        return new(StatusCodes.Status200OK, mapper.ToDto(folder));
     }
 
     public async Task<ApiOperationResult> DeleteFolderAsync(Guid id, CancellationToken token = default)
@@ -83,8 +83,9 @@ public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurren
             : query.Where(file => file.MimeType != NetworkProjectFile.ContentType &&
                 (file.FolderId == folderId || (folderId == null && !db.FileFolders.Any(folder => folder.Id == file.FolderId && folder.OrganizationId == organizationId))));
         var total = await query.CountAsync(token);
-        var items = await query.OrderBy(file => file.SortIndex ?? int.MaxValue).ThenBy(file => file.Id).Skip(window.Offset).Take(window.PageSize)
-            .ProjectTo<StoredFileDto>(mapper.ConfigurationProvider).ToListAsync(token);
+        var page = query.OrderBy(file => file.SortIndex ?? int.MaxValue).ThenBy(file => file.Id)
+            .Skip(window.Offset).Take(window.PageSize);
+        var items = await mapper.Project(page).ToListAsync(token);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
 
@@ -107,7 +108,7 @@ public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurren
         var stored = new StoredFile { OrganizationId = organizationId, Name = validated.FileName, MimeType = validated.ContentType, Size = file.Length, BlobPath = path, FolderId = folderId };
         db.StoredFiles.Add(stored);
         try { await db.SaveChangesAsync(token); } catch { await DeleteBlobSafelyAsync(path, "after a database failure"); throw; }
-        return new(StatusCodes.Status200OK, mapper.Map<StoredFileDto>(stored));
+        return new(StatusCodes.Status200OK, mapper.ToDto(stored));
     }
 
     public async Task<ApiOperationResult> ReplaceAsync(Guid id, IFormFile file, CancellationToken token = default, string? revision = null)
@@ -143,7 +144,7 @@ public sealed class FileExplorerService(AppDbContext db, IMapper mapper, ICurren
         }
         catch { await DeleteBlobSafelyAsync(path, "after a replacement database failure"); throw; }
         await DeleteBlobSafelyAsync(previousPath, "after replacing its content");
-        return new(StatusCodes.Status200OK, mapper.Map<StoredFileDto>(stored));
+        return new(StatusCodes.Status200OK, mapper.ToDto(stored));
     }
 
     public async Task<ApiOperationResult> GetContentAsync(Guid id, bool download, CancellationToken token = default)

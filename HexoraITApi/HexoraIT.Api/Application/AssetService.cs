@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
@@ -19,7 +18,7 @@ public interface IAssetService
 
 public sealed class AssetService(
     AppDbContext db,
-    IMapper mapper,
+    AppMapper mapper,
     ICurrentUserContext userContext) : IAssetService
 {
     public async Task<ApiOperationResult> GetAllAsync(
@@ -38,11 +37,10 @@ public sealed class AssetService(
         if (organizationId is { } id) query = query.Where(asset => asset.OrganizationId == id);
 
         var totalCount = await query.CountAsync(cancellationToken);
-        var assets = await query
+        var assets = await mapper.Project(query
             .OrderBy(asset => asset.SortIndex ?? int.MaxValue).ThenBy(asset => asset.Id)
             .Skip(window.Offset)
-            .Take(window.PageSize)
-            .ProjectTo<AssetDto>(mapper.ConfigurationProvider)
+            .Take(window.PageSize))
             .ToListAsync(cancellationToken);
 
         return new(
@@ -58,7 +56,7 @@ public sealed class AssetService(
         var asset = await db.Assets.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
         return asset is null
             ? new(StatusCodes.Status404NotFound)
-            : new(StatusCodes.Status200OK, mapper.Map<AssetDto>(asset));
+            : new(StatusCodes.Status200OK, mapper.ToDto(asset));
     }
 
     public async Task<ApiOperationResult> CreateAsync(
@@ -69,14 +67,14 @@ public sealed class AssetService(
         if (!await userContext.HasPermissionAsync(organizationId, "assets", write: true))
             return new(StatusCodes.Status403Forbidden);
 
-        var asset = mapper.Map<Asset>(dto);
+        var asset = mapper.Create(dto);
         asset.OrganizationId = organizationId;
         asset.UpdatedAt = DateTime.UtcNow;
         db.Assets.Add(asset);
         await db.SaveChangesAsync(cancellationToken);
         return new(
             StatusCodes.Status201Created,
-            mapper.Map<AssetDto>(asset),
+            mapper.ToDto(asset),
             $"/api/assets/{asset.Id}");
     }
 
@@ -90,7 +88,7 @@ public sealed class AssetService(
         if (!await userContext.HasPermissionAsync(asset.OrganizationId, "assets", write: true, asset.Id))
             return new(StatusCodes.Status403Forbidden);
 
-        mapper.Map(dto, asset);
+        mapper.Update(dto, asset);
         asset.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
         return new(StatusCodes.Status204NoContent);

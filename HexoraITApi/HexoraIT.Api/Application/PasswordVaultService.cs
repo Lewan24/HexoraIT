@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using HexoraITApi.Domain;
 using HexoraITApi.Api.Interfaces;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
@@ -20,7 +19,7 @@ public interface IPasswordVaultService
     Task<ApiOperationResult> ToggleStarAsync(Guid id, CancellationToken token = default);
 }
 
-public sealed class PasswordVaultService(AppDbContext db, IMapper mapper, ICurrentUserContext userContext,
+public sealed class PasswordVaultService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext,
     IPasswordCipher cipher, ISecurityAuditLogger securityAudit) : IPasswordVaultService
 {
     private const string ImportConflict = "The vault contains conflicting entries. Review the preview and try again.";
@@ -32,8 +31,9 @@ public sealed class PasswordVaultService(AppDbContext db, IMapper mapper, ICurre
         var query = db.Passwords.AsQueryable();
         if (organizationId is { } id) query = query.Where(item => item.OrganizationId == id);
         var total = await query.CountAsync(token);
-        var items = await query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id).Skip(window.Offset).Take(window.PageSize)
-            .ProjectTo<PasswordListDto>(mapper.ConfigurationProvider).ToListAsync(token);
+        var page = query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id)
+            .Skip(window.Offset).Take(window.PageSize);
+        var items = await mapper.Project(page).ToListAsync(token);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
 
@@ -50,13 +50,13 @@ public sealed class PasswordVaultService(AppDbContext db, IMapper mapper, ICurre
     {
         if (!await userContext.HasPermissionAsync(organizationId, "passwords", write: true)) return new(StatusCodes.Status403Forbidden);
         await using var transaction = await LockTitleWritesAsync(organizationId, token);
-        var item = mapper.Map<PasswordEntry>(dto);
+        var item = mapper.Create(dto);
         item.OrganizationId = organizationId;
         SetPassword(item, dto.Password);
         db.Passwords.Add(item);
         await db.SaveChangesAsync(token);
         if (transaction is not null) await transaction.CommitAsync(token);
-        return new(StatusCodes.Status200OK, mapper.Map<PasswordListDto>(item));
+        return new(StatusCodes.Status200OK, mapper.ToDto(item));
     }
 
     public async Task<ApiOperationResult> ImportAsync(Guid organizationId, List<ImportPasswordDto?> entries, CancellationToken token = default)
@@ -130,7 +130,7 @@ public sealed class PasswordVaultService(AppDbContext db, IMapper mapper, ICurre
         {
             return new(StatusCodes.Status409Conflict, ImportConflict);
         }
-        return new(StatusCodes.Status200OK, mapper.Map<List<PasswordListDto>>(saved));
+        return new(StatusCodes.Status200OK, saved.Select(mapper.ToDto).ToList());
     }
 
     public async Task<ApiOperationResult> UpdateAsync(Guid id, UpdatePasswordDto dto, CancellationToken token = default)
@@ -139,7 +139,7 @@ public sealed class PasswordVaultService(AppDbContext db, IMapper mapper, ICurre
         if (item is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "passwords", true, item.Id)) return new(StatusCodes.Status403Forbidden);
         await using var transaction = await LockTitleWritesAsync(item.OrganizationId, token);
-        mapper.Map(dto, item);
+        mapper.Update(dto, item);
         if (!string.IsNullOrEmpty(dto.Password))
             SetPassword(item, dto.Password);
         else

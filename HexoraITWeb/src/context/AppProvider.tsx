@@ -177,8 +177,16 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
       setIsLoading(true)
     })
 
-    const load = <T,>(resource: string, fetch: () => Promise<T[]>) =>
-      !hiddenModules.includes(resource) && hasPermission(access, resource) ? fetch() : Promise.resolve([] as T[])
+    let resourceLoadFailed = false
+    const load = async <T,>(resource: string, fetch: () => Promise<T[]>): Promise<T[]> => {
+      if (hiddenModules.includes(resource) || !hasPermission(access, resource)) return []
+      try {
+        return await fetch()
+      } catch {
+        resourceLoadFailed = true
+        return []
+      }
+    }
 
     Promise.all([
       load('assets', () => assetsApi.getAll(currentOrgId)),
@@ -204,11 +212,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
         assets, passwords, subnets, licenses, contacts, contracts,
         plans, incidents, knowledgeArticles, tasks, projects, groups, warrantyItems,
       })
-    }).catch(() => {
-      if (!cancelled) {
-        setData(emptyOrgState())
-        // A failed collection request must not leave the view waiting forever.
-        setLoadedAccess(access)
+      if (resourceLoadFailed) {
         toast(tr("Failed to load organization data"), 'error')
       }
     }).finally(() => { if (!cancelled) setIsLoading(false) })

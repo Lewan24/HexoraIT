@@ -1,5 +1,4 @@
-using AutoMapper;
-using AutoMapper.QueryableExtensions;
+using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
@@ -17,7 +16,7 @@ public interface IKnowledgeService
     Task<ApiOperationResult> ToggleStarAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
-public sealed class KnowledgeService(AppDbContext db, IMapper mapper, ICurrentUserContext userContext) : IKnowledgeService
+public sealed class KnowledgeService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext) : IKnowledgeService
 {
     public async Task<ApiOperationResult> GetAllAsync(Guid? organizationId, PaginationParameters? pagination, CancellationToken cancellationToken = default)
     {
@@ -28,27 +27,28 @@ public sealed class KnowledgeService(AppDbContext db, IMapper mapper, ICurrentUs
         var query = db.KnowledgeArticles.AsQueryable();
         if (organizationId is { } id) query = query.Where(item => item.OrganizationId == id);
         var totalCount = await query.CountAsync(cancellationToken);
-        var items = await query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id).Skip(window.Offset).Take(window.PageSize)
-            .ProjectTo<KnowledgeArticleDto>(mapper.ConfigurationProvider).ToListAsync(cancellationToken);
+        var page = query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id)
+            .Skip(window.Offset).Take(window.PageSize);
+        var items = await mapper.Project(page).ToListAsync(cancellationToken);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(totalCount, window));
     }
 
     public async Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var item = await db.KnowledgeArticles.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
-        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.Map<KnowledgeArticleDto>(item));
+        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.ToDto(item));
     }
 
     public async Task<ApiOperationResult> CreateAsync(Guid organizationId, CreateKnowledgeArticleDto dto, CancellationToken cancellationToken = default)
     {
         if (!await userContext.HasPermissionAsync(organizationId, "knowledge", write: true))
             return new(StatusCodes.Status403Forbidden);
-        var item = mapper.Map<KnowledgeArticle>(dto);
+        var item = mapper.Create(dto);
         item.OrganizationId = organizationId;
         item.UpdatedAt = DateTime.UtcNow;
         db.KnowledgeArticles.Add(item);
         await db.SaveChangesAsync(cancellationToken);
-        return new(StatusCodes.Status201Created, mapper.Map<KnowledgeArticleDto>(item), $"/api/knowledge/{item.Id}");
+        return new(StatusCodes.Status201Created, mapper.ToDto(item), $"/api/knowledge/{item.Id}");
     }
 
     public async Task<ApiOperationResult> UpdateAsync(Guid id, UpdateKnowledgeArticleDto dto, CancellationToken cancellationToken = default)
@@ -57,7 +57,7 @@ public sealed class KnowledgeService(AppDbContext db, IMapper mapper, ICurrentUs
         if (item is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "knowledge", write: true, item.Id))
             return new(StatusCodes.Status403Forbidden);
-        mapper.Map(dto, item);
+        mapper.Update(dto, item);
         item.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
         return new(StatusCodes.Status204NoContent);

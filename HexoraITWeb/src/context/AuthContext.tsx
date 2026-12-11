@@ -1,20 +1,8 @@
-import { createContext, useState, useCallback, useEffect, type ReactNode } from 'react'
+import { useState, useCallback, useEffect, type ReactNode } from 'react'
 import { authApi, type UserDto } from '../api/auth'
 import { authTokenStorage, setUnauthorizedHandler } from '../api/http'
 import type { OrganizationSummary } from '../api/types'
-
-interface AuthContextValue {
-  user: UserDto | null
-  isAuthenticated: boolean
-  isLoading: boolean
-  login: (email: string, password: string) => Promise<void>
-  register: (email: string, password: string, displayName: string) => Promise<void>
-  logout: () => void
-  updateProfile: (displayName: string) => Promise<void>
-  changePassword: (currentPassword: string, newPassword: string) => Promise<void>
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null)
+import { AuthContext } from './useAuth'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserDto | null>(null)
@@ -83,5 +71,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 // Re-exported for AppProvider's org list, since organizations now come
 // from GET /api/organizations rather than the login response.
-export { AuthContext }
 export type { OrganizationSummary }
