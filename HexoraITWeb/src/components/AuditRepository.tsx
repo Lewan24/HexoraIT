@@ -18,6 +18,12 @@ const kinds = [
   ['configuration', 'Configuration exports'], ['scan', 'Scan and test results'], ['other', 'Other'],
 ] as const
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : tr('Request failed')
+const configurationMessages: Record<NonNullable<RepositoryState['configurationIssue']>, string> = {
+  'redis-missing': 'Redis configuration is missing from the API container.',
+  'redis-invalid': 'The API Redis connection string is invalid.',
+  'session-key-missing': 'The audit session key is missing from the API container.',
+  'session-key-invalid': 'The audit session key must contain 32 bytes encoded as Base64.',
+}
 
 interface RepositoryProps {
   org: string
@@ -132,7 +138,8 @@ export default function AuditRepository({ org, audit, writable, mode, canDownloa
       <p className="text-sm text-ink-muted">{tr(
         state.availability === 'demo' ? 'Encrypted audit files require a connection to the HexoraIT API.'
           : state.availability === 'session-store-unavailable' ? 'The API cannot connect to the audit session store. Check Redis and try again.'
-            : 'Ask the administrator to configure Redis and the audit session key for this instance.',
+            : state.configurationIssue && configurationMessages[state.configurationIssue]
+              || 'Ask the administrator to configure Redis and the audit session key for this instance.',
       )}</p>
       {state.availability !== 'demo' && <button type="button" className={action}
         onClick={() => { setError(''); setState(undefined); setRetry(value => value + 1) }}>{tr('Retry')}</button>}

@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 using HexoraITApi.Application;
+using HexoraITApi.Application.AuditRepository;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
 using ICSharpCode.SharpZipLib.Zip;
@@ -14,6 +15,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace HexoraIT.Tests.Integration;
 
@@ -28,6 +30,22 @@ public sealed class AuditRedisFactAttribute : FactAttribute
 
 public sealed class AuditRepositoryTests
 {
+    [Fact]
+    public async Task SessionConfigurationDistinguishesMissingRedisFromMissingOrInvalidKey()
+    {
+        var options = new AuditRepositoryOptions();
+        await using var cache = new AuditSessionCache(Options.Create(options));
+        cache.ConfigurationIssue.Should().Be("redis-missing");
+        options.Redis = "audit-redis:6379";
+        cache.ConfigurationIssue.Should().Be("session-key-missing");
+        options.SessionKey = new string('?', 44);
+        cache.ConfigurationIssue.Should().Be("session-key-invalid");
+        cache.Configured.Should().BeFalse();
+        options.SessionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        cache.ConfigurationIssue.Should().BeNull();
+        cache.Configured.Should().BeTrue();
+    }
+
     [AuditRedisFact]
     public async Task EncryptedRepositoryStreamsFilesAndEnforcesVersionAndSessionBoundaries()
     {

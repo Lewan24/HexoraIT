@@ -2,15 +2,15 @@
 
 ## Organizacje i uprawnienia
 
-Po zalogowaniu utwórz organizację stałą albo tymczasowe zlecenie. W **Dostosuj organizację** zmienisz zestaw widocznych modułów. Właściciel lub administrator organizacji może zarządzać członkami, rolami i dostępem klientów oraz przenieść organizację do archiwum i później ją przywrócić. Ukrycie modułu w menu służy organizacji widoku. Prawa do odczytu i zapisu ustawia się w rolach i regułach dostępu.
+Po zalogowaniu utwórz organizację stałą albo tymczasowe zlecenie. W menu zębatki wybierz **Dostosuj organizację**, aby zmienić widoczne moduły. Właściciel lub administrator organizacji może zarządzać członkami, rolami i dostępem klientów oraz przenieść organizację do archiwum i później ją przywrócić. Prawa do odczytu i zapisu ustawia się w rolach i regułach dostępu.
 
-W aplikacji jest wbudowana **Instrukcja obsługi**. Jej źródło zawiera szczegółowy opis ekranów i administracji. [Instrukcja w repozytorium](../HexoraITWeb/src/content/instrukcja-obslugi.md)
+Wbudowaną **Instrukcję obsługi** otworzysz ikoną książki w górnym pasku. Na telefonie jest dostępna w bocznym menu. [Instrukcja w repozytorium](../HexoraITWeb/src/content/instrukcja-obslugi.md)
 
 ## Audyt wewnętrzny
 
 1. W organizacji wybierz **Przeprowadź audyt**, a potem **Nowy audyt**. Przed utworzeniem projektu możesz otworzyć **Rozpoznanie firmy**, sprawdzić wstępną kwalifikację w Polsce, zakres i wykonawcę audytu. Studio prowadzi od zakresu i wywiadu przez pytania, dowody i ustalenia do raportu. Do audytu podstawowego możesz dodać przeglądy tematyczne oraz moduły NIS2 i ISO. Konfigurator planu jest dostępny w **Narzędziach szczegółowych**.
 2. Eksportuj projekt jako JSON, jeśli chcesz zachować kopię lub kontynuować pracę w innej przeglądarce. Raport możesz zapisać jako PDF przez okno drukowania przeglądarki.
-3. W **Historii audytów** wybierz **Dodaj audyt** i zapisz zakres, terminy oraz status. Jeśli instalacja ma włączone repozytorium, ustaw niezależne hasło audytu. Utrata tego hasła uniemożliwia odzyskanie plików. Projekty Studio przechowuje przeglądarka, więc wyeksportowany plik dodaj ręcznie.
+3. Otwórz **Przestrzeń audytów**, wybierz **Dodaj audyt** i zapisz zakres, terminy oraz status. Jeśli instalacja ma włączone repozytorium, ustaw niezależne hasło audytu. Utrata tego hasła uniemożliwia odzyskanie plików. Projekty Studio przechowuje przeglądarka, więc wyeksportowany plik dodaj ręcznie. Zakładka **Przebieg audytu** służy do dodawania i czytania wpisów.
 4. W przestrzeni audytu otwórz **Pliki i dokumentacja**. Odblokuj repozytorium hasłem. W starszym audycie zainicjalizuj zabezpieczenia przed dodaniem materiału. Możesz tworzyć foldery, przesyłać wiele plików, sprawdzać integralność i przeglądać zapisane wersje. Z tej zakładki pobierzesz również załączniki historyczne.
 5. Przy pobieraniu pojedynczego materiału wybierz zaszyfrowany kontener lub odszyfrowany plik. Eksport ZIP domyślnie używa AES-256 i hasła audytu. Nazwy plików i folderów w ZIP mogą być widoczne. Przy eksporcie potwierdź również hasło konta.
 6. W **Udostępnianiu publicznym** właściciel może wybrać aktualne wersje plików, ustawić hasło linku, termin, dozwolone operacje oraz IP. Przekaż hasło osobnym kanałem. Odwołanie linku blokuje kolejne operacje. Odbiorcy zachowują wcześniej pobrane kopie.
@@ -22,8 +22,8 @@ W aplikacji jest wbudowana **Instrukcja obsługi**. Jej źródło zawiera szczeg
 
 W **Operacjach i zmianach IT** wybierz **Dokument podstawowy**, aby zapisać prostą procedurę lub notatkę, albo **Szablon zaawansowany**, aby skorzystać z pól dopasowanych do operacji i obiegu zatwierdzeń. Zapisz dane przed generowaniem raportu. [Katalog szablonów](it-operations-catalog.md)
 
-Właściciel lub administrator organizacji może otworzyć **Dokumentacja PDF**, określić sekcje i wpisy oraz sprawdzić zakres przed wygenerowaniem pliku. Jawne dane dostępowe, klucze licencji i finanse są domyślnie wyłączone. Zawartość załączników można pobrać osobno, PDF zawiera ich wykaz. [Przykładowy PDF z danymi fikcyjnymi](examples/organization-documentation-example.pdf)
+Właściciel lub administrator organizacji może z menu zębatki otworzyć **Dokumentację PDF organizacji**, określić sekcje i wpisy oraz sprawdzić zakres przed wygenerowaniem pliku. Jawne dane dostępowe, klucze licencji i finanse są domyślnie wyłączone. Zawartość załączników można pobrać osobno, PDF zawiera ich wykaz. [Przykładowy PDF z danymi fikcyjnymi](examples/organization-documentation-example.pdf)
 
 ## Przenoszenie dokumentacji
 
-W **Ustawienia → Eksport i import danych** wybierz zakres eksportu i osobne hasło szyfrowanego ZIP-a. Zachowaj hasło oddzielnie od pliku. Uprawnienie do eksportu obejmuje wspólną dokumentację w wybranym zakresie, w tym dane sejfu po uwzględnieniu tej sekcji. Do importu przygotuj pustą organizację i przejrzyj podsumowanie przed zatwierdzeniem. Eksport i zatwierdzenie importu wymagają ponownego podania hasła do konta. Konta, role, prywatne notatki i historia audytów wymagają osobnego zabezpieczenia.
+W **Ustawienia → Eksport i import danych** wybierz zakres eksportu i osobne hasło szyfrowanego ZIP-a. Zachowaj hasło oddzielnie od pliku. Uprawnienie do eksportu obejmuje wspólną dokumentację w wybranym zakresie, w tym dane sejfu po uwzględnieniu tej sekcji. Do importu przygotuj pustą organizację i przejrzyj podsumowanie przed zatwierdzeniem. Eksport i zatwierdzenie importu wymagają ponownego podania hasła do konta. Konta, role, prywatne notatki i dane z przestrzeni audytów wymagają osobnego zabezpieczenia.

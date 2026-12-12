@@ -112,6 +112,38 @@ W dostarczonym Compose parametry te pobierają wartości `HEXORAIT_AUDIT_REDIS` 
 
 Jeśli ekran plików zgłasza brak konfiguracji, sprawdź obecność obu wartości w środowisku **kontenera API**. Po ich ustawieniu odtwórz kontener API. Komunikat o połączeniu z magazynem sesji wskazuje na niedostępny Redis lub niepoprawne uwierzytelnienie. Tryb demonstracyjny używa pamięci przeglądarki. Do obsługi plików ustaw `HEXORAIT_APP_MODE=http` i użyj aktualnych obrazów API i frontendu.
 
+#### Redis i klucz sesji w Portainerze
+
+W **Stacks → Editor** edytuj poniższe wartości w istniejących usługach. W jednoplikowym `compose-production.yml` wpisy w `environment` zawierają wartości bezpośrednio. Zmienne dodane w formularzu Portainera mają znaczenie wtedy, gdy tekst Compose odwołuje się do nich przez `${...}`.
+
+```yaml
+services:
+  api:
+    environment:
+      AuditRepository__Redis: 'audit-redis:6379,password=HASLO_REDIS'
+      AuditRepository__SessionKey: 'TU_WSTAW_KLUCZ_BASE64'
+      AuditSharing__Enabled: "true"
+  audit-redis:
+    environment:
+      REDIS_PASSWORD: 'HASLO_REDIS'
+```
+
+W generowanym pliku polecenie serwisu Redis ustawia uwierzytelnianie z `REDIS_PASSWORD`. Zostaw tę samą wartość po stronie API. Użyj nazwy usługi w sieci Compose, np. `audit-redis` albo `redis`, jeśli tak nazwałeś własną usługę. `localhost` w konfiguracji API wskazuje sam kontener API. W tym samym kontenerze ustaw klucz sesji, generowany jednorazowo poleceniem `openssl rand -base64 32`. W PowerShell 7 użyj `[Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`. Wynikiem jest Base64 o długości 44 znaków, zakończony `=`. Klucz sesji jest odrębny od hasła Redis, hasła audytu i klucza JWT. Zmiana klucza unieważnia bieżące sesje.
+
+Po zapisie wybierz **Update the stack**, aby kontenery otrzymały nowe wartości. Sam restart uruchomi kontener z wcześniejszym środowiskiem. Przy diagnostyce otwórz konsolę **kontenera API** i sprawdź wartości bez wyświetlania sekretów.
+
+```sh
+test -n "$AuditRepository__Redis" && echo 'Redis: ustawiono' || echo 'Redis: brak'
+key="${AuditRepository__SessionKey:-}"
+if printf '%s' "$key" | grep -Eq '^[A-Za-z0-9+/]{43}=$'; then
+    echo 'Klucz sesji: format Base64 dla 32 bajtów'
+else
+    echo 'Klucz sesji: brak lub nieprawidłowy format'
+fi
+```
+
+W konsoli Redis polecenie `REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli ping` powinno zwrócić `PONG`. Jeśli API z poprawnym kluczem nadal zgłasza, że magazyn sesji jest niedostępny, sprawdź wspólną sieć obu usług, nazwę oraz zgodność hasła. W rozdzielonych plikach Compose odpowiadają za to `HEXORAIT_REDIS_PASSWORD` i `HEXORAIT_AUDIT_SESSION_KEY`. Otwórz **Pliki i dokumentacja** po odtworzeniu kontenerów i wybierz **Spróbuj ponownie**.
+
 Domyślna ścieżka szyfrogramów to podkatalog `audit-objects` w magazynie plików. `AuditRepository__RootPath` może wskazywać oddzielny wolumen poza katalogiem publicznym. Uwzględnij ten wolumen i bazę w skoordynowanej kopii. Klucz sesyjny i Redis służą wyłącznie do odblokowań trwających w chwili awarii. Dane audytu wymagają hasła także po odtworzeniu kopii. Utrata hasła uniemożliwia odszyfrowanie.
 
 | Zmienna | Wartość domyślna |

@@ -2001,7 +2001,7 @@
   "Advanced template": "Szablon zaawansowany",
   "Includes saved basic and advanced records, including drafts with their status. Save edits before generating.": "Obejmuje zapisane wpisy podstawowe i zaawansowane, w tym szkice z ich statusem. Zapisz zmiany przed generowaniem.",
   "Audits": "Audyty",
-  "audit-history": "Historia audytów",
+  "audit-history": "Przestrzeń audytów",
   "Conduct an audit": "Przeprowadź audyt",
   "Audit history": "Historia audytów",
   "Back to HexoraIT": "Wróć do HexoraIT",
@@ -2089,5 +2089,13 @@
   "{{count}} items on this page": "Pozycje na tej stronie: {{count}}",
   "All materials": "Wszystkie materiały",
   "Search results for “{{query}}”": "Wyniki wyszukiwania: „{{query}}”",
-  "This file cannot be downloaded. The link permissions or download limit may have changed.": "Nie można pobrać pliku. Mogły zmienić się uprawnienia linku lub został osiągnięty limit pobrań."
+  "This file cannot be downloaded. The link permissions or download limit may have changed.": "Nie można pobrać pliku. Mogły zmienić się uprawnienia linku lub został osiągnięty limit pobrań.",
+  "Audit workspaces": "Przestrzeń audytów",
+  "Back to audit workspaces": "Wróć do przestrzeni audytów",
+  "Settings menu": "Menu ustawień",
+  "Organization documentation PDF": "Dokumentacja PDF organizacji",
+  "Redis configuration is missing from the API container.": "W kontenerze API brakuje konfiguracji Redis.",
+  "The API Redis connection string is invalid.": "Parametry połączenia API z Redis są nieprawidłowe.",
+  "The audit session key is missing from the API container.": "W kontenerze API brakuje klucza sesji audytu.",
+  "The audit session key must contain 32 bytes encoded as Base64.": "Klucz sesji audytu musi zawierać 32 bajty zakodowane w Base64."
 }

@@ -70,14 +70,14 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
     <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-edge-subtle bg-gradient-to-br from-blue-500/15 via-navy-800 to-navy-800 p-4 sm:p-7">
       <div className="flex items-center gap-3">
         <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-blue-500/15 text-ink-link"><History size={24} aria-hidden="true" /></span>
-        <div className="min-w-0"><p className="break-words text-sm text-ink-muted">{orgName}</p><h1 className="workspace-title mt-1 text-ink-primary">{tr('Audit history')}</h1></div>
+        <div className="min-w-0"><p className="break-words text-sm text-ink-muted">{orgName}</p><h1 className="workspace-title mt-1 text-ink-primary">{tr('Audit workspaces')}</h1></div>
       </div>
       <div className="flex items-center gap-2">
         {writable && !archived && <button className={primary} onClick={() => setCreating(true)} disabled={creating || !current?.items}><Plus size={16} />{tr('Add audit')}</button>}
         <AuditActions items={[{ label: 'Conduct an audit', icon: ClipboardList, run: onStudio }]} />
       </div>
     </header>
-    <nav aria-label={tr('Audit history')} className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-edge-subtle bg-navy-900 p-1">
+    <nav aria-label={tr('Audit workspaces')} className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-edge-subtle bg-navy-900 p-1">
       {([[false, 'Active audits', History], [true, 'Audit archive', Archive]] as const).map(([archive, label, Icon]) =>
         <button key={label} type="button" aria-current={archived === archive ? 'page' : undefined}
           className={'inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 py-2 text-sm ' + (archived === archive ? 'bg-navy-700 font-semibold text-ink-primary' : 'text-ink-muted hover:text-ink-primary')}
@@ -279,7 +279,7 @@ function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
   const lifecycle = canWrite('audit-lifecycle', auditId)
   const writable = !!audit && canWrite('audit-history', auditId) && (!closeStatuses.includes(audit.status) || lifecycle)
   return <section className="mx-auto min-w-0 max-w-[85rem] space-y-5 sm:space-y-7">
-    <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm text-ink-muted hover:bg-navy-800 hover:text-ink-primary" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" />{tr('Back to audit history')}</button>
+    <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm text-ink-muted hover:bg-navy-800 hover:text-ink-primary" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" />{tr('Back to audit workspaces')}</button>
     {error && <p role="alert" className="text-sm text-red-400">{error} <button type="button" className={button} onClick={() => setReload(count => count + 1)}>{tr('Retry')}</button></p>}
     {!audit && !error && <p role="status" className="text-sm text-ink-muted">{tr('loading...')}</p>}
     {audit && <>

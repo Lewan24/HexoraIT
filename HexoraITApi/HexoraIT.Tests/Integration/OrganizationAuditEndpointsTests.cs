@@ -54,6 +54,7 @@ public sealed class OrganizationAuditEndpointsTests
         var repository = await client.GetFromJsonAsync<JsonElement>(path + "/repository/state");
         repository.GetProperty("available").GetBoolean().Should().BeFalse();
         repository.GetProperty("availability").GetString().Should().Be("configuration-required");
+        repository.GetProperty("configurationIssue").GetString().Should().Be("redis-missing");
         var revision = record.Revision;
         (await client.GetAsync($"/api/organizations/{other.Id}/audit-history/{audit}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 

@@ -2001,7 +2001,7 @@
   "Advanced template": "Advanced template",
   "Includes saved basic and advanced records, including drafts with their status. Save edits before generating.": "Includes saved basic and advanced records, including drafts with their status. Save edits before generating.",
   "Audits": "Audits",
-  "audit-history": "Audit history",
+  "audit-history": "Audit workspaces",
   "Conduct an audit": "Conduct an audit",
   "Audit history": "Audit history",
   "Back to HexoraIT": "Back to HexoraIT",
@@ -2089,5 +2089,13 @@
   "{{count}} items on this page": "{{count}} items on this page",
   "All materials": "All materials",
   "Search results for “{{query}}”": "Search results for “{{query}}”",
-  "This file cannot be downloaded. The link permissions or download limit may have changed.": "This file cannot be downloaded. The link permissions or download limit may have changed."
+  "This file cannot be downloaded. The link permissions or download limit may have changed.": "This file cannot be downloaded. The link permissions or download limit may have changed.",
+  "Audit workspaces": "Audit workspaces",
+  "Back to audit workspaces": "Back to audit workspaces",
+  "Settings menu": "Settings menu",
+  "Organization documentation PDF": "Organization documentation PDF",
+  "Redis configuration is missing from the API container.": "Redis configuration is missing from the API container.",
+  "The API Redis connection string is invalid.": "The API Redis connection string is invalid.",
+  "The audit session key is missing from the API container.": "The audit session key is missing from the API container.",
+  "The audit session key must contain 32 bytes encoded as Base64.": "The audit session key must contain 32 bytes encoded as Base64."
 }

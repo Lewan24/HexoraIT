@@ -72,6 +72,7 @@ internal static partial class AuditRepositoryEndpoints
         return Results.Ok(new
         {
             Available = availability == "ready", Availability = availability, Initialized = key is not null,
+            ConfigurationIssue = availability == "configuration-required" ? cache.ConfigurationIssue ?? "redis-invalid" : null,
             UsedBytes = key?.UsedBytes, ItemCount = key?.ItemCount,
             AllowPlainZip = options.Value.AllowPlainZip && await user.HasPermissionAsync(orgId, "audit-export-plain", true, auditId),
         });

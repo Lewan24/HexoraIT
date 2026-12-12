@@ -3,6 +3,7 @@ import { http, qs } from './http'
 export interface RepositoryState {
   available: boolean
   availability?: 'ready' | 'configuration-required' | 'session-store-unavailable' | 'demo'
+  configurationIssue?: 'redis-missing' | 'redis-invalid' | 'session-key-missing' | 'session-key-invalid' | null
   initialized: boolean
   usedBytes?: number
   itemCount?: number

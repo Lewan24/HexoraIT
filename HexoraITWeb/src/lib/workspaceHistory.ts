@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 export const workspaceViews = [
-  'home', 'audit-studio', 'audit-history', 'organization-documentation', 'organization-customization', 'dashboard',
+  'home', 'audit-studio', 'audits', 'organization-documentation', 'organization-customization', 'dashboard',
   'assets', 'asset-detail', 'passwords', 'files', 'networks', 'licenses', 'contacts', 'contracts', 'operations',
   'plans', 'incidents', 'knowledge', 'tasks', 'settings', 'groups', 'warranty', 'diagram', 'adminpanel',
   'private-notes', 'reports', 'help',
@@ -27,7 +27,9 @@ export function useWorkspaceLocation() {
 
 export function readWorkspaceView(url: URL, auditPath: string, fallback: View): View {
   if (url.pathname === auditPath || url.pathname === auditPath + '/') return 'audit-studio'
-  const view = workspaceViews.find(candidate => candidate === url.searchParams.get('view'))
+  const requested = url.searchParams.get('view')
+  if (requested === 'audit-history') return 'audits'
+  const view = workspaceViews.find(candidate => candidate === requested)
   return view && view !== 'audit-studio' ? view : fallback
 }
 

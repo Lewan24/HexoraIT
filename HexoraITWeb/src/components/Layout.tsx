@@ -6,7 +6,7 @@ import {
   Search, Bell, LogOut, ChevronDown, X, Plus, Check, Building2, Menu,
   Users, FileSignature, Lightbulb, AlertTriangle, CheckSquare,
   ShieldCheck, Layers, FileCode, Sun, Moon,
-  FolderOpen, BookOpenText, FileText, ClipboardCheck, History,
+  FolderOpen, BookOpenText, FileText, ClipboardCheck, ClipboardList,
 } from 'lucide-react'
 import type { NavigateWorkspace, View } from '../App'
 import { useApp } from '../context/useApp'
@@ -20,6 +20,7 @@ import logoHex from '../../public/logo/HexoraIT_HexLogoNoBg.png'
 import UpdateDialog from './updateDialog'
 import { MODULE_ID } from '../lib/permissions'
 import { useVersionCheck } from '../context/useVersionCheck'
+import { useContextActions } from './ui/useContextActions'
 
 type NavSection = { label: string; items: { id: View; label: string; icon: React.ReactNode }[] }
 
@@ -130,8 +131,7 @@ function Sidebar({
     const globalLinks: { view: View; label: string; icon: React.ReactNode }[] = [
       ...(user?.systemRole === 'Client' ? [] : [{ view: 'home' as View, label: 'Organization hub', icon: <Building2 size={17} /> }]),
       ...(currentOrg && !currentOrg.isArchived ? [{ view: (user?.systemRole === 'Client' ? 'reports' : 'dashboard') as View, label: 'Return to organization', icon: <LayoutDashboard size={17} /> }] : []),
-      { view: 'settings', label: 'Settings', icon: <Settings size={17} /> },
-      { view: 'help', label: 'User guide', icon: <BookOpenText size={17} /> },
+      ...(isMobile ? [{ view: 'help' as const, label: 'User guide', icon: <BookOpenText size={17} /> }] : []),
     ]
     return <div className="flex h-full flex-col bg-navy-900">
       <button onClick={() => handleNav(user?.systemRole === 'Client' ? 'reports' : 'home')} aria-label="HexoraIT" className={`flex items-center gap-3 py-5 ${showLabels ? 'px-5' : 'justify-center'}`}><img src={logoHex} alt="" className="h-9 w-9 shrink-0 object-contain" />{showLabels && <span className="text-xl font-semibold tracking-tight text-ink-primary">Hexora<span className="text-blue-400">IT</span></span>}</button>
@@ -208,41 +208,23 @@ function Sidebar({
           </NavigationSection>
         ))}
         {canRead('audit-history', MODULE_ID) && <NavigationSection label="Audits" compact={compact}>
-          {([{ id: 'audit-studio', label: 'Conduct an audit', icon: <ClipboardCheck size={18} /> },
-            { id: 'audit-history', label: 'Audit history', icon: <History size={18} /> }] as const).map(item => (
+          {([{ id: 'audits', label: 'Audit workspaces', icon: <ClipboardList size={18} /> },
+            { id: 'audit-studio', label: 'Conduct an audit', icon: <ClipboardCheck size={18} /> }] as const).map(item => (
             <button key={item.id} className="sidebar-link" onClick={() => handleNav(item.id)}
               title={tr(item.label)} aria-label={tr(item.label)} aria-current={currentView === item.id ? 'page' : undefined}>
               {item.icon}{!compact && <span>{tr(item.label)}</span>}
             </button>))}
         </NavigationSection>}
-        {canManageOrganization(currentOrg) && <NavigationSection label="Organization tools" compact={compact}>
-          {([{ id: 'organization-customization', label: 'Customize organization', icon: <Settings size={18} /> },
-            { id: 'organization-documentation', label: 'Documentation PDF', icon: <FileText size={18} /> }] as const).map(item => (
-            <button key={item.id} className="sidebar-link" onClick={() => handleNav(item.id)}
-              title={tr(item.label)} aria-label={tr(item.label)} aria-current={currentView === item.id ? 'page' : undefined}>
-              {item.icon}{!compact && <span>{tr(item.label)}</span>}
-            </button>))}
-        </NavigationSection>}
-        <NavigationSection label="Preferences and support" compact={compact}>
-          <button className="sidebar-link" title={tr('Settings')} aria-label={tr('Settings')}
-            aria-current={currentView === 'settings' ? 'page' : undefined} onClick={() => handleNav('settings')}>
-            <Settings size={18} />{!compact && <span>{tr('Settings')}</span>}
-          </button>
-          {user?.systemRole === 'Admin' && <button className="sidebar-link" title={tr('Admin Panel')} aria-label={tr('Admin Panel')}
-            aria-current={currentView === 'adminpanel' ? 'page' : undefined} onClick={() => handleNav('adminpanel')}>
-            <ShieldCheck size={18} />{!compact && <span>{tr('Admin Panel')}</span>}
-          </button>}
-        </NavigationSection>
       </nav>
 
-      <div className="border-t border-edge-subtle p-2 flex-shrink-0">
+      {isMobile && <div className="border-t border-edge-subtle p-2 flex-shrink-0">
         <button onClick={() => handleNav('help')} title={tr('User guide')} aria-label={tr('User guide')}
           aria-current={currentView === 'help' ? 'page' : undefined}
           className={`w-full flex items-center gap-2.5 rounded-lg px-2 py-2.5 text-[13px] transition-colors ${collapsed && !isMobile ? 'justify-center' : ''} ${currentView === 'help' ? 'bg-blue-500/10 text-ink-primary' : 'text-ink-secondary hover:bg-navy-700 hover:text-ink-primary'}`}>
           <BookOpenText size={18} className="flex-shrink-0" />
           {(!collapsed || isMobile) && <span>{tr('User guide')}</span>}
         </button>
-      </div>
+      </div>}
 
       {/* User footer */}
       {(!collapsed || isMobile) && (
@@ -289,7 +271,6 @@ function Sidebar({
             <div className="px-3 py-2 border-b border-edge-subtle">
               <p className="text-[10px] font-semibold text-ink-muted uppercase tracking-wider">{tr("Switch Organization")}</p>
             </div>
-            {canManageOrganization(currentOrg) && <button onClick={() => { setOrgOpen(false); handleNav('organization-customization') }} className="flex w-full items-center gap-2 border-b border-edge-subtle px-3 py-3 text-xs text-blue-400 hover:bg-navy-700"><Settings size={14} />{tr('Customize organization')}</button>}
             {user?.systemRole !== 'Client' && <button onClick={() => { setOrgOpen(false); handleNav('home') }} className="flex w-full items-center gap-2 border-b border-edge-subtle px-3 py-3 text-xs text-ink-secondary hover:bg-navy-700"><Building2 size={14} />{tr('Organizations and archive')}</button>}
             {activeOrganizations(orgs).map(org => (
               <button key={org.id}
@@ -326,6 +307,8 @@ function Sidebar({
 // ─── Layout ───────────────────────────────────────────────────────────────────
 export default function Layout({ currentView, navigate, onLogout, children }: Props) {
   useLocale()
+  const { user } = useAuth()
+  const openActions = useContextActions()
   const {
     currentOrg, licenses, assets, passwords, contacts, contracts, plans,
     incidents, knowledgeArticles, tasks, groups, warrantyItems, subnets, hiddenModules
@@ -410,6 +393,15 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
     collapsed, onToggleCollapse: () => setCollapsed(v => !v),
     isMobile: false,
   }
+  const organizationActions = currentOrg && !currentOrg.isArchived && canManageOrganization(currentOrg)
+  const settingsActions = [
+    ...(organizationActions ? [
+      { label: tr('Customize organization'), run: () => navigate('organization-customization') },
+      { label: tr('Organization documentation PDF'), run: () => navigate('organization-documentation') },
+    ] : []),
+    { label: tr('Settings'), run: () => navigate('settings') },
+    ...(user?.systemRole === 'Admin' ? [{ label: tr('Admin Panel'), run: () => navigate('adminpanel') }] : []),
+  ]
 
   return (
     <div className="app-shell flex h-dvh bg-navy-950 overflow-hidden font-sans">
@@ -500,6 +492,17 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
               </div>
             )}
           </div>}
+
+          <button type="button" onClick={() => navigate('help')}
+            aria-label={tr('User guide')} title={tr('User guide')} aria-current={currentView === 'help' ? 'page' : undefined}
+            className="hidden size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-navy-700 hover:text-ink-primary md:flex">
+            <BookOpenText size={17} aria-hidden="true" />
+          </button>
+          <button type="button" aria-label={tr('Settings menu')} title={tr('Settings menu')} aria-haspopup="menu"
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-navy-700 hover:text-ink-primary"
+            onClick={event => { setNotifOpen(false); openActions(event, settingsActions) }}>
+            <Settings size={17} aria-hidden="true" />
+          </button>
 
           {/* Theme toggle */}
           <button

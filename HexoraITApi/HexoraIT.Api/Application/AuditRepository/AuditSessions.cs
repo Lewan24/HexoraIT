@@ -28,15 +28,20 @@ internal sealed class AuditSessionCache(IOptions<AuditRepositoryOptions> options
         return ConnectionMultiplexer.ConnectAsync(config);
     });
 
-    public bool Configured
+    public bool Configured => ConfigurationIssue is null;
+
+    public string? ConfigurationIssue
     {
         get
         {
-            if (string.IsNullOrWhiteSpace(options.Value.Redis) || options.Value.SessionKey is not { Length: 44 } key) return false;
+            if (string.IsNullOrWhiteSpace(options.Value.Redis)) return "redis-missing";
+            var key = options.Value.SessionKey;
+            if (string.IsNullOrWhiteSpace(key)) return "session-key-missing";
+            if (key.Length != 44) return "session-key-invalid";
             Span<byte> decoded = stackalloc byte[32];
             var valid = Convert.TryFromBase64String(key, decoded, out var size) && size == 32;
             CryptographicOperations.ZeroMemory(decoded);
-            return valid;
+            return valid ? null : "session-key-invalid";
         }
     }
 

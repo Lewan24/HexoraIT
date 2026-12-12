@@ -1,5 +1,5 @@
 import { BookOpen, Ellipsis, Loader2, Plus, Search, Star, X } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, Fragment, type FormEvent } from 'react'
 import type { KnowledgeArticle } from '../api/types'
 import { useApp } from '../context/useApp'
 import { locale, tr, useLocale } from '../i18n'
@@ -157,19 +157,23 @@ function ArticleDialog({ article, startEditing, writable, close, save, remove, o
       {(writable || error) && <footer className="space-y-3 border-t border-edge-subtle p-4 sm:px-6">
         {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
         {writable && <div className="flex flex-wrap items-center justify-end gap-2">
-          {editing ? <>
+          {editing ? <Fragment key="edit">
             <button type="button" disabled={busy} className={buttonClass} onClick={cancelEdit}>{tr('Cancel')}</button>
             <button type="submit" form="knowledge-article-form" disabled={busy} className={primaryClass}>
               {busy ? tr('Saving…') : article ? tr('Save Changes') : tr('Create Article')}
             </button>
-          </> : mode === 'delete' ? <>
+          </Fragment> : mode === 'delete' ? <>
             <p className="mr-auto text-sm">{tr('Delete “{{name}}”?', { name: article?.title })}</p>
             <button type="button" disabled={busy} className={buttonClass} onClick={() => { setError(''); setMode('view') }}>{tr('Cancel')}</button>
             <button type="button" disabled={busy} className="rounded-lg bg-red-600 px-4 py-2 text-sm text-white disabled:opacity-50"
               onClick={() => { if (remove) void run(remove, tr('Failed to delete article')) }}>{busy ? tr('Deleting…') : tr('Delete')}</button>
           </> : <>
             <button type="button" className={buttonClass + ' text-red-400'} onClick={() => setMode('delete')}>{tr('Delete')}</button>
-            <button type="button" className={primaryClass} onClick={() => { onEditing?.(true); setMode('edit') }}>{tr('Edit')}</button>
+            <button type="button" className={primaryClass} onClick={event => {
+              event.preventDefault()
+              onEditing?.(true)
+              setMode('edit')
+            }}>{tr('Edit')}</button>
           </>}
         </div>}
       </footer>}
