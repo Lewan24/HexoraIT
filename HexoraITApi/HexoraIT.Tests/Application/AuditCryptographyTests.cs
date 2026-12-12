@@ -6,6 +6,29 @@ namespace HexoraIT.Tests.Application;
 
 public sealed class AuditCryptographyTests
 {
+    [Fact]
+    public async Task PortableContainerRoundTripsWithThePasswordAndRejectsTamperedHeader()
+    {
+        var plain = RandomNumberGenerator.GetBytes(2 * 1048576 + 17);
+        const string password = "test export password of sufficient length";
+        await using var container = new MemoryStream();
+        await AuditExportContainer.WriteAsync(container, password, 600_000, plain.Length,
+            (stream, token) => stream.WriteAsync(plain, token).AsTask(), default);
+        container.Position = 0;
+        using var header = await AuditExportContainer.ReadHeaderAsync(container, password, plain.Length, default);
+        await using var restored = new MemoryStream();
+        await AuditCryptography.DecryptAsync(container, restored, header.Key, header.Version, header.KeyId, header.Size, default);
+        restored.ToArray().Should().Equal(plain);
+
+        container.Position = 0;
+        await Assert.ThrowsAnyAsync<CryptographicException>(() =>
+            AuditExportContainer.ReadHeaderAsync(container, "a different password", plain.Length, default));
+        var changed = container.ToArray();
+        changed[45] ^= 0x80;
+        await Assert.ThrowsAnyAsync<CryptographicException>(() =>
+            AuditExportContainer.ReadHeaderAsync(new MemoryStream(changed), password, plain.Length, default));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

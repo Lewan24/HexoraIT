@@ -910,7 +910,7 @@ async function request<T>(
     if (tail.startsWith("documentation/")) {
       const member = state.memberships.find(m => m.organizationId === orgId && m.userId === user.id)
       if (!member || !["Owner", "Admin"].includes(member.role) || member.customRoleId || user.systemRole === "Client") throw new ApiError(403, "Access forbidden.")
-      const keys = [...RESOURCES.filter(key => !["dashboard", "settings", "data-transfer", "audit-history", "audit-lifecycle", "audit-files"].includes(key)), "private-notes"]
+      const keys = [...RESOURCES.filter(key => !["dashboard", "settings", "data-transfer"].includes(key) && !key.startsWith("audit-")), "private-notes"]
       const records = (key: string): Entity[] => {
         if (key === "private-notes" || key === "diagram") return []
         const resource = key === "networks" ? "subnets" : key === "warranty" ? "warranties" : key

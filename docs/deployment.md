@@ -78,6 +78,9 @@ Domyślna ścieżka szyfrogramów to podkatalog `audit-objects` w magazynie plik
 | `AuditRepository__MaxRepositoryBytes` | 10 GiB na audyt, łącznie z poprzednimi wersjami |
 | `AuditRepository__MaxItems` | 5000 plików i folderów w audycie |
 | `AuditRepository__ConcurrentTransfers` | 4 kosztowne transfery na instancję |
+| `AuditRepository__ConcurrentExports` | 2 eksporty ZIP na instancję |
+| `AuditRepository__AllowPlainZip` | Wyłączone |
+| `AuditRepository__UnlockAttemptsPerWindow` | 8 prób sprawdzenia hasła audytu na użytkownika i audyt w 15 minut |
 
 Przy włączonym repozytorium nowy audyt wymaga hasła przy tworzeniu. Starszy audyt wymaga inicjalizacji przed dodaniem materiału. Uprawnienie „Pliki audytu” jest odrębne od dostępu do historii audytu. Sprawdź na kopii lokalnej odblokowanie, rotację tokenu, przejście żądania między instancjami API, odmowę po wylogowaniu i brak jawnych plików w katalogach tymczasowych proxy oraz aplikacji. W razie użycia dodatkowego proxy wyłącz buforowanie treści żądań ścieżki repozytorium.
 

@@ -4,6 +4,7 @@ using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 
 namespace HexoraITApi.Api.App;
@@ -51,15 +52,24 @@ internal static partial class AuditRepositoryEndpoints
         group.MapPost("/materials/{materialId:guid}/copy", CopyAsync).Produces<AuditMaterialDto>();
         group.MapPost("/upload", UploadAsync).Produces<AuditMaterialDto>();
         group.MapPost("/materials/{materialId:guid}/verify", VerifyAsync);
+        group.MapGet("/materials/{materialId:guid}/preview", PreviewAsync);
+        group.MapPost("/materials/{materialId:guid}/download", DownloadAsync);
+        group.MapPost("/import", ImportAsync).Produces<AuditMaterialDto>();
+        group.MapPost("/zip", ZipAsync);
+        group.MapPost("/change-password", ChangePasswordAsync);
     }
 
     private static async Task<IResult> GetStateAsync(Guid orgId, Guid auditId, ICurrentUserContext user,
-        AppDbContext db, AuditSessionCache cache, CancellationToken token)
+        AppDbContext db, AuditSessionCache cache, IOptions<AuditRepositoryOptions> options, CancellationToken token)
     {
         if (!await AuthorizedAsync(orgId, auditId, false, user, db, token)) return Results.Forbid();
         var key = await db.AuditKeys.AsNoTracking().Where(a => a.AuditId == auditId)
             .Select(a => new { a.UsedBytes, a.ItemCount }).SingleOrDefaultAsync(token);
-        return Results.Ok(new { Available = cache.Configured, Initialized = key is not null, UsedBytes = key?.UsedBytes, ItemCount = key?.ItemCount });
+        return Results.Ok(new
+        {
+            Available = cache.Configured, Initialized = key is not null, UsedBytes = key?.UsedBytes, ItemCount = key?.ItemCount,
+            AllowPlainZip = options.Value.AllowPlainZip && await user.HasPermissionAsync(orgId, "audit-export-plain", true, auditId),
+        });
     }
 
     private static async Task<IResult> InitializeAsync(Guid orgId, Guid auditId, AuditPassword input, ICurrentUserContext user,

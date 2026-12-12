@@ -4,6 +4,7 @@ import { auditRepositoryApi as api, type AuditMaterial, type AuditMaterialInput,
 import { ApiError } from '../api/errors'
 import { locale, tr, useLocale } from '../i18n'
 import AuditPasswordFields from './AuditPasswordFields'
+import { AuditChangePassword, AuditDownload, AuditImport, AuditPreview } from './AuditTransfers'
 
 const action = 'inline-flex items-center gap-2 rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
 const field = 'rounded-lg border border-edge-default bg-navy-900 px-3 py-2 text-sm text-ink-primary'
@@ -15,7 +16,17 @@ const kinds = [
 ] as const
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : tr('Request failed')
 
-export default function AuditRepository({ org, audit, writable }: { org: string; audit: string; writable: boolean }) {
+interface RepositoryProps {
+  org: string
+  audit: string
+  writable: boolean
+  mode: 'files' | 'security' | 'hidden'
+  canDownload: boolean
+  canExport: boolean
+  canChangePassword: boolean
+}
+
+export default function AuditRepository({ org, audit, writable, mode, canDownload, canExport, canChangePassword }: RepositoryProps) {
   useLocale()
   const [state, setState] = useState<RepositoryState>()
   const [session, setSession] = useState<RepositorySession>()
@@ -89,7 +100,7 @@ export default function AuditRepository({ org, audit, writable }: { org: string;
     finally { setBusy(false) }
   }
   const seconds = session ? Math.max(0, Math.ceil((Date.parse(session.expiresAt) - now) / 1000)) : 0
-  return <section className={panel} aria-label={tr('Audit repository')}>
+  return <section hidden={mode === 'hidden'} className={panel} aria-label={tr('Audit repository')}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="inline-flex items-center gap-2 font-semibold">{session ? <Unlock size={17} aria-hidden="true" /> : <Lock size={17} aria-hidden="true" />}{tr('Audit repository')}</h2>
       {session && <div className="flex flex-wrap items-center gap-2">
@@ -108,13 +119,17 @@ export default function AuditRepository({ org, audit, writable }: { org: string;
         <button type="submit" className={action} disabled={busy}>{tr(state.initialized ? 'Unlock repository' : 'Set up repository')}</button>
       </form>
       : <p className="text-sm text-ink-muted">{tr('An authorized editor must set up this repository.')}</p>)}
-    {session && <Materials org={org} audit={audit} token={session.token} writable={writable}
+    {session && mode === 'files' && <Materials org={org} audit={audit} token={session.token} writable={writable}
+      canDownload={canDownload} canExport={canExport} allowPlainZip={state?.allowPlainZip === true}
       onActivity={active} onError={onFailure} clearError={() => setError('')} />}
+    {session && mode === 'security' && canChangePassword && <AuditChangePassword org={org} audit={audit} token={session.token}
+      failed={onFailure} succeeded={() => reset(tr('Audit password changed. Unlock the repository again.'))} />}
   </section>
 }
 
-function Materials({ org, audit, token, writable, onActivity, onError, clearError }: {
+function Materials({ org, audit, token, writable, canDownload, canExport, allowPlainZip, onActivity, onError, clearError }: {
   org: string; audit: string; token: string; writable: boolean
+  canDownload: boolean; canExport: boolean; allowPlainZip: boolean
   onActivity: () => void; onError: (failure: unknown) => void; clearError: () => void
 }) {
   const [items, setItems] = useState<AuditMaterial[]>()
@@ -128,6 +143,10 @@ function Materials({ org, audit, token, writable, onActivity, onError, clearErro
   const [progress, setProgress] = useState<{ done: number; total: number }>()
   const [busy, setBusy] = useState(false)
   const [verified, setVerified] = useState<{ valid: boolean; sha256: string; name: string }>()
+  const [selection, setSelection] = useState<string[]>([])
+  const [transfer, setTransfer] = useState<
+    { type: 'preview' | 'download'; item: AuditMaterial } | { type: 'zip'; ids: string[] } | { type: 'import' }
+  >()
   const upload = useRef<AbortController | null>(null)
   const parent = trail.at(-1)?.id ?? null
 
@@ -235,6 +254,16 @@ function Materials({ org, audit, token, writable, onActivity, onError, clearErro
         <input type="file" multiple className="sr-only" disabled={busy || !!progress}
           onChange={event => { void importFiles(Array.from(event.target.files ?? [])); event.target.value = '' }} />
       </label>
+      <button type="button" className={action} disabled={busy || !!progress} onClick={() => setTransfer({ type: 'import' })}>
+        {tr('Import encrypted container')}
+      </button>
+    </div>}
+    {canExport && <div className="flex flex-wrap gap-2">
+      <button type="button" className={action} onClick={() => setTransfer({ type: 'zip', ids: [] })}>{tr('Export audit ZIP')}</button>
+      {parent && <button type="button" className={action} onClick={() => setTransfer({ type: 'zip', ids: [parent] })}>{tr('Export current folder')}</button>}
+      {selection.length > 0 && <button type="button" className={action} onClick={() => setTransfer({ type: 'zip', ids: selection })}>
+        {tr('Export selection')} ({selection.length})
+      </button>}
     </div>}
     {progress && <div className="flex flex-wrap items-center gap-2" role="status">
       <progress max={progress.total} value={progress.done} aria-label={tr('Upload progress')} />
@@ -281,6 +310,16 @@ function Materials({ org, audit, token, writable, onActivity, onError, clearErro
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {canExport && <label className="inline-flex items-center gap-2 px-2 text-sm text-ink-muted">
+            <input type="checkbox" checked={selection.includes(item.id)} aria-label={tr('Select {{name}}', { name: item.name })}
+              onChange={event => {
+                const checked = event.target.checked
+                setSelection(previous => checked ? [...previous, item.id] : previous.filter(id => id !== item.id))
+              }} />
+            {tr('Select')}
+          </label>}
+          {!item.isFolder && <button type="button" className={action} onClick={() => setTransfer({ type: 'preview', item })}>{tr('Preview')}</button>}
+          {canDownload && !item.isFolder && <button type="button" className={action} onClick={() => setTransfer({ type: 'download', item })}>{tr('Download')}</button>}
           {!item.isFolder && <button type="button" className={action} disabled={busy || !!progress}
             onClick={() => void run(async () => setVerified({ ...await api.verify(org, audit, token, item.id), name: item.name }))}>{tr('Verify integrity')}</button>}
           {writable && <>
@@ -293,5 +332,12 @@ function Materials({ org, audit, token, writable, onActivity, onError, clearErro
         </div>
       </li>)}
     </ul>
+    {transfer?.type === 'preview' && <AuditPreview org={org} audit={audit} token={token} item={transfer.item}
+      close={() => setTransfer(undefined)} succeeded={onActivity} failed={onError} />}
+    {(transfer?.type === 'zip' || transfer?.type === 'download') && <AuditDownload org={org} audit={audit} token={token}
+      item={transfer.type === 'download' ? transfer.item : undefined} selection={transfer.type === 'zip' ? transfer.ids : []}
+      allowPlainZip={allowPlainZip} close={() => setTransfer(undefined)} succeeded={onActivity} failed={onError} />}
+    {transfer?.type === 'import' && <AuditImport org={org} audit={audit} token={token} parent={parent} kind={kind}
+      close={() => setTransfer(undefined)} succeeded={() => { onActivity(); reload() }} failed={onError} />}
   </div>
 }

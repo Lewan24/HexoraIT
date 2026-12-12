@@ -27,8 +27,11 @@ public static class OrganizationResources
     [
         "dashboard", "assets", "passwords", "networks", "licenses", "contacts",
         "contracts", "plans", "incidents", "knowledge", "tasks", "projects",
-        "groups", "warranty", "diagram", "files", "settings", "data-transfer", "operations", "audit-history", "audit-lifecycle", "audit-files"
+        "groups", "warranty", "diagram", "files", "settings", "data-transfer", "operations", "audit-history",
+        "audit-lifecycle", "audit-files", "audit-download", "audit-export", "audit-export-plain", "audit-security"
     ];
+
+    public static bool RequiresAdministrator(string resource) => resource is "data-transfer" or "audit-export-plain";
 
     public static string ForEntity(Type type) => type.Name switch
     {

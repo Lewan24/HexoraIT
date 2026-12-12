@@ -6,6 +6,7 @@ namespace HexoraITApi.Application.AuditRepository;
 internal sealed class AuditObjectStore(IOptions<AuditRepositoryOptions> options, IConfiguration config, IWebHostEnvironment host)
 {
     private readonly SemaphoreSlim transfers = new(Math.Clamp(options.Value.ConcurrentTransfers, 1, 16));
+    private readonly SemaphoreSlim exports = new(Math.Clamp(options.Value.ConcurrentExports, 1, 8));
     private readonly string root = ResolveRoot(options.Value, config, host);
 
     private static string ResolveRoot(AuditRepositoryOptions options, IConfiguration config, IWebHostEnvironment host)
@@ -24,6 +25,8 @@ internal sealed class AuditObjectStore(IOptions<AuditRepositoryOptions> options,
     private string ObjectPath(Guid audit, Guid version) => Path.Combine(root, audit.ToString("N"), version.ToString("N"));
     public bool TryBeginTransfer() => transfers.Wait(0);
     public void EndTransfer() => transfers.Release();
+    public bool TryBeginExport() => exports.Wait(0);
+    public void EndExport() => exports.Release();
     public Stream Open(Guid audit, Guid version) => new FileStream(ObjectPath(audit, version), FileMode.Open,
         FileAccess.Read, FileShare.Read | FileShare.Delete, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan);
 

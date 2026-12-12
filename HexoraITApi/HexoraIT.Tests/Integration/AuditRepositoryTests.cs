@@ -8,6 +8,7 @@ using FluentAssertions;
 using HexoraITApi.Application;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
+using ICSharpCode.SharpZipLib.Zip;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
@@ -38,16 +39,19 @@ public sealed class AuditRepositoryTests
                 ["AuditRepository:RootPath"] = root,
                 ["AuditRepository:Redis"] = Environment.GetEnvironmentVariable("HEXORA_AUDIT_TEST_REDIS"),
                 ["AuditRepository:SessionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+                ["AuditRepository:UnlockAttemptsPerWindow"] = "16",
             })));
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
         var org = new Organization { Name = "Crypto repository tests" };
         var user = new User { Email = "repository@test.invalid", DisplayName = "Repository editor" };
         var audit = new OrganizationAudit { OrganizationId = org.Id, Title = "Legacy audit", AuditDate = new DateOnly(2026, 12, 12) };
         var other = new OrganizationAudit { OrganizationId = org.Id, Title = "Other audit", AuditDate = audit.AuditDate };
+        const string accountPassword = "test account password for reauthentication";
         using (var scope = factory.Services.CreateScope())
         {
             var database = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await database.Database.EnsureCreatedAsync();
+            (user.PasswordHash, user.PasswordSalt) = scope.ServiceProvider.GetRequiredService<IPasswordHasher>().Hash(accountPassword);
             database.AddRange(org, user, audit, other, new UserOrganization { OrganizationId = org.Id, UserId = user.Id, Role = OrgRole.Member });
             await database.SaveChangesAsync();
             var token = scope.ServiceProvider.GetRequiredService<IJwtTokenService>().CreateToken(user.Id, user.Email, user.SystemRole, user.SecurityStamp);
@@ -101,12 +105,64 @@ public sealed class AuditRepositoryTests
             (await client.GetAsync(path + "/materials")).StatusCode.Should().Be((HttpStatusCode)423);
             client.DefaultRequestHeaders.Remove("X-Audit-Session");
             client.DefaultRequestHeaders.Add("X-Audit-Session", await AuthenticateAsync());
+            var preview = await client.GetAsync(path + $"/materials/{fileId}/preview");
+            preview.StatusCode.Should().Be(HttpStatusCode.OK);
+            preview.Content.Headers.ContentType!.MediaType.Should().Be("text/plain");
+            preview.Headers.CacheControl!.NoStore.Should().BeTrue();
+            (await preview.Content.ReadAsByteArrayAsync()).Should().Equal(plain);
+
+            var zip = await client.PostAsJsonAsync(path + "/zip", new
+            {
+                auditPassword = password, accountPassword, wholeRepository = false, materialIds = new[] { folder },
+                includeManifest = true,
+            });
+            zip.StatusCode.Should().Be(HttpStatusCode.OK);
+            using (var archive = new ZipFile(new MemoryStream(await zip.Content.ReadAsByteArrayAsync())) { Password = password })
+            {
+                var entry = archive.GetEntry("Test evidence folder/evidence.txt");
+                entry.AESKeySize.Should().Be(256);
+                archive.GetEntry("manifest.json").AESKeySize.Should().Be(256);
+                await using var saved = new MemoryStream();
+                await archive.GetInputStream(entry).CopyToAsync(saved);
+                saved.ToArray().Should().Equal(plain);
+            }
+            (await client.PostAsJsonAsync(path + "/zip", new
+            {
+                auditPassword = password, accountPassword, wholeRepository = true, plaintext = true, confirmPlaintext = true,
+            })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            client.DefaultRequestHeaders.Remove("X-Audit-Session");
+            client.DefaultRequestHeaders.Add("X-Audit-Session", await AuthenticateAsync());
+
+            var exported = await client.PostAsJsonAsync(path + $"/materials/{fileId}/download", new { mode = "encrypted", auditPassword = password });
+            exported.StatusCode.Should().Be(HttpStatusCode.OK);
+            using (var import = new MultipartFormDataContent())
+            {
+                import.Add(JsonContent.Create(new { name = "imported.txt", kind = "evidence", exportPassword = password }), "metadata");
+                import.Add(new ByteArrayContent(await exported.Content.ReadAsByteArrayAsync()), "container", "evidence.hxaudit");
+                var imported = await client.PostAsync(path + "/import", import);
+                imported.StatusCode.Should().Be(HttpStatusCode.OK);
+            }
+            var decrypted = await client.PostAsJsonAsync(path + $"/materials/{fileId}/download", new { mode = "plaintext", auditPassword = password });
+            decrypted.StatusCode.Should().Be(HttpStatusCode.OK);
+            (await decrypted.Content.ReadAsByteArrayAsync()).Should().Equal(plain);
+
+            const string newPassword = "a newly selected audit password for tests";
+            var changed = await client.PostAsJsonAsync(path + "/change-password", new
+            {
+                auditPassword = password, accountPassword, newPassword, confirmation = newPassword,
+            });
+            changed.StatusCode.Should().Be(HttpStatusCode.NoContent);
+            (await client.GetAsync(path + "/materials")).StatusCode.Should().Be((HttpStatusCode)423);
+            (await client.PostAsJsonAsync(path + "/unlock", new { password })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            client.DefaultRequestHeaders.Remove("X-Audit-Session");
+            client.DefaultRequestHeaders.Add("X-Audit-Session", await AuthenticateAsync(newPassword));
+            (await client.GetAsync(path + "/materials")).StatusCode.Should().Be(HttpStatusCode.OK);
             (await client.PostAsync("/api/auth/logout", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
             (await client.GetAsync(path + "/materials")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
-            async Task<string> AuthenticateAsync()
+            async Task<string> AuthenticateAsync(string? supplied = null)
             {
-                var response = await client.PostAsJsonAsync(path + "/unlock", new { password });
+                var response = await client.PostAsJsonAsync(path + "/unlock", new { password = supplied ?? password });
                 response.StatusCode.Should().Be(HttpStatusCode.OK);
                 return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
             }

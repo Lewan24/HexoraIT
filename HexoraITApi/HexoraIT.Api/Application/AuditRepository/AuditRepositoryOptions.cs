@@ -12,4 +12,7 @@ internal sealed class AuditRepositoryOptions
     public long MaxRepositoryBytes { get; set; } = 10L * 1024 * 1024 * 1024;
     public int MaxItems { get; set; } = 5000;
     public int ConcurrentTransfers { get; set; } = 4;
+    public int ConcurrentExports { get; set; } = 2;
+    public int UnlockAttemptsPerWindow { get; set; } = 8;
+    public bool AllowPlainZip { get; set; }
 }

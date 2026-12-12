@@ -25,3 +25,32 @@ SHA-256 jest liczony przed zaszyfrowaniem każdego chunka i zapisany razem z wer
 PostgreSQL przechowuje hash losowego tokena, identyfikator audytu, użytkownika i sesji logowania oraz datę ważności. Redis przechowuje tylko tymczasowo zaszyfrowany AMK. Operacje sprawdzają członkostwo i bieżące uprawnienia. Zablokowanie lub wylogowanie unieważniają dostęp w PostgreSQL przed sprzątaniem wpisów Redis. Ponowne odblokowanie wymaga hasła. Kopia bazy i magazynu szyfrogramów umożliwia odtworzenie po awarii, gdy użytkownik nadal zna hasło.
 
 Początkowy przegląd wdrożeniowy powinien objąć poprawność kontraktu kryptograficznego, obsługę błędów zapisu, topologię proxy, konfigurację Redis bez trwałości oraz zachowanie aplikacji przy odtwarzaniu kopii. Szczegóły ustawień znajdują się w [instrukcji wdrożenia](../deployment.md#szyfrowane-repozytoria-audytów).
+
+## Przenośny kontener .hxaudit
+
+Eksport szyfruje treść świeżym losowym DEK. Do odszyfrowania poza serwerem potrzebne jest hasło audytu z chwili eksportu. Nagłówek zewnętrzny ma 145 bajtów.
+
+| Offset | Rozmiar | Zawartość |
+| --- | --- | --- |
+| 0 | 8 | ASCII HXAUEXPT |
+| 8 | 1 | Wersja 1 |
+| 9 | 4 | Liczba iteracji PBKDF2-HMAC-SHA-256, big-endian |
+| 13 | 32 | Losowa sól |
+| 45 | 16 | Identyfikator eksportowanej wersji, GUID w porządku sieciowym |
+| 61 | 16 | Identyfikator klucza eksportu, GUID w porządku sieciowym |
+| 77 | 8 | Długość treści, big-endian |
+| 85 | 60 | DEK opakowany AES-256-GCM, AAD obejmuje bajty 0–84 |
+
+Po nagłówku występuje kompletny strumień HXAUDIT opisany powyżej, z identyfikatorami i długością zgodnymi z nagłówkiem zewnętrznym. Prefiks nonce i rozmiar chunka znajdują się w nagłówku tego strumienia. Import weryfikuje zewnętrzne opakowanie i całą treść, następnie zapisuje nową wersję z odrębnym DEK w docelowym audycie.
+
+```sh
+dotnet run --project tools/audit-container -- dowod.pdf.hxaudit dowod.pdf
+```
+
+Wprowadź hasło na interaktywnym ekranie narzędzia. Narzędzie zapisuje odszyfrowany plik pod podaną nową ścieżką. Dobierz docelowy katalog do poufności materiału.
+
+## Zmiana hasła a rotacja kluczy
+
+Zmiana hasła wymaga odblokowania repozytorium i potwierdzenia aktualnego hasła audytu oraz hasła konta. Aktualizacja opakowania AMK i generacji sesji następuje w jednym zapisie bazy. Poprzednie sesje tracą dostęp po zmianie generacji, a pliki zachowują dotychczasowe DEK. Zmiana hasła nie zmienia wcześniej wyeksportowanych plików i archiwów.
+
+W przypadku podejrzenia kompromitacji AMK potrzebna jest osobna rotacja. Zaplanuj odizolowaną migrację z odwołaniem wszystkich sesji, utworzeniem nowego AMK i nowych DEK dla wersji, strumieniowym przepisaniem szyfrogramów i metadanych oraz weryfikacją SHA-256 przed zmianą wskaźników w bazie. Zachowaj stare opakowania i obiekty do momentu weryfikacji spójnej kopii. Format zawiera identyfikatory kluczy potrzebne do rozróżnienia wersji podczas migracji. Operacja pełnej rotacji wymaga osobnego narzędzia.

@@ -172,6 +172,7 @@ export function qs(params: Record<string, string | undefined | null>): string {
 
 export const http = {
   request,
+  response: checkedFetch,
   resolveUrl: (path: string) => `${BASE_URL}${path}`,
   get: <T>(path: string) => request<T>(path),
   getAllPages,

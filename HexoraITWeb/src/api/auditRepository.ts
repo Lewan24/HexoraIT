@@ -1,6 +1,6 @@
 import { http, qs } from './http'
 
-export interface RepositoryState { available: boolean; initialized: boolean; usedBytes?: number; itemCount?: number }
+export interface RepositoryState { available: boolean; initialized: boolean; usedBytes?: number; itemCount?: number; allowPlainZip?: boolean }
 export interface RepositorySession { token: string; expiresAt: string; absoluteExpiry: string }
 export interface AuditMaterialInput { name: string; description?: string; kind?: string; parentId?: string | null; expectedVersion?: string }
 export interface AuditMaterial extends AuditMaterialInput {
@@ -41,6 +41,24 @@ export const auditRepositoryApi = {
     http.request<void>(path(org, audit) + '/materials/' + id, json('DELETE', token)),
   verify: (org: string, audit: string, token: string, id: string) =>
     http.request<{ valid: boolean; sha256: string }>(path(org, audit) + '/materials/' + id + '/verify', json('POST', token)),
+  preview: (org: string, audit: string, token: string, id: string, signal: AbortSignal) =>
+    http.response(path(org, audit) + '/materials/' + id + '/preview', { headers: headers(token), signal }),
+  download: (org: string, audit: string, token: string, id: string, data: { mode: string; auditPassword: string }, signal: AbortSignal) =>
+    http.response(path(org, audit) + '/materials/' + id + '/download', { ...json('POST', token, data), signal }),
+  zip: (org: string, audit: string, token: string, data: {
+    auditPassword: string; accountPassword: string; plaintext: boolean; confirmPlaintext: boolean;
+    includeManifest: boolean; wholeRepository: boolean; materialIds?: string[],
+  }, signal: AbortSignal) => http.response(path(org, audit) + '/zip', { ...json('POST', token, data), signal }),
+  importContainer: (org: string, audit: string, token: string, file: File,
+    data: { name: string; kind: string; parentId: string | null; exportPassword: string }, signal: AbortSignal) => {
+    const form = new FormData()
+    form.append('metadata', new Blob([JSON.stringify(data)], { type: 'application/json' }))
+    form.append('container', file)
+    return http.request<AuditMaterial>(path(org, audit) + '/import', { method: 'POST', headers: headers(token), body: form, signal })
+  },
+  changePassword: (org: string, audit: string, token: string, data: {
+    auditPassword: string; accountPassword: string; newPassword: string; confirmation: string,
+  }) => http.request<void>(path(org, audit) + '/change-password', json('POST', token, data)),
   upload: (org: string, audit: string, token: string, file: File, value: AuditMaterialInput, signal: AbortSignal) => {
     const bytes = new TextEncoder().encode(JSON.stringify(value))
     const encoded = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')

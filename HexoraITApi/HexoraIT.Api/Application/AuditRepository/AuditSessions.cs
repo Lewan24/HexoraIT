@@ -80,7 +80,7 @@ internal sealed class AuditSessionCache(IOptions<AuditRepositoryOptions> options
             """;
         var db = (await connection.Value).GetDatabase();
         var user = (long)await db.ScriptEvaluateAsync(increment, [$"hexora:audit:attempt:{auditId:N}:{userId:N}"], [900000]);
-        if (user > 8) return false;
+        if (user > Math.Clamp(options.Value.UnlockAttemptsPerWindow, 3, 30)) return false;
         var global = (long)await db.ScriptEvaluateAsync(increment, ["hexora:audit:attempt:global"], [60000]);
         return global <= 90;
     }
