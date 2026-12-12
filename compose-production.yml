@@ -1,0 +1,186 @@
+# Docker Standalone / Portainer Web editor.
+# Render with tools/New-ProductionCompose.ps1 or replace every CHANGE_ME_ value.
+# Use matching release images available to the target Docker engine.
+# HTTPS terminates at the existing reverse proxy.
+x-service-defaults: &service_defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+x-frontend-ip: &frontend_ip 172.30.61.3
+
+services:
+  frontend:
+    <<: *service_defaults
+    image: 'CHANGE_ME_WEB_IMAGE'
+    environment:
+      HEXORAIT_API_BASE_URL: /api
+      HEXORAIT_APP_MODE: http
+    ports:
+      - "CHANGE_ME_FRONTEND_BIND_IP:CHANGE_ME_FRONTEND_PORT:80"
+    networks:
+      app:
+        ipv4_address: *frontend_ip
+    depends_on:
+      - api
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/api/version"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  api:
+    <<: *service_defaults
+    image: 'CHANGE_ME_API_IMAGE'
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      ConnectionStrings__Default: 'Host=db;Port=5432;Database=HexoraITApp;Username=HexoraIT;Password=CHANGE_ME_DB_PASSWORD'
+      Jwt__Issuer: HexoraITApp
+      Jwt__Audience: HexoraITApp.Client
+      Jwt__SigningKey: 'CHANGE_ME_JWT_KEY'
+      AppSettings__HexoraITAdmin: 'CHANGE_ME_ADMIN_EMAIL'
+      AppSettings__InitialAdminPassword: 'CHANGE_ME_ADMIN_PASSWORD'
+      AppSettings__AllowRegister: "false"
+      AppSettings__PublicUrl: &public_origin 'https://CHANGE_ME_PUBLIC_HOST'
+      AppSettings__AllowOrigins__0: *public_origin
+      ReverseProxy__KnownProxies__0: *frontend_ip
+      # Actual source address of the external proxy as seen by frontend Nginx.
+      ReverseProxy__KnownProxies__1: 'CHANGE_ME_PROXY_IP'
+      ReverseProxy__ForwardLimit: "2"
+      FileStorage__RootPath: /app/storage
+      FileStorage__DataProtectionKeysPath: /app/data-protection-keys
+      AuditRepository__Redis: 'audit-redis:6379,password=CHANGE_ME_REDIS_PASSWORD'
+      AuditRepository__SessionKey: 'CHANGE_ME_AUDIT_SESSION_KEY'
+      AuditRepository__IdleMinutes: "15"
+      AuditRepository__MaxMinutes: "60"
+      AuditRepository__KdfIterations: "600000"
+      AuditRepository__MaxFileBytes: "536870912"
+      AuditRepository__MaxRepositoryBytes: "10737418240"
+      AuditRepository__MaxItems: "5000"
+      AuditRepository__MaxVersionsPerFile: "100"
+      AuditRepository__ConcurrentTransfers: "4"
+      AuditRepository__ConcurrentExports: "2"
+      AuditRepository__UnlockAttemptsPerWindow: "8"
+      AuditRepository__AllowPlainZip: "false"
+      AuditSharing__Enabled: "true"
+      AuditSharing__SessionMinutes: "15"
+      AuditSharing__DefaultLifetimeDays: "7"
+      AuditSharing__MaximumLifetimeDays: "90"
+      AuditSharing__FailureLimit: "3"
+      AuditSharing__FailureWindowMinutes: "15"
+      AuditSharing__BlockMinutes: "30"
+      AuditSharing__PermanentAutomaticBlock: "false"
+      AuditSharing__RequestsPerIpPerMinute: "30"
+      AuditSharing__RequestsPerLinkPerMinute: "100"
+      AuditSharing__GlobalRequestsPerMinute: "500"
+      AuditSharing__ConcurrentAuthentications: "4"
+      # AuditSharing__RedirectHosts__0: support.example.com
+      # AuditSharing__RedirectPaths__0: /access-denied
+      AuditJournal__ActivityDays: "365"
+      AuditJournal__LinkDetailDays: "90"
+      AuditJournal__LinkStatisticsDays: "365"
+    # Reject the checked-in placeholders before any migrations or bootstrap writes.
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for value in "$$ConnectionStrings__Default" "$$Jwt__SigningKey" \
+          "$$AppSettings__PublicUrl" "$$AppSettings__HexoraITAdmin" "$$AppSettings__InitialAdminPassword" \
+          "$$AuditRepository__Redis" "$$AuditRepository__SessionKey" "$$ReverseProxy__KnownProxies__1"; do
+          case "$$value" in
+            *CHANGE_ME_*) echo 'Replace the production configuration placeholders.' >&2; exit 1 ;;
+          esac
+        done
+        exec dotnet /app/HexoraITApi.dll
+    networks:
+      app:
+      data:
+    volumes:
+      - hexorait-storage:/app/storage
+      - hexorait-dataprotectionkeys-storage:/app/data-protection-keys
+    depends_on:
+      db:
+        condition: service_healthy
+      audit-redis:
+        condition: service_healthy
+
+  db:
+    <<: *service_defaults
+    image: postgres:17
+    environment:
+      POSTGRES_DB: HexoraITApp
+      POSTGRES_USER: HexoraIT
+      POSTGRES_PASSWORD: 'CHANGE_ME_DB_PASSWORD'
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        case "$$POSTGRES_PASSWORD" in
+          ''|CHANGE_ME_*) echo 'Set POSTGRES_PASSWORD before initializing PostgreSQL.' >&2; exit 1 ;;
+        esac
+        exec docker-entrypoint.sh postgres
+    networks:
+      - data
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  audit-redis:
+    <<: *service_defaults
+    image: redis:7-alpine
+    user: redis
+    environment:
+      REDIS_PASSWORD: 'CHANGE_ME_REDIS_PASSWORD'
+    command:
+      - sh
+      - -ec
+      - |
+        case "$$REDIS_PASSWORD" in
+          ''|CHANGE_ME_*) echo 'Set REDIS_PASSWORD before starting Redis.' >&2; exit 1 ;;
+        esac
+        exec redis-server --save '' --appendonly no --requirepass "$$REDIS_PASSWORD"
+    networks:
+      - data
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  adminer:
+    <<: *service_defaults
+    image: adminer:5
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+    networks:
+      - data
+      - management
+    # Access through an SSH tunnel to the Docker host. Keep it out of the public proxy.
+    ports:
+      - "127.0.0.1:8082:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+networks:
+  app:
+    ipam:
+      config:
+        - subnet: 172.30.61.0/28
+  data:
+    internal: true
+  management:
+
+volumes:
+  postgres-data:
+  hexorait-storage:
+  hexorait-dataprotectionkeys-storage:

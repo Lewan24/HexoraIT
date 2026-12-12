@@ -1,6 +1,6 @@
 services:
   api:
-    image: lewan24/hexorait-api:latest
+    image: ${HEXORAIT_API_IMAGE:-lewan24/hexorait-api:latest}
     build: ./HexoraITApi/HexoraIT.Api
     container_name: hexoraitapi
 
@@ -13,20 +13,12 @@ services:
       default:
       backend:
         ipv4_address: ${HEXORAIT_API_IP:-172.30.50.2}
-      hexorait_app:
-        ipv4_address: 172.40.0.20
 
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_HTTP_PORTS: 8080
 
-      ConnectionStrings__Default: >
-        Host=db;
-        Port=5432;
-        Database=HexoraITApp;
-        Username=HexoraIT;
-        Password=${HEXORAIT_DB_PASSWORD:?Set HEXORAIT_DB_PASSWORD}
-        
+      ConnectionStrings__Default: ${HEXORAIT_DB_CONNECTION:-Host=db;Port=5432;Database=HexoraITApp;Username=HexoraIT;Password=${HEXORAIT_DB_PASSWORD:-}}
       Jwt__Issuer: HexoraITApp
       Jwt__Audience: HexoraITApp.Client
       # Provide at least 32 bytes of cryptographically random secret material.
@@ -35,7 +27,7 @@ services:
       # you can create a volume and bind to it to store documents somewhere like on another server or something
       FileStorage__RootPath: /app/storage
       FileStorage__DataProtectionKeysPath: /app/data-protection-keys
-      AuditRepository__Redis: ${HEXORAIT_AUDIT_REDIS:-}
+      AuditRepository__Redis: ${HEXORAIT_AUDIT_REDIS:-audit-redis:6379,password=${HEXORAIT_REDIS_PASSWORD:-}}
       AuditRepository__SessionKey: ${HEXORAIT_AUDIT_SESSION_KEY:-}
       AuditSharing__Enabled: ${HEXORAIT_AUDIT_SHARING_ENABLED:-false}
 
@@ -48,8 +40,8 @@ services:
       AppSettings__AllowOrigins__0: ${HEXORAIT_PUBLIC_ORIGIN:?Set HEXORAIT_PUBLIC_ORIGIN}
       AppSettings__PublicUrl: ${HEXORAIT_PUBLIC_ORIGIN:?Set HEXORAIT_PUBLIC_ORIGIN}
       # Trust the frontend hop and the exact NPM source IP seen by the frontend.
-      ReverseProxy__KnownProxies__0: ${HEXORAIT_FRONTEND_IP:-172.40.0.21}
-      # ReverseProxy__KnownProxies__1: ${HEXORAIT_NPM_IP:?Set HEXORAIT_NPM_IP}
+      ReverseProxy__KnownProxies__0: ${HEXORAIT_FRONTEND_IP:-172.30.50.3}
+      ReverseProxy__KnownProxies__1: ${HEXORAIT_NPM_IP:-${HEXORAIT_FRONTEND_IP:-172.30.50.3}}
       ReverseProxy__ForwardLimit: 2
       
     volumes:
@@ -57,7 +49,7 @@ services:
       - hexorait-dataprotectionkeys-storage:/app/data-protection-keys
 
   frontend:
-    image: lewan24/hexorait-web:latest
+    image: ${HEXORAIT_WEB_IMAGE:-lewan24/hexorait-web:latest}
     build: ./HexoraITWeb
     container_name: hexoraitweb
 
@@ -69,8 +61,6 @@ services:
     networks:
       backend:
         ipv4_address: ${HEXORAIT_FRONTEND_IP:-172.30.50.3}
-      hexorait_app:
-        ipv4_address: 172.40.0.21
 
     environment:
       # The browser uses the same HTTPS origin; frontend Nginx forwards to api.
@@ -79,17 +69,18 @@ services:
 
     depends_on:
       - api
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1/api/version"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
 networks:
   backend:
     ipam:
       config:
         - subnet: ${HEXORAIT_BACKEND_SUBNET:-172.30.50.0/29}
-  hexorait_app:
-    driver: bridge
-    ipam:
-      config:
-        - subnet: 172.40.0.0/24
 
 volumes:
   hexorait-storage:

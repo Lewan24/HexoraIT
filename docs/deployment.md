@@ -14,13 +14,52 @@ Przed `dotnet run` ustaw w tym samym terminalu `AuditRepository__Redis` (adres l
 
 Vite domyślnie łączy się z `https://localhost:7121/api`. Uruchom API z profilem `https` lub adresem HTTPS z README. Jeśli zmienisz adres frontendu, wpisz jego dokładny origin w konfiguracji `AppSettings__AllowOrigins`. Link skopiowany z frontendu uruchomionego na adresie lokalnym działa na komputerze, który go uruchamia. Link dla zewnętrznego odbiorcy wymaga frontendu pod adresem dostępnym dla odbiorcy.
 
-## Docker Compose
+## Produkcja w Portainerze
+
+Użyj [`compose-production.yml`](../compose-production.yml) w środowisku **Docker Standalone**. Jeden stack uruchamia PostgreSQL, Adminera, ulotny Redis, API i frontend. Plik zawiera ustawienia kontenerów i sam tworzy sieci oraz wolumeny. Portainer pobiera gotowe obrazy, a istniejący Nginx Proxy Manager obsługuje domenę i HTTPS.
+
+1. Skieruj publiczną domenę na istniejące proxy. Ustal prywatny adres hosta Docker, pod którym proxy osiąga frontend, oraz dokładny adres źródłowy proxy widoczny w logach frontendu. Stack publikuje port HTTP frontendu pod wskazanym adresem. Porty 80 i 443 pozostają do dyspozycji proxy.
+2. Udostępnij hostowi Portainera zgodne obrazy API i frontendu z tej samej wersji źródeł. Jeśli wersja jest już opublikowana, użyj jej tagów. Jeśli budujesz dla hosta Linux x86-64, poniższy przykład publikuje obrazy pod jednym tagiem do rejestru projektu. Użyj rejestru i konta, do których masz prawo publikacji. Dla hosta ARM64 podstaw `linux/arm64` lub zbuduj oba warianty platformy.
+
+   ```powershell
+   $release = 'audit-stack-20261212'
+   $apiImage = "lewan24/hexorait-api:$release"
+   $webImage = "lewan24/hexorait-web:$release"
+   docker buildx build --platform linux/amd64 --push -t $apiImage HexoraITApi/HexoraIT.Api
+   docker buildx build --platform linux/amd64 --push -t $webImage HexoraITWeb
+   ```
+
+3. Na swoim komputerze wygeneruj plik startowy dla **nowej instalacji**.
+
+   ```powershell
+   pwsh -File tools/New-ProductionCompose.ps1 -Domain it.example.com -AdminEmail admin@example.com `
+     -FrontendBindIp 192.168.1.20 -ProxyIp 192.168.1.10 -ApiImage $apiImage -WebImage $webImage
+   ```
+
+   Skrypt zapisuje `.artifacts/compose-production.ready.yml` z nowymi sekretami w treści YAML. `-FrontendPort` pozwala zmienić domyślny port 8080. Możesz również ręcznie podstawić wartości `CHANGE_ME_` w kopii szablonu. Użyj losowego hasła PostgreSQL i Redis, losowego klucza JWT oraz 32 losowych bajtów w Base64 dla sesji audytu. Wpisz to samo hasło PostgreSQL w usłudze bazy i w połączeniu API oraz to samo hasło Redis w obu usługach. Zachowaj gotowy YAML w miejscu dostępnym tylko dla administratorów.
+4. W Portainerze wybierz **Stacks → Add stack → Web editor**, wklej treść gotowego pliku i wdroż stack. Wszystkie wartości aplikacji przyjmuje bezpośrednio YAML. Przy prywatnym rejestrze środowisko Portainera potrzebuje dostępu do pobrania obrazów.
+5. Skonfiguruj [proxy według README](../README.md#reverse-proxy-dla-hexorait). Otwórz adres HTTPS, zaloguj się adresem i hasłem początkowym z sekcji API, zmień hasło konta i wyczyść `AppSettings__InitialAdminPassword` w edytorze stacka. Do potwierdzeń e-mail, resetu hasła i powiadomień skonfiguruj SMTP w panelu administracyjnym.
+
+Adminer nasłuchuje na `127.0.0.1:8082` hosta Docker. Aby użyć go z drugiego komputera, otwórz tunel `ssh -L 8082:127.0.0.1:8082 użytkownik@host-docker` i wejdź na `http://127.0.0.1:8082`. Nazwa serwera PostgreSQL w Adminerze to `db`. Porty PostgreSQL i Redis nie są publikowane przez produkcyjny stack. Redis jest w wewnętrznej sieci jednego hosta, wymaga hasła i używa pamięci ulotnej. Jeśli zastąpisz go usługą na innym hoście, użyj prywatnej sieci i TLS.
+
+API ufa dwóm dokładnym adresom. `ReverseProxy__KnownProxies__0` to adres Nginx w kontenerze frontend, a `ReverseProxy__KnownProxies__1` to adres istniejącego proxy widoczny w logu frontendu. Ogranicz dostęp do portu frontendu do samego proxy. W razie kolizji prywatnej podsieci Compose zmień `networks.app.ipam` i odpowiadający mu adres w `x-frontend-ip`.
+
+### Przeniesienie istniejącej instalacji do Portainera
+
+Przed wdrożeniem wykonaj spójną kopię bazy PostgreSQL, magazynu plików i całego zestawu kluczy Data Protection. Sprawdź rzeczywiste nazwy wolumenów w Dockerze. W sekcji `volumes` pliku produkcyjnego przypisz istniejące wolumeny lub odtworzone kopie za pomocą `external: true` i `name: fizyczna_nazwa_wolumenu`. Sama zmiana nazwy stacka tworzy wolumeny z innym prefiksem. Przy przeniesieniu istniejącego wolumenu PostgreSQL zatrzymaj poprzednią usługę bazy przed uruchomieniem nowej na tym wolumenie.
+
+Zachowaj dotychczasowe hasło PostgreSQL i ustawienia JWT, jeśli bieżące logowania mają pozostać ważne. Jeśli korzystasz z istniejącego konta administratora, możesz pozostawić oba ustawienia bootstrapu puste. Zmiana `POSTGRES_PASSWORD` w YAML dotyczy inicjalizacji pustego wolumenu. Hasło istniejącego konta bazy zmieniaj po stronie PostgreSQL i zaktualizuj połączenie API. Redis nie jest częścią kopii zapasowej, a jego restart wymaga ponownego odblokowania repozytoriów i sesji publicznych.
+
+## Docker Compose z oddzielnymi plikami
 
 1. Wykonaj `cp .env.example .env`. Ustaw wartości z tabeli. Używaj własnych sekretów i przechowuj `.env` poza kontrolą wersji.
 
    | Zmienna | Wartość |
    | --- | --- |
    | `HEXORAIT_DB_PASSWORD` | Silne hasło PostgreSQL, wspólne dla bazy i konfiguracji połączenia API. |
+   | `HEXORAIT_REDIS_PASSWORD` | Losowe hasło Redis. Użyj znaków alfanumerycznych, np. wartości z `openssl rand -hex 32`. |
+   | `HEXORAIT_AUDIT_SESSION_KEY` | 32 losowe bajty w Base64, np. z `openssl rand -base64 32`. |
+   | `HEXORAIT_AUDIT_SHARING_ENABLED` | Ustaw `true`, aby uruchomić portal odbiorcy. |
    | `HEXORAIT_JWT_SIGNING_KEY` | Losowy sekret o długości co najmniej 32 bajtów. Możesz go wygenerować poleceniem `openssl rand -hex 32`. |
    | `HEXORAIT_PUBLIC_ORIGIN` | Dokładny adres w przeglądarce bez końcowego ukośnika, np. `http://127.0.0.1:8080` w środowisku lokalnym. |
    | `HEXORAIT_FRONTEND_BIND_IP` | `127.0.0.1` dla środowiska lokalnego lub adres hosta osiągalny z serwera proxy. Zmień adres sieciowy z pliku przykładowego. |
@@ -28,37 +67,25 @@ Vite domyślnie łączy się z `https://localhost:7121/api`. Uruchom API z profi
    | `HEXORAIT_ADMIN_EMAIL` | Adres pierwszego administratora nowej bazy. |
    | `HEXORAIT_INITIAL_ADMIN_PASSWORD` | Jednorazowe hasło pierwszego administratora, co najmniej 15 znaków. |
 
-2. Zapisz poniższy plik jako `docker-compose.local.yml`. Ustawia hasło usługi bazy z tego samego źródła co API i zamyka port PostgreSQL na hoście. Znacznik `!reset` wymaga aktualnego Docker Compose.
-
-   ```yaml
-   services:
-     db:
-       environment:
-         POSTGRES_PASSWORD: ${HEXORAIT_DB_PASSWORD:?Set HEXORAIT_DB_PASSWORD}
-       ports: !reset []
-   ```
-
-3. Zbuduj i uruchom trzy usługi. Po starcie API sprawdź logi migracji i otwórz adres ustawiony w `HEXORAIT_PUBLIC_ORIGIN`.
+2. Zbuduj i uruchom usługi w jednym projekcie Compose. W tym wariancie PostgreSQL i Adminer domyślnie wiążą porty tylko z interfejsem lokalnym, co pozwala używać PostgreSQL również z `dotnet run`. Redis pozostaje w sieci Compose. Po starcie API sprawdź logi migracji i otwórz adres ustawiony w `HEXORAIT_PUBLIC_ORIGIN`.
 
    ```bash
-   docker compose -f docker-compose-app.yml -f docker-compose-dbs.yml \
-     -f docker-compose.local.yml up -d --build db api frontend
+   docker compose -f docker-compose-app.yml -f docker-compose-dbs.yml up -d --build --wait
 
-   docker compose -f docker-compose-app.yml -f docker-compose-dbs.yml \
-     -f docker-compose.local.yml logs -f api frontend
+   docker compose -f docker-compose-app.yml -f docker-compose-dbs.yml logs -f api frontend
    ```
 
-Po utworzeniu konta usuń jednorazowe hasło z `.env` i odtwórz kontener API z nową konfiguracją. Aby użyć opublikowanych obrazów wskazanych w Compose, wykonaj `pull api frontend`, a następnie `up -d --no-build db api frontend`, z tym samym zestawem plików. Aby zatrzymać instalację z zachowaniem wolumenów, wykonaj `down` z tymi samymi plikami.
+Po utworzeniu konta usuń jednorazowe hasło z `.env` i odtwórz kontener API z nową konfiguracją. Aby użyć opublikowanych obrazów, wykonaj `pull api frontend`, a następnie `up -d --no-build --wait`, z tym samym zestawem plików. Aby zatrzymać instalację z zachowaniem wolumenów, wykonaj `down` z tymi samymi plikami.
 
 PostgreSQL zachowuje dane w wolumenie `postgres-data`. Zmiana `POSTGRES_PASSWORD` w Compose ustawia hasło przy inicjalizacji pustej bazy. W istniejącej bazie hasło zmienia się po stronie PostgreSQL i w konfiguracji API.
 
-Opcjonalny Adminer jest zdefiniowany w pliku bazy. Uruchamiaj go tylko z ograniczonym dostępem. Przy zewnętrznym PostgreSQL ustaw `ConnectionStrings__Default` w swoim pliku Compose dla usługi `api` i uruchom `api frontend`, używając pliku aplikacji i własnych nadpisań.
+Przy zewnętrznym PostgreSQL ustaw `HEXORAIT_DB_CONNECTION`. Przy zewnętrznym Redis ustaw `HEXORAIT_AUDIT_REDIS`. W takim przypadku możesz uruchomić same `api frontend` z pliku aplikacji.
 
 ## Wdrożenie przez HTTPS
 
 Skieruj domenę na reverse proxy obsługujący TLS i ustaw publiczny adres HTTPS w `HEXORAIT_PUBLIC_ORIGIN`. Proxy przekazuje całą domenę do portu frontendu. Nginx frontendu obsługuje `/api` i przekazuje je do prywatnego `api:8080`. Gdy proxy działa na innym hoście lub w kontenerze, ustaw adres nasłuchu frontendu osiągalny z tego proxy i ogranicz dostęp do portu zaporą.
 
-Compose ufa adresowi frontendu. Dla dodatkowego proxy, np. Nginx Proxy Manager, ustaw w nadpisaniu usługi `api` zmienną `ReverseProxy__KnownProxies__1` na dokładny adres źródłowy proxy widziany przez Nginx frontendu. Przekazuj standardowe nagłówki `X-Forwarded-For` i `X-Forwarded-Proto`. Sprawdź w logach adres klienta, a w przeglądarce logowanie, pobieranie plików i działanie `/audyt`. Dla dużych plików dopasuj limity i czasy oczekiwania zewnętrznego proxy do konfiguracji Nginx frontendu i limitów odpowiednich endpointów.
+Compose ufa adresowi frontendu. Dla dodatkowego proxy, np. Nginx Proxy Manager, ustaw `HEXORAIT_NPM_IP` na dokładny adres źródłowy proxy widziany przez Nginx frontendu. Przekazuj standardowe nagłówki `X-Forwarded-For` i `X-Forwarded-Proto`. Sprawdź w logach adres klienta, a w przeglądarce logowanie, pobieranie plików i działanie `/audyt`. Dla dużych plików dopasuj limity i czasy oczekiwania zewnętrznego proxy do konfiguracji Nginx frontendu i limitów odpowiednich endpointów.
 
 ## Aktualizacje i kopie zapasowe
 
@@ -79,7 +106,7 @@ Role niestandardowe mają osobne uprawnienie „Zamykanie i przywracanie audytó
 
 ### Szyfrowane repozytoria audytów
 
-Ustaw na wszystkich instancjach API `AuditRepository__Redis` i `AuditRepository__SessionKey`. Użyj dedykowanego Redis w prywatnej sieci, z TLS i uwierzytelnianiem. Wyłącz AOF, RDB i kopie tego serwera. Dostarcz 32 losowe bajty w Base64 jako krótkotrwały klucz sesji, z mechanizmu zarządzania sekretami. Zmiana klucza wymaga ponownego odblokowania. Używaj wspólnego PostgreSQL i wspólnego wolumenu obiektów na wszystkich instancjach.
+Ustaw na wszystkich instancjach API `AuditRepository__Redis` i `AuditRepository__SessionKey`. Użyj dedykowanego Redis w prywatnej sieci, z uwierzytelnianiem. Dla połączeń między hostami użyj TLS. Wyłącz AOF, RDB i kopie tego serwera. Dostarcz 32 losowe bajty w Base64 jako klucz do zabezpieczania sesji. Zmiana klucza wymaga ponownego odblokowania. Używaj wspólnego PostgreSQL i wspólnego wolumenu obiektów na wszystkich instancjach.
 
 W dostarczonym Compose parametry te pobierają wartości `HEXORAIT_AUDIT_REDIS` i `HEXORAIT_AUDIT_SESSION_KEY`. Globalny przełącznik `AuditSharing__Enabled` pobiera wartość `HEXORAIT_AUDIT_SHARING_ENABLED`. Pozostałe parametry API ustaw przez lokalne nadpisanie Compose.
 
