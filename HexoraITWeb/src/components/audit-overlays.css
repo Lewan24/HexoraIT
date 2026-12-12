@@ -1,0 +1,130 @@
+.audit-actions { display: inline-flex; flex: none; }
+
+.audit-icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: .8rem;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.audit-icon-button:is(:hover, :focus-visible, :has(+ :popover-open)) {
+  background: var(--audit-control-hover, var(--_bg-700, #25334b));
+}
+.audit-icon-button:focus-visible,
+.audit-actions-popover button:focus-visible {
+  outline: 2px solid var(--audit-accent, var(--_blue-400, #a5b4fc));
+  outline-offset: -2px;
+}
+
+.audit-actions-popover, .audit-dialog {
+  color: var(--audit-text, var(--_ink-primary, #edf2fa));
+  background: var(--audit-panel, var(--_bg-800, #151f30));
+  border: 1px solid var(--audit-border, var(--_edge-default, #32415b));
+  box-shadow: 0 16px 55px #0005;
+}
+.audit-actions-popover {
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  margin: 0;
+  inline-size: max-content;
+  min-inline-size: 12rem;
+  max-inline-size: min(22rem, calc(100vw - 2rem));
+  max-block-size: min(75dvh, 30rem);
+  overflow: auto;
+  border-radius: 1rem;
+  padding: .35rem;
+}
+.audit-actions-context {
+  margin: 0;
+  padding: .5rem .7rem;
+  overflow-wrap: anywhere;
+  color: var(--audit-muted, var(--_ink-muted, #8292ac));
+  font-size: .75rem;
+}
+.audit-actions-popover button {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: .55rem .7rem;
+  border: 0;
+  border-radius: .6rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: .875rem;
+  text-align: start;
+  cursor: pointer;
+}
+.audit-actions-popover button svg { flex: none; }
+.audit-actions-popover button:hover { background: var(--audit-control-hover, var(--_bg-700, #25334b)); }
+.audit-actions-popover button:disabled { opacity: .48; cursor: default; }
+.audit-actions-popover button[data-danger] { color: var(--audit-alert, #ef737d); }
+
+@supports (position-area: bottom span-left) {
+  @media (min-width: 601px) {
+    .audit-actions-popover {
+      position-area: bottom span-left;
+      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+      inset: auto;
+      margin-block: .35rem;
+    }
+  }
+}
+
+.audit-dialog {
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  padding: 0;
+  width: min(56rem, calc(100% - 2rem));
+  max-width: none;
+  max-height: min(92dvh, 56rem);
+  border-radius: 1.25rem;
+  overflow: hidden;
+}
+.audit-dialog[data-size="compact"] { width: min(31rem, calc(100% - 2rem)); }
+.audit-dialog[open] { display: flex; flex-direction: column; }
+.audit-dialog::backdrop { background: #070b16a6; }
+.audit-dialog-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .65rem clamp(1rem, 3vw, 1.5rem);
+  border-bottom: 1px solid var(--audit-border, var(--_edge-subtle, #253148));
+}
+.audit-dialog-header h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; font-size: 1.1rem; font-weight: 650; }
+.audit-dialog-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: clamp(1rem, 3vw, 1.5rem); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .audit-dialog[open] { animation: audit-dialog-enter .16s ease-out; }
+  @keyframes audit-dialog-enter {
+    from { opacity: 0; transform: translateY(.5rem); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@media (max-width: 600px) {
+  .audit-actions-popover {
+    inset: auto .65rem max(.65rem, env(safe-area-inset-bottom)) .65rem;
+    inline-size: auto;
+    max-inline-size: none;
+  }
+  .audit-dialog, .audit-dialog[data-size="compact"] {
+    inset: auto 0 0;
+    margin: 0;
+    width: 100%;
+    max-height: 94dvh;
+    border-radius: 1.25rem 1.25rem 0 0;
+  }
+  .audit-dialog-body { padding-bottom: max(1.25rem, env(safe-area-inset-bottom)); }
+}

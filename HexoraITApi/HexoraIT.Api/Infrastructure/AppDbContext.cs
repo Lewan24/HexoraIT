@@ -112,6 +112,20 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<OrganizationRole> OrganizationRoles => Set<OrganizationRole>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<OrganizationAudit> OrganizationAudits => Set<OrganizationAudit>();
+    public DbSet<AuditKey> AuditKeys => Set<AuditKey>();
+    public DbSet<AuditMaterial> AuditMaterials => Set<AuditMaterial>();
+    public DbSet<AuditMaterialVersion> AuditMaterialVersions => Set<AuditMaterialVersion>();
+    public DbSet<AuditUnlockSession> AuditUnlockSessions => Set<AuditUnlockSession>();
+    public DbSet<AuditRevokedLogin> AuditRevokedLogins => Set<AuditRevokedLogin>();
+    public DbSet<AuditShareLink> AuditShareLinks => Set<AuditShareLink>();
+    public DbSet<AuditShareEntry> AuditShareEntries => Set<AuditShareEntry>();
+    public DbSet<AuditShareSession> AuditShareSessions => Set<AuditShareSession>();
+    public DbSet<AuditShareRate> AuditShareRates => Set<AuditShareRate>();
+    public DbSet<AuditShareBlock> AuditShareBlocks => Set<AuditShareBlock>();
+    public DbSet<AuditShareEvent> AuditShareEvents => Set<AuditShareEvent>();
+    public DbSet<AuditShareDaily> AuditShareDaily => Set<AuditShareDaily>();
+    public DbSet<AuditActivityChain> AuditActivityChains => Set<AuditActivityChain>();
+    public DbSet<AuditActivityEntry> AuditActivityEntries => Set<AuditActivityEntry>();
     public DbSet<OrganizationAuditUpdate> OrganizationAuditUpdates => Set<OrganizationAuditUpdate>();
     public DbSet<OrganizationAuditAttachment> OrganizationAuditAttachments => Set<OrganizationAuditAttachment>();
     public DbSet<Organization> Organizations => Set<Organization>();
@@ -139,11 +153,89 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        b.Entity<AuditKey>(e =>
+        {
+            e.HasKey(a => a.AuditId);
+            e.HasOne(a => a.Audit).WithOne().HasForeignKey<AuditKey>(a => a.AuditId);
+            e.Property(a => a.Revision).IsConcurrencyToken();
+        });
+        b.Entity<AuditMaterial>(e =>
+        {
+            e.HasKey(a => new { a.AuditId, a.Id });
+            e.HasOne<AuditKey>().WithMany().HasForeignKey(a => a.AuditId);
+            e.HasOne<AuditMaterial>().WithMany().HasForeignKey(a => new { a.AuditId, a.ParentId }).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(a => new { a.AuditId, a.NameIndex }).IsUnique();
+            e.HasIndex(a => new { a.AuditId, a.ParentId });
+        });
+        b.Entity<AuditMaterialVersion>(e =>
+        {
+            e.HasOne(a => a.Material).WithMany(a => a.Versions)
+                .HasForeignKey(a => new { a.AuditId, a.MaterialId });
+            e.HasIndex(a => new { a.AuditId, a.MaterialId, a.Number }).IsUnique();
+        });
+        b.Entity<AuditUnlockSession>(e =>
+        {
+            e.HasOne<AuditKey>().WithMany().HasForeignKey(a => a.AuditId);
+            e.Property(a => a.TokenHash).IsConcurrencyToken();
+            e.HasIndex(a => a.TokenHash).IsUnique();
+            e.HasIndex(a => new { a.LoginId, a.AuditId });
+            e.HasIndex(a => a.ExpiresAt);
+        });
+        b.Entity<AuditRevokedLogin>().HasIndex(a => a.ExpiresAt);
+        b.Entity<AuditShareLink>(e =>
+        {
+            e.HasOne(a => a.Audit).WithMany().HasForeignKey(a => a.AuditId);
+            e.HasIndex(a => a.Code).IsUnique();
+            e.HasIndex(a => new { a.AuditId, a.CreatedAt });
+            e.Property(a => a.Revision).IsConcurrencyToken();
+        });
+        b.Entity<AuditShareEntry>(e =>
+        {
+            e.HasOne<AuditShareLink>().WithMany(l => l.Entries).HasForeignKey(a => a.LinkId);
+            e.HasOne(a => a.Version).WithMany().HasForeignKey(a => a.VersionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(a => new { a.LinkId, a.ParentId });
+        });
+        b.Entity<AuditShareSession>(e =>
+        {
+            e.HasOne(a => a.Link).WithMany().HasForeignKey(a => a.LinkId);
+            e.HasIndex(a => a.TokenHash).IsUnique();
+            e.HasIndex(a => a.ExpiresAt);
+        });
+        b.Entity<AuditShareRate>(e =>
+        {
+            e.HasKey(a => a.Key);
+            e.HasIndex(a => a.ExpiresAt);
+        });
+        b.Entity<AuditShareBlock>(e => e.HasKey(a => new { a.LinkId, a.Address }));
+        b.Entity<AuditShareEvent>(e =>
+        {
+            e.HasIndex(a => new { a.LinkId, a.CreatedAt, a.Id });
+            e.HasIndex(a => new { a.LinkId, a.Action, a.Outcome, a.CreatedAt });
+            e.HasIndex(a => a.CreatedAt);
+        });
+        b.Entity<AuditShareDaily>(e => e.HasKey(a => new { a.LinkId, a.Day, a.Action, a.Outcome }));
+        b.Entity<AuditActivityChain>(e => e.HasKey(a => a.AuditId));
+        b.Entity<AuditActivityEntry>(e =>
+        {
+            e.HasKey(a => new { a.AuditId, a.Sequence });
+            e.HasIndex(a => new { a.AuditId, a.At });
+            e.HasIndex(a => new { a.AuditId, a.Operation, a.Sequence });
+        });
         b.Entity<OrganizationAudit>(e =>
         {
             e.HasOne<Organization>().WithMany().HasForeignKey(a => a.OrganizationId);
             e.Property(a => a.Title).HasMaxLength(160);
+            e.Property(a => a.Status).HasMaxLength(20).HasDefaultValue("planned");
+            e.Property(a => a.Number).HasMaxLength(100);
+            e.Property(a => a.AuditedOrganization).HasMaxLength(200);
+            e.Property(a => a.AuditType).HasMaxLength(100);
+            e.Property(a => a.Scope).HasMaxLength(4000);
+            e.Property(a => a.Description).HasMaxLength(4000);
+            e.Property(a => a.ResponsiblePerson).HasMaxLength(200);
+            e.Property(a => a.Notes).HasMaxLength(4000);
+            e.Property(a => a.Revision).IsConcurrencyToken();
             e.HasIndex(a => new { a.OrganizationId, a.AuditDate, a.Id });
+            e.HasIndex(a => new { a.OrganizationId, a.Status, a.AuditDate, a.Id });
         });
         b.Entity<OrganizationAuditUpdate>(e =>
         {

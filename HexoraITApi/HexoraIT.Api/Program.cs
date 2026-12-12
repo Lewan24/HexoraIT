@@ -8,6 +8,7 @@ using HexoraITApi.Api.Administrator;
 using HexoraITApi.Api.Auth;
 using HexoraITApi.Api.Interfaces;
 using HexoraITApi.Application;
+using HexoraITApi.Application.AuditRepository;
 using HexoraITApi.Domain;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
@@ -98,6 +99,19 @@ builder.Services.AddHostedService<AuditRetentionService>();
 builder.Services.AddScoped<ISecurityAuditLogger>(sp => sp.GetRequiredService<SecurityAuditLogger>());
 builder.Services.AddScoped<ICurrentUserIdProvider, HttpCurrentUserIdProvider>();
 builder.Services.AddScoped<ICurrentUserContext, DbCurrentUserContext>();
+builder.Services.Configure<AuditRepositoryOptions>(builder.Configuration.GetSection("AuditRepository"));
+builder.Services.AddSingleton<AuditObjectStore>();
+builder.Services.AddSingleton<AuditSessionCache>();
+builder.Services.AddScoped<AuditKeys>();
+builder.Services.AddScoped<AuditSessions>();
+builder.Services.AddScoped<AuditMaterials>();
+builder.Services.AddHostedService<AuditRepositoryCleanup>();
+builder.Services.Configure<AuditShareOptions>(builder.Configuration.GetSection("AuditSharing"));
+builder.Services.AddSingleton<AuditSharePolicy>();
+builder.Services.AddScoped<AuditShares>();
+builder.Services.Configure<AuditJournalOptions>(builder.Configuration.GetSection("AuditJournal"));
+builder.Services.AddScoped<AuditJournal>();
+builder.Services.AddHostedService<AuditJournalRetention>();
 
 builder.Services.Configure<AppSettings>(
     builder.Configuration.GetSection("AppSettings"));
@@ -209,8 +223,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                     .Where(user => user.Id == userId)
                     .Select(user => new { user.IsActive, user.IsBlocked, user.SystemRole, user.SecurityStamp })
                     .SingleOrDefaultAsync(context.HttpContext.RequestAborted);
+                var revoked = Guid.TryParse(context.Principal?.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti)?.Value, out var loginId) &&
+                    await db.AuditRevokedLogins.AnyAsync(r => r.Id == loginId, context.HttpContext.RequestAborted);
 
-                if (currentUser is null || !currentUser.IsActive || currentUser.IsBlocked ||
+                if (revoked || currentUser is null || !currentUser.IsActive || currentUser.IsBlocked ||
                     currentUser.SecurityStamp != securityStamp ||
                     !string.Equals(currentUser.SystemRole.ToString(), roleValue, StringComparison.Ordinal))
                 {
@@ -281,6 +297,7 @@ app.Use(async (context, next) =>
 });
 app.UseForwardedHeaders();
 app.Use(AuditCapture.InvokeAsync);
+app.Use(AuditJournalCapture.InvokeAsync);
 
 using (var scope = app.Services.CreateScope())
 {
@@ -351,6 +368,9 @@ app.MapAuditEndpoints();
 app.MapOrganizationEndpoints();
 app.MapOrganizationActivityEndpoints();
 app.MapOrganizationAuditEndpoints();
+app.MapAuditRepositoryEndpoints();
+app.MapPublicAuditEndpoints();
+app.MapAuditJournalEndpoints();
 app.MapDocumentationEndpoints();
 app.MapDataTransferEndpoints();
 app.MapOrganizationRoleEndpoints();

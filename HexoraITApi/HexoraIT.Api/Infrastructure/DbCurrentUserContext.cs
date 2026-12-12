@@ -36,7 +36,8 @@ public class DbCurrentUserContext(AppDbContext db, ICurrentUserIdProvider idProv
             return rule is not null && rule.CanRead && (!write || rule.CanWrite);
         }
         if (membership.CustomRoleId is null)
-            return resource == "data-transfer" ? membership.Role >= OrgRole.Admin : !write || membership.Role >= OrgRole.Member;
+            return OrganizationResources.RequiresAdministrator(resource)
+                ? membership.Role >= OrgRole.Admin : !write || membership.Role >= OrgRole.Member;
 
         var rules = await db.RolePermissions.AsNoTracking()
             .Where(p => p.RoleId == membership.CustomRoleId && p.Resource == resource &&

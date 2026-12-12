@@ -260,7 +260,10 @@ function PasswordDetail({ selected, onEdit, onDelete }: {
 
   const copy = async (text: string | Promise<string | null>, which: 'user' | 'pass') => {
     try {
-      if (!await copyText(text)) return
+      if (!await copyText(text)) {
+        toast(tr('Failed to copy to clipboard'), 'error')
+        return
+      }
       setCopied(which)
       setTimeout(() => setCopied(null), 1800)
     } catch { toast(tr('Failed to copy to clipboard'), 'error') }
@@ -310,7 +313,8 @@ function PasswordDetail({ selected, onEdit, onDelete }: {
           <label className="text-[10px] font-semibold text-ink-muted uppercase tracking-wider">{tr("Username / Email")}</label>
           <div className="flex items-center gap-2 mt-1.5">
             <div className="flex-1 min-w-0 px-3 py-2.5 rounded-lg bg-navy-700 border border-edge-default font-mono text-xs sm:text-sm text-ink-primary truncate">{selected.username}</div>
-            <button data-context-action={tr("Copy username")} onClick={() => copy(selected.username, 'user')} title={tr("Copy username")}
+            <button type="button" aria-label={tr("Copy username")} data-context-action={tr("Copy username")} onClick={() => copy(selected.username, 'user')} title={tr("Copy username")}
+              disabled={!selected.username}
               className={`p-2.5 rounded-lg border flex-shrink-0 transition-all ${copied === 'user' ? 'bg-green-500/10 border-green-500/30 text-green-400' : 'bg-navy-700 border-edge-default text-ink-muted hover:text-blue-400 hover:border-blue-500/30'}`}>
               <Copy size={13} />
             </button>
@@ -327,7 +331,7 @@ function PasswordDetail({ selected, onEdit, onDelete }: {
               className={`p-2.5 rounded-lg border flex-shrink-0 transition-all disabled:opacity-50 ${revealed?.id === selected.id ? 'bg-blue-500/10 border-blue-500/30 text-blue-400' : 'bg-navy-700 border-edge-default text-ink-muted hover:text-ink-primary'}`}>
               {revealed?.id === selected.id ? <EyeOff size={13} /> : <Eye size={13} />}
             </button>
-            <button data-context-action={tr("Copy password")} onClick={copyPassword} disabled={revealing} title={tr("Copy password")}
+            <button type="button" aria-label={tr("Copy password")} data-context-action={tr("Copy password")} onClick={copyPassword} disabled={revealing} title={tr("Copy password")}
               className={`p-2.5 rounded-lg border flex-shrink-0 transition-all disabled:opacity-50 ${copied === 'pass' ? 'bg-green-500/10 border-green-500/30 text-green-400' : 'bg-navy-700 border-edge-default text-ink-muted hover:text-blue-400 hover:border-blue-500/30'}`}>
               <Copy size={13} />
             </button>

@@ -52,6 +52,13 @@ function AuthenticatedApp() {
   const url = useWorkspaceLocation()
   const fallback = user?.systemRole === 'Client' ? 'reports' : 'home'
   const view = readWorkspaceView(url, AUDIT_PATH, fallback)
+  const href = url.href
+  useEffect(() => {
+    const current = new URL(href)
+    if (current.searchParams.get('view') !== 'audit-history' || window.location.href !== href) return
+    current.searchParams.set('view', 'audits')
+    changeWorkspaceLocation(current, { replace: true, state: window.history.state })
+  }, [href])
   const inAudit = view === 'audit-studio'
   const [auditOpened, setAuditOpened] = useState(inAudit)
   if (inAudit && !auditOpened) setAuditOpened(true)
@@ -102,7 +109,7 @@ function AuthenticatedApp() {
   const content = (() => {
     switch (view) {
       case 'home': return <OrganizationHub navigate={navigate} />
-      case 'audit-history': return <OrganizationAuditHistory onStudio={() => navigate('audit-studio')} />
+      case 'audits': return <OrganizationAuditHistory onStudio={() => navigate('audit-studio')} />
       case 'organization-documentation': return <OrganizationDocumentation />
       case 'organization-customization': return <OrganizationCustomization onExport={() => navigate('organization-documentation')} />
       case 'help': return <UserGuide />
@@ -140,7 +147,7 @@ function AuthenticatedApp() {
             <span className="text-xs font-mono text-ink-muted">{tr('loading...')}</span>
           </div>
         )}>
-          <AuditStudio onBack={leaveAudit} onHistory={() => navigate('audit-history')} />
+          <AuditStudio onBack={leaveAudit} onHistory={() => navigate('audits')} />
         </Suspense>
       </div>}
       <OrganizationHistory organizationId={organizationId}>

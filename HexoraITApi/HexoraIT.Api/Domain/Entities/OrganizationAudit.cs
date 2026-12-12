@@ -6,6 +6,21 @@ public sealed class OrganizationAudit
     public Guid OrganizationId { get; set; }
     public string Title { get; set; } = "";
     public DateOnly AuditDate { get; set; }
+    public string Status { get; set; } = "planned";
+    public string Number { get; set; } = "";
+    public string AuditedOrganization { get; set; } = "";
+    public string AuditType { get; set; } = "";
+    public string Scope { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string ResponsiblePerson { get; set; } = "";
+    public string Notes { get; set; } = "";
+    public DateOnly? StartedOn { get; set; }
+    public DateOnly? PlannedCompletionOn { get; set; }
+    public DateOnly? CompletedOn { get; set; }
+    public DateTime? CreatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public Guid Revision { get; set; }
+    public Guid? CreatedById { get; set; }
     public List<OrganizationAuditUpdate> Updates { get; set; } = [];
 }
 

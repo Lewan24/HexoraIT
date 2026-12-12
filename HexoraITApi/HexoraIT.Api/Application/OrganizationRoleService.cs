@@ -39,7 +39,9 @@ public sealed class OrganizationRoleService(AppDbContext db, ICurrentUserContext
             return Ok(new OrganizationAccessDto("Client", false, individual, member.Organization.HiddenModules));
         }
         var permissions = member.CustomRoleId is null
-            ? OrganizationResources.All.Select(r => new PermissionDto(r, Guid.Empty, r != "data-transfer" || member.Role >= OrgRole.Admin, r == "data-transfer" ? member.Role >= OrgRole.Admin : member.Role >= OrgRole.Member)).ToList()
+            ? OrganizationResources.All.Select(r => OrganizationResources.RequiresAdministrator(r)
+                ? new PermissionDto(r, Guid.Empty, member.Role >= OrgRole.Admin, member.Role >= OrgRole.Admin)
+                : new PermissionDto(r, Guid.Empty, true, member.Role >= OrgRole.Member)).ToList()
             : member.CustomRole!.Permissions.Select(ToDto).ToList();
         return Ok(new OrganizationAccessDto(member.CustomRole?.Name ?? member.Role.ToString(),
             member.CustomRoleId is null && member.Role >= OrgRole.Admin, permissions, member.Organization.HiddenModules));

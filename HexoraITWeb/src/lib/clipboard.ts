@@ -29,11 +29,13 @@ export async function copyText(text: string | Promise<string | null>): Promise<b
   }
 
   const focused = document.activeElement
+  // Content outside a modal dialog is inert, including an offscreen input.
+  const host = Array.from(document.querySelectorAll('dialog:modal')).at(-1) ?? document.body
   const field = document.createElement('textarea')
   field.value = value
   field.readOnly = true
   field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;'
-  document.body.append(field)
+  host.append(field)
 
   try {
     field.select()

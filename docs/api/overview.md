@@ -14,7 +14,11 @@ API używa tras z prefiksem `/api`. W Dockerze frontend i API działają pod tym
 
 ## Historia audytów
 
-Lista `GET /api/organizations/{organizationId}/audit-history` domyślnie pomija archiwum. Parametr `archived=true` zwraca wpisy archiwalne. Aktualizację wysyła się do `POST /api/organizations/{organizationId}/audit-history/{auditId}/updates/{updateId}` jako formularz z polem `status`, opcjonalną notatką `note` i maksymalnie dwoma plikami `files` w formacie PDF lub JSON do 10 MiB każdy. Utworzenie wpisu wymaga także `title` i `auditDate` w formacie `YYYY-MM-DD`. Statusy to `planned`, `in-progress`, `completed` oraz `archived` dla tworzonych aktualizacji. Kolejna aktualizacja z innym statusem przywraca audyt do głównej listy.
+Lista `GET /api/organizations/{organizationId}/audit-history` domyślnie pomija archiwum. Parametr `archived=true` zwraca wpisy archiwalne. Utwórz audyt przez `POST /api/organizations/{organizationId}/audit-history/{auditId}`. Szczegóły są dostępne przez `GET`, a edycja przez `PUT` pod tym samym adresem. Przy edycji prześlij ostatnią wartość `revision`. Statusy to `planned`, `in-progress`, `paused`, `completed`, `archived` i `cancelled`. Zmiana statusu zachowuje materiały.
+
+Aktualizację tekstową prześlij do `POST /api/organizations/{organizationId}/audit-history/{auditId}/updates/{updateId}` z polami `status`, `note` i bieżącą `revision`. Nowe materiały trafiają do `/{auditId}/repository` w ramach ścieżki audytów. Operacje na materiałach oczekują nagłówka `X-Audit-Session` uzyskanego po odblokowaniu. Dołączenie pliku do wcześniejszego endpointu aktualizacji jest odrzucane. Odczyt istniejących załączników odbywa się przez `/{auditId}/attachments/{attachmentId}`.
+
+Portal odbiorcy korzysta ze ścieżki `/api/audit-share`. Uwierzytelnienie zwraca krótkotrwały token do nagłówka `X-Public-Audit-Session`. Identyfikator linku i hasło przekazuje się w treści żądań. Szczegóły sesji, operacji na materiałach, statystyk i dziennika znajdują się w [OpenAPI v2](openapi/v2.json).
 
 ## Lista endpointów
 
@@ -76,6 +80,7 @@ Trasy pogrupowano według modułów. Parametry w nawiasach klamrowych trzeba zas
 | Metody | Ścieżka |
 | --- | --- |
 | `GET` | `/api/organizations/{organizationId}/audit-history` |
+| `GET`, `POST`, `PUT` | `/api/organizations/{organizationId}/audit-history/{auditId}` |
 | `GET` | `/api/organizations/{organizationId}/audit-history/{auditId}/attachments/{attachmentId}` |
 | `GET` | `/api/organizations/{organizationId}/audit-history/{auditId}/updates` |
 | `POST` | `/api/organizations/{organizationId}/audit-history/{auditId}/updates/{updateId}` |

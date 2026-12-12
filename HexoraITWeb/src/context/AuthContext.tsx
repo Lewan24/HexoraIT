@@ -8,17 +8,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserDto | null>(null)
   const [isLoading, setIsLoading] = useState(() => Boolean(authTokenStorage.get()))
 
-  const logout = useCallback(() => {
+  const clearSession = useCallback(() => {
     authTokenStorage.clear()
     setUser(null)
   }, [])
+  const logout = useCallback(() => {
+    if (authTokenStorage.get()) void authApi.logout().catch(() => {})
+    clearSession()
+  }, [clearSession])
 
   // Global 401 handler — any API call anywhere in the app that comes back
   // unauthorized drops the session, no matter which component triggered it.
   useEffect(() => {
-    setUnauthorizedHandler(() => logout())
+    setUnauthorizedHandler(clearSession)
     return () => setUnauthorizedHandler(null)
-  }, [logout])
+  }, [clearSession])
 
   useEffect(() => {
     const synchronizeLogout = (event: StorageEvent) => {

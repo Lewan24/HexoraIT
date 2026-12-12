@@ -1,0 +1,88 @@
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: HexoraITAuditLocal
+      POSTGRES_USER: HexoraIT
+      POSTGRES_PASSWORD: ${HEXORAIT_LOCAL_DB_PASSWORD:?Start the local audit stack with tools/start-audit-local.ps1}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "HexoraIT", "-d", "HexoraITAuditLocal"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    networks: [private]
+    volumes:
+      - database:/var/lib/postgresql/data
+
+  audit-redis:
+    image: redis:7-alpine
+    user: redis
+    environment:
+      REDIS_PASSWORD: ${HEXORAIT_LOCAL_REDIS_PASSWORD:?Start the local audit stack with tools/start-audit-local.ps1}
+    command: ["sh", "-c", "exec redis-server --save '' --appendonly no --requirepass \"$$REDIS_PASSWORD\""]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    tmpfs:
+      - /data
+    networks: [private]
+
+  api:
+    image: hexorait-audit-local-api
+    build: ./HexoraITApi/HexoraIT.Api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: 8080
+      ConnectionStrings__Default: Host=db;Port=5432;Database=HexoraITAuditLocal;Username=HexoraIT;Password=${HEXORAIT_LOCAL_DB_PASSWORD}
+      Jwt__Issuer: HexoraITAuditLocal
+      Jwt__Audience: HexoraITAuditLocal.Client
+      Jwt__SigningKey: ${HEXORAIT_LOCAL_JWT_KEY:?Start the local audit stack with tools/start-audit-local.ps1}
+      AppSettings__HexoraITAdmin: ${HEXORAIT_LOCAL_ADMIN_EMAIL}
+      AppSettings__InitialAdminPassword: ${HEXORAIT_LOCAL_ADMIN_PASSWORD}
+      AppSettings__AllowRegister: "false"
+      AppSettings__AllowOrigins__0: http://127.0.0.1:${HEXORAIT_LOCAL_PORT:-8080}
+      AppSettings__PublicUrl: http://127.0.0.1:${HEXORAIT_LOCAL_PORT:-8080}
+      FileStorage__RootPath: /app/storage
+      FileStorage__DataProtectionKeysPath: /app/data-protection-keys
+      AuditRepository__Redis: audit-redis:6379,password=${HEXORAIT_LOCAL_REDIS_PASSWORD}
+      AuditRepository__SessionKey: ${HEXORAIT_LOCAL_SESSION_KEY:?Start the local audit stack with tools/start-audit-local.ps1}
+      AuditSharing__Enabled: "true"
+      ReverseProxy__KnownProxies__0: 172.31.246.4
+      ReverseProxy__ForwardLimit: 1
+    depends_on:
+      db:
+        condition: service_healthy
+      audit-redis:
+        condition: service_healthy
+    networks: [private, web]
+    volumes:
+      - storage:/app/storage
+      - protection:/app/data-protection-keys
+
+  frontend:
+    image: hexorait-audit-local-web
+    build: ./HexoraITWeb
+    environment:
+      HEXORAIT_API_BASE_URL: /api
+      HEXORAIT_APP_MODE: http
+    ports:
+      - "127.0.0.1:${HEXORAIT_LOCAL_PORT:-8080}:80"
+    depends_on: [api]
+    networks:
+      web:
+        ipv4_address: 172.31.246.4
+
+networks:
+  private:
+    internal: true
+  web:
+    ipam:
+      config:
+        - subnet: 172.31.246.0/28
+
+volumes:
+  database:
+  storage:
+  protection:
