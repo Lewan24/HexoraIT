@@ -15,6 +15,64 @@ namespace HexoraIT.Tests.Integration;
 public sealed class OrganizationAuditEndpointsTests
 {
     [Fact]
+    public async Task WorkspaceSupportsClosingReopeningAndOptimisticConcurrency()
+    {
+        using var factory = new SecurityWebApplicationFactory();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var organization = new Organization { Name = "Workspace organization" };
+        var other = new Organization { Name = "Separate organization" };
+        var member = new User { Email = "audit-workspace@test.invalid", DisplayName = "Audit owner" };
+        var reader = new User { Email = "audit-workspace-reader@test.invalid", DisplayName = "Audit reader" };
+        string memberToken, readerToken;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Database.EnsureCreatedAsync();
+            db.AddRange(organization, other, member, reader,
+                new UserOrganization { OrganizationId = organization.Id, UserId = member.Id, Role = OrgRole.Member },
+                new UserOrganization { OrganizationId = other.Id, UserId = member.Id, Role = OrgRole.Member },
+                new UserOrganization { OrganizationId = organization.Id, UserId = reader.Id, Role = OrgRole.ReadOnly });
+            await db.SaveChangesAsync();
+            var jwt = scope.ServiceProvider.GetRequiredService<IJwtTokenService>();
+            memberToken = jwt.CreateToken(member.Id, member.Email, member.SystemRole, member.SecurityStamp);
+            readerToken = jwt.CreateToken(reader.Id, reader.Email, reader.SystemRole, reader.SecurityStamp);
+        }
+
+        var audit = Guid.NewGuid();
+        var path = $"/api/organizations/{organization.Id}/audit-history/{audit}";
+        var input = new HexoraITApi.Domain.Dtos.SaveOrganizationAuditDto("Quarterly review", new DateOnly(2026, 12, 12),
+            "paused", "IT-42", "Auditee", "Internal", "Networks", "Quarterly controls", "Team", "Internal notes",
+            new DateOnly(2026, 12, 10), new DateOnly(2026, 12, 13), null, null);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", memberToken);
+        var created = await client.PostAsJsonAsync(path, input);
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        var record = await created.Content.ReadFromJsonAsync<HexoraITApi.Domain.Dtos.OrganizationAuditDetailsDto>();
+        record!.Status.Should().Be("paused");
+        record.Number.Should().Be("IT-42");
+        record.CreatedAt.Should().NotBeNull();
+        var revision = record.Revision;
+        (await client.GetAsync($"/api/organizations/{other.Id}/audit-history/{audit}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        var archived = await client.PutAsJsonAsync(path, input with { Status = "archived", Revision = revision });
+        archived.StatusCode.Should().Be(HttpStatusCode.OK);
+        var archivedRecord = await archived.Content.ReadFromJsonAsync<HexoraITApi.Domain.Dtos.OrganizationAuditDetailsDto>();
+        (await client.PutAsJsonAsync(path, input with { Status = "in-progress", Revision = revision }))
+            .StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", readerToken);
+        (await client.GetAsync(path)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.PutAsJsonAsync(path, input with { Status = "in-progress", Revision = archivedRecord!.Revision }))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", memberToken);
+        (await client.PutAsJsonAsync(path, input with { Status = "in-progress", Revision = archivedRecord!.Revision }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        var history = await client.GetFromJsonAsync<JsonElement>(path + "/updates");
+        history.GetProperty("items").EnumerateArray().Select(update => update.GetProperty("status").GetString())
+            .Should().Equal("in-progress", "archived", "paused");
+    }
+
+    [Fact]
     public async Task AuditsRetainUpdatesAndFilesWithOrganizationPermissions()
     {
         using var factory = new SecurityWebApplicationFactory();

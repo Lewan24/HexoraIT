@@ -33,7 +33,7 @@
 | D — odmowa usługi | Równoległe kosztowne próby haseł, eksporty, wymuszenie blokady współdzielonego NAT, zapełnienie magazynu. | Limity globalne i per odbiorca/link, atomowe liczniki, semafory operacji, limity przydziału i transferów oraz możliwość odblokowania. Testy na kilku instancjach i obsługa anulowania. |
 | E — eskalacja | Zmiana identyfikatora audytu/pliku, przesunięcie zakresu linku, administracyjne odszyfrowanie. | Sprawdzanie relacji i uprawnień przy każdej operacji. Odbiorca może odczytać wyłącznie delegowaną wersję. Administrator potrzebuje hasła audytu i wymaganych uprawnień. Testy między organizacjami, audytami i linkami. |
 
-Model chroni kopię bazy i magazynu przed odczytem bez hasła. Przejęcie działającego procesu przetwarzającego jawne klucze lub przeglądarki autoryzowanego odbiorcy może ujawnić dane używane w tej chwili. Pobrania, kopie zapasowe i metadane wcześniej wyeksportowanych ZIP mają własne granice retencji i odwołania. Publiczna nazwa audytu widoczna przed hasłem potwierdza istnienie linku. Przed etapem 6 trzeba wybrać między tą prezentacją a jednolitym widokiem przed uwierzytelnieniem.
+Model chroni kopię bazy i magazynu przed odczytem bez hasła. Przejęcie działającego procesu przetwarzającego jawne klucze lub przeglądarki autoryzowanego odbiorcy może ujawnić dane używane w tej chwili. Pobrania, kopie zapasowe i metadane wcześniej wyeksportowanych ZIP mają własne granice retencji i odwołania. Publiczna nazwa audytu będzie dostępna przed hasłem po sprawdzeniu IP, zgodnie z [decyzją o metadanych portalu](../adr/0009-metadane-portalu.md).
 
 ## Plan i kryteria
 

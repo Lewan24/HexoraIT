@@ -55,6 +55,14 @@ Compose ufa adresowi frontendu. Dla dodatkowego proxy, np. Nginx Proxy Manager, 
 - Skonfiguruj trwały odbiór logów `HexoraIT.SecurityAudit` poza kontenerem. Aby korzystać z potwierdzania e-mail, resetu hasła i powiadomień, skonfiguruj SMTP w panelu administracyjnym oraz sprawdź publiczny adres aplikacji.
 - Eksport ZIP przenosi wybrane dane organizacji. Do odtworzenia całej instalacji używaj kopii bazy, plików i kluczy. Projekty CyberAudit Studio zapisywane w przeglądarce zabezpieczaj osobnymi eksportami JSON.
 
+### Migracja przestrzeni audytów
+
+Migracja `AddOrganizationAuditWorkspace` dodaje metadane cyklu życia i odtwarza bieżący status oraz daty z istniejących aktualizacji. Zachowuje identyfikatory, historię i załączniki. Nowy widok pobiera je z zakładki „Pliki i dokumentacja”. Załączniki historyczne pozostają w PostgreSQL, więc nadal obowiązuje dotychczasowa ochrona kopii tej bazy.
+
+Przed aktualizacją przetestuj migrację na kopii i porównaj liczbę audytów, aktualizacji i załączników. Otwórz przykładowy wpis z archiwum oraz pobierz istniejący załącznik. Wycofanie zmiany schematu usuwałoby nowe metadane. W razie problemu wstrzymaj zapisy i wybierz naprawę do przodu albo przywrócenie skoordynowanej kopii sprzed aktualizacji.
+
+Role niestandardowe mają osobne uprawnienie „Zamykanie i przywracanie audytów”. Nadaj je użytkownikom, którzy mają zamykać, archiwizować, anulować i ponownie edytować zamknięte audyty. Nadal muszą mieć prawo do zapisu audytu.
+
 ### Klucze sejfu haseł
 
 Data Protection rotuje klucze automatycznie. Zachowuj cały zestaw plików, także wygasłe klucze. Po zmianie kontenera, katalogu projektu Compose albo nazwy stosu sprawdź, czy API nadal używa tego samego fizycznego wolumenu i bazy. Polecenie poniżej pokazuje źródło i punkt montowania każdego wolumenu, bez wypisywania sekretów.

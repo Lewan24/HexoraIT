@@ -4,13 +4,15 @@ import { v4 as uuid } from 'uuid'
 import { locale, tr, useLocale } from '../i18n'
 import { useApp } from '../context/useApp'
 import { updateWorkspaceParams, useWorkspaceLocation } from '../lib/workspaceHistory'
-import { organizationAuditsApi, type AuditAttachment, type AuditStatus, type AuditUpdate, type OrganizationAudit } from '../api/organizationAudits'
+import { organizationAuditsApi, type AuditAttachment, type AuditDetails, type AuditInput, type AuditStatus, type AuditUpdate, type OrganizationAudit } from '../api/organizationAudits'
 
 const statuses: Record<AuditStatus, string> = {
   planned: 'Audit planned',
   'in-progress': 'Audit in progress',
+  paused: 'Audit paused',
   completed: 'Audit completed',
   archived: 'Audit archived',
+  cancelled: 'Audit cancelled',
 }
 const button = 'inline-flex items-center justify-center gap-2 rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
 const input = 'mt-1 block w-full rounded-lg border border-edge-default bg-navy-900 px-3 py-2 text-sm text-ink-primary'
@@ -32,7 +34,6 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
   const [revision, setRevision] = useState(0)
   const selected = searchParams.get('audit')
   const [creating, setCreating] = useState(false)
-  const [notice, setNotice] = useState('')
   const [result, setResult] = useState<{ page: number; archived: boolean; revision: number; items?: OrganizationAudit[]; more?: boolean; error?: string }>()
   useEffect(() => {
     let active = true
@@ -43,6 +44,10 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
     })
     return () => { active = false }
   }, [orgId, page, archived, revision])
+
+  if (selected) return <AuditWorkspace key={selected} orgId={orgId} auditId={selected}
+    onChanged={() => setRevision(value => value + 1)}
+    onBack={() => updateWorkspaceParams({ audit: null })} />
 
   const current = result?.page === page && result.archived === archived && (result.revision === revision || result.items) ? result : undefined
   return <div className="space-y-5">
@@ -55,37 +60,29 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
         <button className={button} onClick={onStudio}>{tr('Conduct an audit')}</button>
         <button className={button} disabled={creating} onClick={() => {
           updateWorkspaceParams({ archive: archived ? null : '1', page: null, audit: null })
-          setNotice('')
         }}><Archive size={16} />{tr(archived ? 'Back to audit history' : 'Show archived audits')}</button>
         {writable && !archived && <button className={button} onClick={() => setCreating(true)} disabled={creating}><Plus size={16} />{tr('Add audit')}</button>}
       </div>
     </header>
 
-    {creating && writable && <AuditForm orgId={orgId} onCancel={() => setCreating(false)} onSaved={() => {
+    {creating && writable && <AuditDetailsForm orgId={orgId} lifecycle={false} onCancel={() => setCreating(false)} onSaved={audit => {
       setCreating(false)
-      updateWorkspaceParams({ page: null, audit: null }, { replace: true })
       setRevision(value => value + 1)
+      updateWorkspaceParams({ page: null, audit: audit.id })
     }} />}
-    {notice && <p role="status" className="text-sm text-ink-primary">{tr(notice)}</p>}
     {current?.error && <p role="alert" className="text-sm text-red-400">{current.error} <button className={button} onClick={() => setRevision(value => value + 1)}>{tr('Retry')}</button></p>}
     {!current && <p role="status" className="text-sm text-ink-muted">{tr('loading...')}</p>}
     {current?.items?.length === 0 && <p className={`${card} text-sm text-ink-muted`}>{tr(archived ? 'No archived audits.' : 'No active audits in this organization.')}</p>}
     <ul className="space-y-2">
       {current?.items?.map(audit => <li key={audit.id}>
         <button className={`${card} flex w-full flex-wrap items-center justify-between gap-2 text-left hover:border-blue-500/50`}
-          aria-expanded={selected === audit.id} onClick={() => updateWorkspaceParams({ audit: selected === audit.id ? null : audit.id })}>
-          <span className="min-w-0 break-words font-medium text-ink-primary">{audit.title}</span>
+          onClick={() => updateWorkspaceParams({ audit: audit.id })}>
+          <span className="min-w-0 break-words font-medium text-ink-primary">{audit.title}
+            {(audit.number || audit.auditedOrganization) && <span className="block text-xs text-ink-muted">{[audit.number, audit.auditedOrganization].filter(Boolean).join(" · ")}</span>}
+          </span>
           <span className="text-sm text-ink-muted"><time dateTime={audit.auditDate}>{new Date(`${audit.auditDate}T00:00:00`).toLocaleDateString(locale())}</time> · {tr(statuses[audit.status])}</span>
         </button>
-        {selected === audit.id && <AuditTimeline orgId={orgId} audit={audit} writable={writable} onSaved={status => {
-          const moved = (status === 'archived') !== archived
-          setNotice(moved ? (archived ? 'Audit restored to history.' : 'Audit moved to the archive.') : '')
-          if (moved) {
-            updateWorkspaceParams({ audit: null, page: null }, { replace: true })
-            setResult(undefined)
-          }
-          setRevision(value => value + 1)
-        }} />}
+
       </li>)}
     </ul>
     {current && <Pager page={page} more={current.more} change={value =>
@@ -101,7 +98,7 @@ function Pager({ page, more, change }: { page: number; more?: boolean; change: (
   </div>
 }
 
-function AuditTimeline({ orgId, audit, writable, onSaved }: { orgId: string; audit: OrganizationAudit; writable: boolean; onSaved: (status: AuditStatus) => void }) {
+function AuditTimeline({ orgId, audit, writable, onSaved, filesOnly = false }: { orgId: string; audit: AuditDetails; writable: boolean; onSaved: () => void; filesOnly?: boolean }) {
   const [page, setPage] = useState(1)
   const [retry, setRetry] = useState(0)
   const [result, setResult] = useState<{ page: number; retry: number; items?: AuditUpdate[]; more?: boolean; error?: string }>()
@@ -134,79 +131,211 @@ function AuditTimeline({ orgId, audit, writable, onSaved }: { orgId: string; aud
   }
 
   const current = result?.page === page && result.retry === retry ? result : undefined
+  const items = (current?.items ?? []).filter(update => !filesOnly || update.attachments.length > 0)
   return <section aria-label={audit.title} className="space-y-3 p-3 sm:p-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-medium text-ink-primary">{tr('Audit updates')}</h2>
-      {writable && !editing && <button className={button} onClick={() => setEditing(true)}><Plus size={16} />{tr('Add update')}</button>}
+      <h2 className="font-medium text-ink-primary">{tr(filesOnly ? 'Historical attachments' : 'Audit updates')}</h2>
+      {!filesOnly && writable && !editing && <button className={button} onClick={() => setEditing(true)}><Plus size={16} />{tr('Add update')}</button>}
     </div>
-    {writable && editing && <AuditForm orgId={orgId} audit={audit} onCancel={() => setEditing(false)} onSaved={status => {
+    {!filesOnly && writable && editing && <AuditNoteForm orgId={orgId} audit={audit} onCancel={() => setEditing(false)} onSaved={() => {
       setEditing(false)
       setPage(1)
       setRetry(value => value + 1)
-      onSaved(status)
+      onSaved()
     }} />}
     {!current && <p role="status" className="text-sm text-ink-muted">{tr('loading...')}</p>}
     {current?.error && <p role="alert" className="text-sm text-red-400">{current.error} <button className={button} onClick={() => setRetry(value => value + 1)}>{tr('Retry')}</button></p>}
     {downloadError && <p role="alert" className="text-sm text-red-400">{downloadError}</p>}
     <ol className="space-y-3">
-      {current?.items?.map(update => <li key={update.id} className={card}>
+      {items.map(update => <li key={update.id} className={card}>
         <p className="font-medium text-ink-primary">{tr(statuses[update.status])}</p>
         <p className="text-xs text-ink-muted">{update.author} · <time dateTime={update.createdAt}>{new Date(update.createdAt).toLocaleString(locale())}</time></p>
-        {update.note && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink-primary">{update.note}</p>}
-        {update.attachments.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">
+        {!filesOnly && update.note && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink-primary">{update.note}</p>}
+        {filesOnly && update.attachments.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">
           {update.attachments.map(file => <li className="min-w-0" key={file.id}><button className={button} disabled={!!downloading} onClick={() => void download(file)}><Download size={15} className="shrink-0" /><span className="break-all">{file.fileName}</span></button></li>)}
         </ul>}
       </li>)}
     </ol>
+    {current?.items && items.length === 0 && <p className="text-sm text-ink-muted">{tr(filesOnly ? 'No historical attachments on this page.' : 'No audit updates.')}</p>}
     {current && <Pager page={page} more={current.more} change={setPage} />}
   </section>
 }
 
-function AuditForm({ orgId, audit, onSaved, onCancel }: { orgId: string; audit?: OrganizationAudit; onSaved: (status: AuditStatus) => void; onCancel: () => void }) {
+const closeStatuses: AuditStatus[] = ['completed', 'archived', 'cancelled']
+const auditTextFields = [
+  ['title', 'Audit title', 160],
+  ['number', 'Audit number', 100],
+  ['auditedOrganization', 'Audited organization', 200],
+  ['auditType', 'Audit type', 100],
+  ['responsiblePerson', 'Responsible person', 200],
+] as const
+const auditDates = [
+  ['auditDate', 'Audit date'],
+  ['startedOn', 'Audit start date'],
+  ['plannedCompletionOn', 'Planned completion'],
+  ['completedOn', 'Actual completion'],
+] as const
+const auditDescriptions = [['scope', 'Scope'], ['description', 'Description'], ['notes', 'Notes']] as const
+
+function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
+  orgId: string; auditId: string; onBack: () => void; onChanged: () => void
+}) {
+  const { canWrite } = useApp()
+  const [section, setSection] = useState<'overview' | 'activity' | 'files'>('overview')
+  const [audit, setAudit] = useState<AuditDetails>()
+  const [error, setError] = useState('')
+  const [reload, setReload] = useState(0)
+  const [editing, setEditing] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    let current = true
+    organizationAuditsApi.details(orgId, auditId).then(value => {
+      if (current) { setAudit(value); setError('') }
+    }).catch(failure => { if (current) { setAudit(undefined); setError(errorMessage(failure)) } })
+    return () => { current = false }
+  }, [orgId, auditId, reload])
+
+  const lifecycle = canWrite('audit-lifecycle', auditId)
+  const writable = !!audit && canWrite('audit-history', auditId) && (!closeStatuses.includes(audit.status) || lifecycle)
+  return <section className="space-y-4">
+    <button type="button" className={button} onClick={onBack}>{tr('Back to audit history')}</button>
+    {error && <p role="alert" className="text-sm text-red-400">{error} <button type="button" className={button} onClick={() => setReload(count => count + 1)}>{tr('Retry')}</button></p>}
+    {!audit && !error && <p role="status" className="text-sm text-ink-muted">{tr('loading...')}</p>}
+    {audit && <>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="workspace-title break-words text-ink-primary">{audit.title}</h1>
+          <p className="mt-1 text-sm text-ink-muted">{[audit.number, audit.auditedOrganization, tr(statuses[audit.status])].filter(Boolean).join(' · ')}</p>
+        </div>
+      </header>
+      <nav aria-label={tr('Audit workspace')} className="flex flex-wrap gap-2">
+        {([['overview', 'Overview'], ['files', 'Files and documentation'], ['activity', 'Activity history']] as const).map(([id, label]) =>
+          <button type="button" key={id} aria-current={section === id ? 'page' : undefined}
+            className={button + (section === id ? ' border-blue-500 bg-blue-500/10' : '')}
+            disabled={editing} onClick={() => { setSection(id); setSaved(false) }}>{tr(label)}</button>)}
+      </nav>
+      {saved && <p role="status" className="text-sm text-ink-secondary">{tr('Audit saved.')}</p>}
+      {section === 'overview' && (editing && writable
+        ? <AuditDetailsForm orgId={orgId} audit={audit} lifecycle={lifecycle} onCancel={() => setEditing(false)} onSaved={value => {
+          setAudit(value)
+          setEditing(false)
+          setSaved(true)
+          onChanged()
+        }} />
+        : <div className={card}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">{tr('Overview')}</h2>
+            {writable && <button type="button" className={button} onClick={() => { setSaved(false); setEditing(true) }}>{tr('Edit')}</button>}
+          </div>
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {auditTextFields.slice(1).map(([key, label]) => audit[key] && <AuditField key={key} label={label}>{audit[key]}</AuditField>)}
+            {auditDates.map(([key, label]) => audit[key] && <AuditField key={key} label={label}>
+              <time dateTime={audit[key]!}>{new Date(audit[key] + 'T00:00:00').toLocaleDateString(locale())}</time>
+            </AuditField>)}
+            {audit.createdAt && <AuditField label="Created"><time dateTime={audit.createdAt}>{new Date(audit.createdAt).toLocaleString(locale())}</time></AuditField>}
+            {audit.updatedAt && <AuditField label="Updated"><time dateTime={audit.updatedAt}>{new Date(audit.updatedAt).toLocaleString(locale())}</time></AuditField>}
+            {auditDescriptions.map(([key, label]) => audit[key] && <AuditField key={key} label={label} wide>{audit[key]}</AuditField>)}
+          </dl>
+        </div>)}
+      {section !== 'overview' && <AuditTimeline key={section} orgId={orgId} audit={audit} filesOnly={section === 'files'} writable={writable}
+        onSaved={() => { setReload(count => count + 1); onChanged() }} />}
+    </>}
+  </section>
+}
+
+function AuditField({ label, wide, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
+  return <div className={wide ? 'sm:col-span-2 lg:col-span-3' : ''}>
+    <dt className="text-xs text-ink-muted">{tr(label)}</dt>
+    <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-ink-primary">{children}</dd>
+  </div>
+}
+
+function AuditDetailsForm({ orgId, audit, lifecycle, onSaved, onCancel }: {
+  orgId: string; audit?: AuditDetails; lifecycle: boolean; onSaved: (audit: AuditDetails) => void; onCancel: () => void
+}) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const ids = useRef<{ auditId: string; updateId: string } | null>(null)
-
-  const save = async (event: FormEvent<HTMLFormElement>) => {
+  const id = useRef(audit?.id ?? uuid())
+  const pending = useRef(false)
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (busy) return
-    const data = new FormData(event.currentTarget)
-    const files = data.getAll('files').filter((entry): entry is File => entry instanceof File && !!entry.name)
-    data.delete('files')
-    if (files.length > 2 || files.some(file => !/\.(pdf|json)$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024)) {
-      setError(tr('Attach up to two non-empty JSON or PDF files, up to 10 MB each.'))
-      return
+    if (pending.current) return
+    const form = new FormData(event.currentTarget)
+    const field = (name: string) => String(form.get(name) ?? '').trim()
+    const inputData: AuditInput = {
+      title: field('title'), auditDate: field('auditDate'), status: field('status') as AuditStatus,
+      number: field('number'), auditedOrganization: field('auditedOrganization'), auditType: field('auditType'),
+      scope: field('scope'), description: field('description'), responsiblePerson: field('responsiblePerson'),
+      notes: field('notes'), startedOn: field('startedOn') || null, plannedCompletionOn: field('plannedCompletionOn') || null,
+      completedOn: field('completedOn') || null, revision: audit?.revision,
     }
-    for (const file of files) data.append('files', file)
-    ids.current ??= { auditId: audit?.id ?? uuid(), updateId: uuid() }
+    pending.current = true
     setBusy(true)
     setError('')
     try {
-      await organizationAuditsApi.append(orgId, ids.current.auditId, ids.current.updateId, data)
-      onSaved(data.get('status') as AuditStatus)
-    } catch (error) { setError(errorMessage(error)) }
+      const result = audit ? await organizationAuditsApi.update(orgId, id.current, inputData)
+        : await organizationAuditsApi.create(orgId, id.current, inputData)
+      onSaved(result)
+    } catch (failure) { setError(errorMessage(failure)) }
+    finally { pending.current = false; setBusy(false) }
+  }
+  return <form className={card} onSubmit={event => void submit(event)} aria-busy={busy}>
+    <fieldset disabled={busy} className="space-y-4">
+      <legend className="mb-3 font-semibold">{tr(audit ? 'Edit audit' : 'Add audit')}</legend>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {auditTextFields.map(([key, label, size]) => <label key={key} className="text-sm text-ink-muted">{tr(label)}
+          <input className={input} name={key} defaultValue={audit?.[key]} maxLength={size} required={key === 'title'} />
+        </label>)}
+        <label className="text-sm text-ink-muted">{tr('Status')}
+          <select className={input} name="status" defaultValue={audit?.status ?? 'planned'}>
+            {Object.entries(statuses).filter(([status]) => lifecycle || !closeStatuses.includes(status as AuditStatus)).map(([key, value]) =>
+              <option key={key} value={key}>{tr(value)}</option>)}
+          </select>
+        </label>
+        {auditDates.map(([key, label]) => <label key={key} className="text-sm text-ink-muted">{tr(label)}
+          <input className={input} name={key} type="date" defaultValue={audit?.[key] ?? undefined} required={key === 'auditDate'} />
+        </label>)}
+      </div>
+      {auditDescriptions.map(([key, label]) => <label key={key} className="block text-sm text-ink-muted">{tr(label)}
+        <textarea className={input} name={key} defaultValue={audit?.[key]} maxLength={4000} rows={3} />
+      </label>)}
+      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+      <div className="flex gap-2">
+        <button className={button} type="button" onClick={onCancel}>{tr('Cancel')}</button>
+        <button className={button + ' bg-blue-600 text-white'} type="submit">{tr(busy ? 'Saving…' : 'Save')}</button>
+      </div>
+    </fieldset>
+  </form>
+}
+
+function AuditNoteForm({ orgId, audit, onSaved, onCancel }: {
+  orgId: string; audit: AuditDetails; onSaved: () => void; onCancel: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const updateId = useRef(uuid())
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (busy) return
+    const data = new FormData(event.currentTarget)
+    data.set('status', audit.status)
+    data.set('revision', audit.revision)
+    setBusy(true)
+    setError('')
+    try { await organizationAuditsApi.append(orgId, audit.id, updateId.current, data); onSaved() }
+    catch (failure) { setError(errorMessage(failure)) }
     finally { setBusy(false) }
   }
-
-  return <form onSubmit={event => void save(event)} className={card}>
+  return <form onSubmit={event => void submit(event)} className={card}>
     <fieldset disabled={busy} className="space-y-3">
-      <legend className="mb-3 font-semibold text-ink-primary">{tr(audit ? 'Add update' : 'Add audit')}</legend>
-      {!audit && <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-        <label className="text-sm text-ink-muted">{tr('Audit title')}<input className={input} name="title" maxLength={160} required /></label>
-        <label className="text-sm text-ink-muted">{tr('Audit date')}<input className={input} name="auditDate" type="date" required /></label>
-      </div>}
-      <label className="block text-sm text-ink-muted">{tr('Status')}<select className={input} name="status" defaultValue={audit?.status ?? 'planned'}>
-        {Object.entries(statuses).filter(([status]) => audit || status !== 'archived')
-          .map(([status, label]) => <option key={status} value={status}>{tr(label)}</option>)}
-      </select>
-        {audit && <span className="mt-1 block text-xs">{tr(audit.status === 'archived' ? 'Choose a different status to restore this audit to history.' : 'The Archived status moves this audit to the archive.')}</span>}
-      </label>
-      <label className="block text-sm text-ink-muted">{tr('Notes')}<textarea className={input} name="note" maxLength={4000} rows={3} /></label>
-      <label className="block text-sm text-ink-muted">{tr('Attachments')}<input className={input} name="files" type="file" accept=".json,.pdf" multiple />
-        <span className="mt-1 block text-xs">{tr('Attach up to two non-empty JSON or PDF files, up to 10 MB each.')}</span>
-      </label>
+      <legend className="mb-3 font-semibold">{tr('Add update')}</legend>
+      <label className="block text-sm text-ink-muted">{tr('Notes')}<textarea className={input} name="note" maxLength={4000} rows={3} required /></label>
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-      <div className="flex gap-2"><button className={button} type="button" onClick={onCancel}>{tr('Cancel')}</button><button className={`${button} bg-blue-600 text-white`} type="submit">{tr(busy ? 'Saving…' : 'Save')}</button></div>
+      <div className="flex gap-2">
+        <button className={button} type="button" onClick={onCancel}>{tr('Cancel')}</button>
+        <button className={button + ' bg-blue-600 text-white'} type="submit">{tr(busy ? 'Saving…' : 'Save')}</button>
+      </div>
     </fieldset>
   </form>
 }

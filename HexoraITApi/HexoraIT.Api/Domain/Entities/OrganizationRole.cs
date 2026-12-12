@@ -27,7 +27,7 @@ public static class OrganizationResources
     [
         "dashboard", "assets", "passwords", "networks", "licenses", "contacts",
         "contracts", "plans", "incidents", "knowledge", "tasks", "projects",
-        "groups", "warranty", "diagram", "files", "settings", "data-transfer", "operations", "audit-history"
+        "groups", "warranty", "diagram", "files", "settings", "data-transfer", "operations", "audit-history", "audit-lifecycle"
     ];
 
     public static string ForEntity(Type type) => type.Name switch

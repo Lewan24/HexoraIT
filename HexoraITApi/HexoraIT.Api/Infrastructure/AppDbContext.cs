@@ -143,7 +143,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
         {
             e.HasOne<Organization>().WithMany().HasForeignKey(a => a.OrganizationId);
             e.Property(a => a.Title).HasMaxLength(160);
+            e.Property(a => a.Status).HasMaxLength(20).HasDefaultValue("planned");
+            e.Property(a => a.Number).HasMaxLength(100);
+            e.Property(a => a.AuditedOrganization).HasMaxLength(200);
+            e.Property(a => a.AuditType).HasMaxLength(100);
+            e.Property(a => a.Scope).HasMaxLength(4000);
+            e.Property(a => a.Description).HasMaxLength(4000);
+            e.Property(a => a.ResponsiblePerson).HasMaxLength(200);
+            e.Property(a => a.Notes).HasMaxLength(4000);
+            e.Property(a => a.Revision).IsConcurrencyToken();
             e.HasIndex(a => new { a.OrganizationId, a.AuditDate, a.Id });
+            e.HasIndex(a => new { a.OrganizationId, a.Status, a.AuditDate, a.Id });
         });
         b.Entity<OrganizationAuditUpdate>(e =>
         {

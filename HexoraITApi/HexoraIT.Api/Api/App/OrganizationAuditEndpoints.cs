@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using HexoraITApi.Application;
+using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
@@ -8,9 +9,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HexoraITApi.Api.App;
 
-public static class OrganizationAuditEndpoints
+public static partial class OrganizationAuditEndpoints
 {
     private const string Resource = "audit-history";
+    private const string Lifecycle = "audit-lifecycle";
     private const string ArchivedStatus = "archived";
     private const int PageSize = 25;
     private const int MaxFileBytes = 10 * 1024 * 1024;
@@ -22,15 +24,19 @@ public static class OrganizationAuditEndpoints
         var group = endpoints.MapGroup("/api/organizations/{organizationId:guid}/audit-history")
             .WithTags("Organization audits").RequireAuthorization();
         group.MapGet("", ListAsync);
+        group.MapGet("/{auditId:guid}", GetDetailsAsync).Produces<OrganizationAuditDetailsDto>();
+        group.MapPost("/{auditId:guid}", CreateAsync).Produces<OrganizationAuditDetailsDto>(StatusCodes.Status201Created);
+        group.MapPut("/{auditId:guid}", UpdateDetailsAsync).Produces<OrganizationAuditDetailsDto>();
         group.MapGet("/{auditId:guid}/updates", UpdatesAsync);
         group.MapGet("/{auditId:guid}/attachments/{attachmentId:guid}", DownloadAsync);
         group.MapPost("/{auditId:guid}/updates/{updateId:guid}", AppendAsync)
             .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBytes));
     }
 
-    private static async Task<bool> AllowedAsync(Guid id, bool write, ICurrentUserContext user, AppDbContext db, CancellationToken token)
+    private static async Task<bool> AllowedAsync(Guid id, bool write, ICurrentUserContext user, AppDbContext db, CancellationToken token,
+        Guid? auditId = null)
     {
-        if (!await user.HasPermissionAsync(id, Resource, write, Guid.Empty)) return false;
+        if (!await user.HasPermissionAsync(id, Resource, write, auditId ?? Guid.Empty)) return false;
         var organization = await db.Organizations.AsNoTracking().SingleOrDefaultAsync(o => o.Id == id, token);
         return organization is { IsArchived: false } && !organization.HiddenModules.Contains(Resource);
     }
@@ -41,24 +47,28 @@ public static class OrganizationAuditEndpoints
         if (!await AllowedAsync(organizationId, false, user, db, token)) return Results.Forbid();
         if (page is < 1 or > 10000) return Results.BadRequest("Invalid page.");
 
-        var audits = await db.OrganizationAudits.AsNoTracking().Where(a => a.OrganizationId == organizationId)
-            .Select(a => new
-            {
-                a.Id,
-                a.Title,
-                a.AuditDate,
-                Status = a.Updates.OrderByDescending(u => u.CreatedAt).ThenByDescending(u => u.Id).Select(u => u.Status).First()
-            })
+        var membership = await db.UserOrganizations.Where(m => m.OrganizationId == organizationId && m.UserId == user.UserId)
+            .Select(m => new { m.CustomRoleId, m.User.SystemRole }).SingleOrDefaultAsync(token);
+        if (membership is null) return Results.Forbid();
+        var query = db.OrganizationAudits.AsNoTracking().Where(a => a.OrganizationId == organizationId);
+        if (membership.SystemRole == SystemRole.Client)
+            query = query.Where(a => !db.ClientPermissions.Any(p => p.OrganizationId == organizationId &&
+                p.UserId == user.UserId && p.Resource == Resource && p.ResourceId == a.Id && !p.CanRead));
+        else if (membership.CustomRoleId is { } roleId)
+            query = query.Where(a => !db.RolePermissions.Any(p => p.RoleId == roleId &&
+                p.Resource == Resource && p.ResourceId == a.Id && !p.CanRead));
+        var audits = await query
             .Where(a => (a.Status == ArchivedStatus) == (archived == true))
             .OrderByDescending(a => a.AuditDate).ThenByDescending(a => a.Id)
             .Skip(((page ?? 1) - 1) * PageSize).Take(PageSize + 1)
+            .Select(a => new { a.Id, a.Title, a.AuditDate, a.Status, a.Number, a.AuditedOrganization })
             .ToListAsync(token);
         return Results.Ok(new { Items = audits.Take(PageSize), More = audits.Count > PageSize });
     }
 
     private static async Task<IResult> UpdatesAsync(Guid organizationId, Guid auditId, int? page, ICurrentUserContext user, AppDbContext db, CancellationToken token)
     {
-        if (!await AllowedAsync(organizationId, false, user, db, token)) return Results.Forbid();
+        if (!await AllowedAsync(organizationId, false, user, db, token, auditId)) return Results.Forbid();
         if (page is < 1 or > 10000) return Results.BadRequest("Invalid page.");
         if (!await db.OrganizationAudits.AnyAsync(a => a.Id == auditId && a.OrganizationId == organizationId, token))
             return Results.NotFound();
@@ -79,7 +89,7 @@ public static class OrganizationAuditEndpoints
     private static async Task<IResult> AppendAsync(Guid organizationId, Guid auditId, Guid updateId, HttpRequest request,
         ICurrentUserContext user, AppDbContext db, CancellationToken token)
     {
-        if (!await AllowedAsync(organizationId, true, user, db, token)) return Results.Forbid();
+        if (!await AllowedAsync(organizationId, true, user, db, token, auditId)) return Results.Forbid();
         if (auditId == Guid.Empty || updateId == Guid.Empty || !request.HasFormContentType)
             return Results.BadRequest("Expected an audit update form.");
 
@@ -93,8 +103,15 @@ public static class OrganizationAuditEndpoints
         var title = form["title"].ToString().Trim();
         var note = form["note"].ToString().Trim();
         var status = form["status"].ToString();
-        if (status is not ("planned" or "in-progress" or "completed" or ArchivedStatus) || note.Length > 4000 || form.Files.Count > MaxFiles)
+        if (status is not ("planned" or "in-progress" or "paused" or "completed" or ArchivedStatus or "cancelled") ||
+            note.Length > 4000 || form.Files.Count > MaxFiles)
             return Results.BadRequest("Invalid audit status, note or attachment count.");
+        if (form.TryGetValue("revision", out var version) &&
+            (!Guid.TryParse(version, out var expectedRevision) || audit?.Revision != expectedRevision))
+            return Results.Conflict("The audit changed. Reload it and retry.");
+        if (audit?.CreatedById is not null && form.Files.Count > 0) return Results.BadRequest("Use the audit repository for new attachments.");
+        if ((IsClosed(status) || audit is not null && IsClosed(audit.Status)) &&
+            !await user.HasPermissionAsync(organizationId, Lifecycle, true, auditId)) return Results.Forbid();
 
         if (form.ContainsKey("title"))
         {
@@ -107,12 +124,13 @@ public static class OrganizationAuditEndpoints
         }
         else if (audit is null) return Results.NotFound();
 
-        var update = new OrganizationAuditUpdate
-        {
-            Id = updateId, Audit = audit, Status = status, Note = note, CreatedAt = DateTime.UtcNow,
-            AuthorId = user.UserId,
-            Author = await db.Users.Where(u => u.Id == user.UserId).Select(u => u.DisplayName).SingleAsync(token)
-        };
+        var now = DateTime.UtcNow;
+        if (audit.Status != "completed" && status == "completed") audit.CompletedOn = DateOnly.FromDateTime(now);
+        audit.Status = status;
+        audit.Revision = Guid.NewGuid();
+        audit.UpdatedAt = now;
+        audit.CreatedAt ??= now;
+        var update = await NewUpdateAsync(audit, updateId, note, now, user, db, token);
 
         try
         {
@@ -124,6 +142,7 @@ public static class OrganizationAuditEndpoints
 
         db.OrganizationAuditUpdates.Add(update);
         try { await db.SaveChangesAsync(token); }
+        catch (DbUpdateConcurrencyException) { if (!await WasSavedAsync()) return Results.Conflict("The audit changed. Reload it and retry."); }
         catch (DbUpdateException)
         {
             if (!await WasSavedAsync()) throw;
@@ -159,7 +178,7 @@ public static class OrganizationAuditEndpoints
     private static async Task<IResult> DownloadAsync(Guid organizationId, Guid auditId, Guid attachmentId,
         ICurrentUserContext user, AppDbContext db, CancellationToken token)
     {
-        if (!await AllowedAsync(organizationId, false, user, db, token)) return Results.Forbid();
+        if (!await AllowedAsync(organizationId, false, user, db, token, auditId)) return Results.Forbid();
         var file = await db.OrganizationAuditAttachments.AsNoTracking()
             .Where(f => f.Id == attachmentId && f.Update.AuditId == auditId && f.Update.Audit.OrganizationId == organizationId)
             .Select(f => new { f.Content, f.FileName }).SingleOrDefaultAsync(token);

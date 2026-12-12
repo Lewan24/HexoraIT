@@ -1,7 +1,7 @@
 import { ApiError } from "./errors"
 import { formatIpAddress, parseIpRange, rangeOffset, subnetAddressKind } from "../lib/ipRange"
 import { MODULE_ID, RESOURCES } from "../lib/permissions"
-import type { AuditUpdate, OrganizationAudit } from "./organizationAudits"
+import type { AuditDetails, AuditInput, AuditUpdate, OrganizationAudit } from "./organizationAudits"
 import type { OrganizationActivityItem } from "./resources"
 import { DEMO_ACCOUNTS, DEMO_STORAGE_KEY } from "../demo"
 
@@ -41,7 +41,7 @@ type DemoState = {
   privateNotes?: Entity[]
   dashboards: Record<string, unknown>
   fileContents: Record<string, string>
-  organizationAudits?: (OrganizationAudit & { organizationId: string; updates: (AuditUpdate & { authorId: string })[] })[]
+  organizationAudits?: (OrganizationAudit & Partial<AuditDetails> & { organizationId: string; updates: (AuditUpdate & { authorId: string })[] })[]
   organizationActivity?: { organizationId: string; event: OrganizationActivityItem }[]
 }
 
@@ -732,7 +732,7 @@ async function request<T>(
     if (tail === 'audit-history' || tail.startsWith('audit-history/')) {
       if (org.isArchived || state.deletedOrganizationIds.includes(orgId) ||
           (org.hiddenModules as string[] | undefined)?.includes('audit-history') ||
-          !demoPermission(state, user, orgId, 'audit-history', method === 'POST'))
+          !demoPermission(state, user, orgId, 'audit-history', method !== 'GET'))
         throw new ApiError(403, 'Access forbidden.')
 
       const audits = (state.organizationAudits ?? []).filter(audit => audit.organizationId === orgId)
@@ -749,7 +749,39 @@ async function request<T>(
         if (archived !== 'true' && archived !== 'false') throw new ApiError(400, 'Invalid archive filter.')
         const items = audits.filter(audit => (audit.status === 'archived') === (archived === 'true'))
           .sort((a, b) => b.auditDate.localeCompare(a.auditDate) || b.id.localeCompare(a.id))
-        return paginate(items.map(({ id, title, auditDate, status }) => ({ id, title, auditDate, status }))) as T
+        return paginate(items.map(({ id, title, auditDate, status, number, auditedOrganization }) =>
+          ({ id, title, auditDate, status, number, auditedOrganization }))) as T
+      }
+      const details = (entry: NonNullable<typeof audit>): AuditDetails => ({
+        id: entry.id, title: entry.title, status: entry.status, auditDate: entry.auditDate,
+        number: entry.number ?? '', auditedOrganization: entry.auditedOrganization ?? '', auditType: entry.auditType ?? '',
+        scope: entry.scope ?? '', description: entry.description ?? '', responsiblePerson: entry.responsiblePerson ?? '',
+        notes: entry.notes ?? '', startedOn: entry.startedOn ?? null, plannedCompletionOn: entry.plannedCompletionOn ?? null,
+        completedOn: entry.completedOn ?? null, createdAt: entry.createdAt ?? entry.updates.at(-1)?.createdAt ?? null,
+        updatedAt: entry.updatedAt ?? entry.updates[0]?.createdAt ?? null, revision: entry.revision ?? entry.id,
+      })
+      if (auditId && !collection && method === 'GET' && audit) return details(audit) as T
+      if (auditId && !collection && (method === 'POST' || method === 'PUT')) {
+        const draft = body as unknown as AuditInput
+        const closed = ['completed', 'archived', 'cancelled']
+        if (!draft.title?.trim() || !draft.auditDate || !['planned', 'in-progress', 'paused', ...closed].includes(draft.status))
+          throw new ApiError(400, 'Enter valid audit details and dates.')
+        if (method === 'PUT' && !audit) throw new ApiError(404, 'Audit record not found.')
+        if (method === 'POST' && audit) throw new ApiError(409, 'Audit already exists.')
+        if (method === 'POST' && closed.includes(draft.status)) throw new ApiError(400, 'Enter valid audit details and an open status.')
+        if ((closed.includes(draft.status) || audit && closed.includes(audit.status)) &&
+          !demoPermission(state, user, orgId, 'audit-lifecycle', true, auditId)) throw new ApiError(403, 'Access forbidden.')
+        if (audit && details(audit).revision !== draft.revision) throw new ApiError(409, 'The audit changed. Reload it and retry.')
+        const time = now()
+        const entry = audit ?? { id: auditId, organizationId: orgId, auditDate: draft.auditDate, title: draft.title,
+          status: draft.status, updates: [], createdAt: time }
+        if (!audit) (state.organizationAudits ??= []).push(entry)
+        if (!audit || entry.status !== draft.status)
+          entry.updates.unshift({ id: id(), authorId: user.id, author: user.displayName, createdAt: time,
+            status: draft.status, note: '', attachments: [] })
+        Object.assign(entry, draft, { updatedAt: time, revision: id() })
+        writeState(state)
+        return details(entry) as T
       }
       if (method === 'GET' && collection === 'updates' && audit && !itemId) return paginate(audit.updates) as T
       if (method === 'GET' && collection === 'attachments' && audit?.updates.some(update => update.attachments.some(file => file.id === itemId)))
@@ -762,8 +794,11 @@ async function request<T>(
         const note = String(rawBody.get('note') ?? '').trim()
         const status = rawBody.get('status')
         const files = rawBody.getAll('files')
-        if ((status !== 'planned' && status !== 'in-progress' && status !== 'completed' && status !== 'archived') || note.length > 4000 || files.length > 2)
+        if ((status !== 'planned' && status !== 'in-progress' && status !== 'paused' && status !== 'completed' &&
+          status !== 'archived' && status !== 'cancelled') || note.length > 4000 || files.length > 2)
           throw new ApiError(400, 'Invalid audit status, note or attachment count.')
+        if (rawBody.has('revision') && (!audit || rawBody.get('revision') !== details(audit).revision))
+          throw new ApiError(409, 'The audit changed. Reload it and retry.')
         if (rawBody.has('title') && status === 'archived') throw new ApiError(400, 'Archive an existing audit.')
         if (!audit && !rawBody.has('title')) throw new ApiError(404, 'Audit record not found.')
         if (!audit && (!title || title.length > 160 || !/^\d{4}-\d{2}-\d{2}$/.test(auditDate)))
@@ -784,7 +819,7 @@ async function request<T>(
         }
         const entry = audit ?? { id: auditId, organizationId: orgId, title, auditDate, status, updates: [] }
         if (!audit) (state.organizationAudits ??= []).push(entry)
-        entry.status = status
+        Object.assign(entry, { status, revision: id(), updatedAt: now() })
         entry.updates.unshift({ id: itemId, authorId: user.id, author: user.displayName, createdAt: now(), status, note, attachments })
         writeState(state)
         return undefined as T
@@ -873,7 +908,7 @@ async function request<T>(
     if (tail.startsWith("documentation/")) {
       const member = state.memberships.find(m => m.organizationId === orgId && m.userId === user.id)
       if (!member || !["Owner", "Admin"].includes(member.role) || member.customRoleId || user.systemRole === "Client") throw new ApiError(403, "Access forbidden.")
-      const keys = [...RESOURCES.filter(key => !["dashboard", "settings", "data-transfer", "audit-history"].includes(key)), "private-notes"]
+      const keys = [...RESOURCES.filter(key => !["dashboard", "settings", "data-transfer", "audit-history", "audit-lifecycle"].includes(key)), "private-notes"]
       const records = (key: string): Entity[] => {
         if (key === "private-notes" || key === "diagram") return []
         const resource = key === "networks" ? "subnets" : key === "warranty" ? "warranties" : key
