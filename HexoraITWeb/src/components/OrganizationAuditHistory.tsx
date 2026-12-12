@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Archive, Download, History, Plus } from 'lucide-react'
+import { Archive, ArrowLeft, ChevronRight, ClipboardList, Download, FolderClosed, History, Link2, NotebookPen, Plus, Shield } from 'lucide-react'
 import { v4 as uuid } from 'uuid'
 import { locale, tr, useLocale } from '../i18n'
 import { useApp } from '../context/useApp'
@@ -8,6 +8,7 @@ import { organizationAuditsApi, type AuditAttachment, type AuditDetails, type Au
 import AuditPasswordFields from './AuditPasswordFields'
 import AuditRepository from './AuditRepository'
 import AuditActivityPanel from './AuditActivityPanel'
+import AuditHelp from './AuditHelp'
 
 const statuses: Record<AuditStatus, string> = {
   planned: 'Audit planned',
@@ -19,7 +20,17 @@ const statuses: Record<AuditStatus, string> = {
 }
 const button = 'inline-flex items-center justify-center gap-2 rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
 const input = 'mt-1 block w-full rounded-lg border border-edge-default bg-navy-900 px-3 py-2 text-sm text-ink-primary'
-const card = 'rounded-xl border border-edge-subtle bg-navy-800 p-4'
+const card = 'rounded-xl border border-edge-subtle bg-navy-800 p-4 sm:p-6'
+const primary = button + ' bg-blue-600 font-medium text-white hover:bg-blue-500'
+const statusColor: Record<AuditStatus, string> = {
+  planned: 'bg-navy-700 text-ink-primary',
+  'in-progress': 'bg-blue-500/15 text-ink-link',
+  paused: 'border border-edge-default text-ink-primary',
+  completed: 'bg-navy-700 text-ink-primary',
+  archived: 'border border-edge-default text-ink-muted',
+  cancelled: 'border border-edge-default text-ink-muted',
+}
+const statusBadge = (status: AuditStatus) => <span className={'inline-flex rounded-full px-3 py-1 text-xs font-medium ' + statusColor[status]}>{tr(statuses[status])}</span>
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : tr('Request failed')
 
 export default function OrganizationAuditHistory({ onStudio }: { onStudio: () => void }) {
@@ -53,7 +64,7 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
     onBack={() => updateWorkspaceParams({ audit: null })} />
 
   const current = result?.page === page && result.archived === archived && (result.revision === revision || result.items) ? result : undefined
-  return <div className="space-y-5">
+  return <div className="space-y-6">
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3">
         <History size={24} className="text-blue-400" />
@@ -64,7 +75,7 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
         <button className={button} disabled={creating} onClick={() => {
           updateWorkspaceParams({ archive: archived ? null : '1', page: null, audit: null })
         }}><Archive size={16} />{tr(archived ? 'Back to audit history' : 'Show archived audits')}</button>
-        {writable && !archived && <button className={button} onClick={() => setCreating(true)} disabled={creating || !current?.items}><Plus size={16} />{tr('Add audit')}</button>}
+        {writable && !archived && <button className={primary} onClick={() => setCreating(true)} disabled={creating || !current?.items}><Plus size={16} />{tr('Add audit')}</button>}
       </div>
     </header>
 
@@ -76,14 +87,19 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
     {current?.error && <p role="alert" className="text-sm text-red-400">{current.error} <button className={button} onClick={() => setRevision(value => value + 1)}>{tr('Retry')}</button></p>}
     {!current && <p role="status" className="text-sm text-ink-muted">{tr('loading...')}</p>}
     {current?.items?.length === 0 && <p className={`${card} text-sm text-ink-muted`}>{tr(archived ? 'No archived audits.' : 'No active audits in this organization.')}</p>}
-    <ul className="space-y-2">
+    <ul className="grid gap-4 xl:grid-cols-2">
       {current?.items?.map(audit => <li key={audit.id}>
-        <button className={`${card} flex w-full flex-wrap items-center justify-between gap-2 text-left hover:border-blue-500/50`}
+        <button className={`${card} grid h-full w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-start hover:border-blue-500/50`}
           onClick={() => updateWorkspaceParams({ audit: audit.id })}>
-          <span className="min-w-0 break-words font-medium text-ink-primary">{audit.title}
-            {(audit.number || audit.auditedOrganization) && <span className="block text-xs text-ink-muted">{[audit.number, audit.auditedOrganization].filter(Boolean).join(" · ")}</span>}
+          <span className="min-w-0 space-y-2">
+            <span className="block break-words text-base font-semibold text-ink-primary">{audit.title}</span>
+            {(audit.number || audit.auditedOrganization) && <span className="block break-words text-sm text-ink-muted">{[audit.number, audit.auditedOrganization].filter(Boolean).join(" · ")}</span>}
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-muted">
+              {statusBadge(audit.status)}
+              <time dateTime={audit.auditDate}>{new Date(`${audit.auditDate}T00:00:00`).toLocaleDateString(locale())}</time>
+            </span>
           </span>
-          <span className="text-sm text-ink-muted"><time dateTime={audit.auditDate}>{new Date(`${audit.auditDate}T00:00:00`).toLocaleDateString(locale())}</time> · {tr(statuses[audit.status])}</span>
+          <ChevronRight className="text-ink-muted" size={18} aria-hidden="true" />
         </button>
 
       </li>)}
@@ -135,10 +151,11 @@ function AuditTimeline({ orgId, audit, writable, onSaved, filesOnly = false }: {
 
   const current = result?.page === page && result.retry === retry ? result : undefined
   const items = (current?.items ?? []).filter(update => !filesOnly || update.attachments.length > 0)
-  return <section aria-label={audit.title} className="space-y-3 p-3 sm:p-4">
+  return <section aria-label={tr(filesOnly ? 'Historical attachments' : 'Audit updates')} className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-medium text-ink-primary">{tr(filesOnly ? 'Historical attachments' : 'Audit updates')}</h2>
-      {!filesOnly && writable && !editing && <button className={button} onClick={() => setEditing(true)}><Plus size={16} />{tr('Add update')}</button>}
+      {!filesOnly && <div className="flex items-center gap-1"><h2 className="text-lg font-semibold text-ink-primary">{tr('Audit updates')}</h2>
+        <AuditHelp label="Audit updates" hint="Record findings, decisions, or the next step for your team." /></div>}
+      {!filesOnly && writable && !editing && <button className={primary} onClick={() => setEditing(true)}><Plus size={16} />{tr('Add update')}</button>}
     </div>
     {!filesOnly && writable && editing && <AuditNoteForm orgId={orgId} audit={audit} onCancel={() => setEditing(false)} onSaved={() => {
       setEditing(false)
@@ -149,12 +166,14 @@ function AuditTimeline({ orgId, audit, writable, onSaved, filesOnly = false }: {
     {!current && <p role="status" className="text-sm text-ink-muted">{tr('loading...')}</p>}
     {current?.error && <p role="alert" className="text-sm text-red-400">{current.error} <button className={button} onClick={() => setRetry(value => value + 1)}>{tr('Retry')}</button></p>}
     {downloadError && <p role="alert" className="text-sm text-red-400">{downloadError}</p>}
-    <ol className="space-y-3">
+    <ol className="space-y-4">
       {items.map(update => <li key={update.id} className={card}>
-        <p className="font-medium text-ink-primary">{tr(statuses[update.status])}</p>
-        <p className="text-xs text-ink-muted">{update.author} · <time dateTime={update.createdAt}>{new Date(update.createdAt).toLocaleString(locale())}</time></p>
-        {!filesOnly && update.note && <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink-primary">{update.note}</p>}
-        {filesOnly && update.attachments.length > 0 && <ul className="mt-3 flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {statusBadge(update.status)}
+          <p className="text-sm text-ink-muted">{update.author} · <time dateTime={update.createdAt}>{new Date(update.createdAt).toLocaleString(locale())}</time></p>
+        </div>
+        {!filesOnly && update.note && <p className="mt-4 max-w-[75ch] whitespace-pre-wrap break-words text-sm leading-relaxed text-ink-primary">{update.note}</p>}
+        {update.attachments.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">
           {update.attachments.map(file => <li className="min-w-0" key={file.id}><button className={button} disabled={!!downloading} onClick={() => void download(file)}><Download size={15} className="shrink-0" /><span className="break-all">{file.fileName}</span></button></li>)}
         </ul>}
       </li>)}
@@ -179,12 +198,30 @@ const auditDates = [
   ['completedOn', 'Actual completion'],
 ] as const
 const auditDescriptions = [['scope', 'Scope'], ['description', 'Description'], ['notes', 'Notes']] as const
+const sections = [
+  ['overview', 'Overview', ClipboardList, 'Audit details, scope, people, and dates.'],
+  ['updates', 'Audit updates', NotebookPen, 'Notes and status changes recorded by your team.'],
+  ['files', 'Files and documentation', FolderClosed, 'Manage evidence and encrypted audit files.'],
+  ['sharing', 'Public sharing', Link2, 'Set up recipient links and review their usage.'],
+  ['activity', 'Activity history', History, 'Review recorded operations and verify the event chain.'],
+  ['security', 'Security settings', Shield, 'Manage the audit password and the repository session.'],
+] as const
+const auditExamples = {
+  title: 'e.g. Annual infrastructure audit',
+  number: 'e.g. AUD-2026-014',
+  auditedOrganization: 'e.g. Northwind IT',
+  auditType: 'e.g. Internal security review',
+  responsiblePerson: 'e.g. Anna Kowalska',
+  scope: 'e.g. Identity management and production backups.',
+  description: 'e.g. Review administrative access and restore procedures.',
+  notes: 'e.g. Confirm the restore test with the infrastructure team.',
+}
 
 function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
   orgId: string; auditId: string; onBack: () => void; onChanged: () => void
 }) {
   const { canRead, canWrite } = useApp()
-  const [section, setSection] = useState<'overview' | 'activity' | 'files' | 'security' | 'sharing'>('overview')
+  const [section, setSection] = useState<(typeof sections)[number][0]>('overview')
   const [audit, setAudit] = useState<AuditDetails>()
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
@@ -201,24 +238,27 @@ function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
 
   const lifecycle = canWrite('audit-lifecycle', auditId)
   const writable = !!audit && canWrite('audit-history', auditId) && (!closeStatuses.includes(audit.status) || lifecycle)
-  return <section className="space-y-4">
-    <button type="button" className={button} onClick={onBack}>{tr('Back to audit history')}</button>
+  return <section className="space-y-6">
+    <button type="button" className={button} onClick={onBack}><ArrowLeft size={16} aria-hidden="true" />{tr('Back to audit history')}</button>
     {error && <p role="alert" className="text-sm text-red-400">{error} <button type="button" className={button} onClick={() => setReload(count => count + 1)}>{tr('Retry')}</button></p>}
     {!audit && !error && <p role="status" className="text-sm text-ink-muted">{tr('loading...')}</p>}
     {audit && <>
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header className={card + ' flex flex-wrap items-start justify-between gap-4'}>
         <div>
           <h1 className="workspace-title break-words text-ink-primary">{audit.title}</h1>
-          <p className="mt-1 text-sm text-ink-muted">{[audit.number, audit.auditedOrganization, tr(statuses[audit.status])].filter(Boolean).join(' · ')}</p>
+          {(audit.number || audit.auditedOrganization) && <p className="mt-2 break-words text-sm text-ink-muted">{[audit.number, audit.auditedOrganization].filter(Boolean).join(' · ')}</p>}
         </div>
+        {statusBadge(audit.status)}
       </header>
-      <nav aria-label={tr('Audit workspace')} className="flex flex-wrap gap-2">
-        {([['overview', 'Overview'], ['files', 'Files and documentation'], ['sharing', 'Public sharing'], ['activity', 'Activity history'], ['security', 'Security settings']] as const)
+      <nav aria-label={tr('Audit workspace')} className="flex flex-wrap gap-2 border-b border-edge-subtle pb-3">
+        {sections
+          .filter(([id]) => id !== 'activity' || canRead('audit-activity', auditId))
           .filter(([id]) => id !== 'security' || (canRead('audit-files', auditId) && canWrite('audit-security', auditId)))
-          .filter(([id]) => id !== 'sharing' || (canRead('audit-files', auditId) && canRead('audit-sharing', auditId))).map(([id, label]) =>
+          .filter(([id]) => id !== 'sharing' || (canRead('audit-files', auditId) && canRead('audit-sharing', auditId))).map(([id, label, Icon, hint]) =>
           <button type="button" key={id} aria-current={section === id ? 'page' : undefined}
-            className={button + (section === id ? ' border-blue-500 bg-blue-500/10' : '')}
-            disabled={editing} onClick={() => { setSection(id); setSaved(false) }}>{tr(label)}</button>)}
+            className={button + (section === id ? ' border-blue-500 bg-blue-500/15 font-semibold' : '')}
+            title={tr(hint)} disabled={editing} onClick={() => { setSection(id); setSaved(false) }}>
+            <Icon size={16} aria-hidden="true" />{tr(label)}</button>)}
       </nav>
       {saved && <p role="status" className="text-sm text-ink-secondary">{tr('Audit saved.')}</p>}
       {section === 'overview' && (editing && writable
@@ -228,20 +268,32 @@ function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
           setSaved(true)
           onChanged()
         }} />
-        : <div className={card}>
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold">{tr('Overview')}</h2>
+        : <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">{tr('Overview')}</h2>
             {writable && <button type="button" className={button} onClick={() => { setSaved(false); setEditing(true) }}>{tr('Edit')}</button>}
           </div>
-          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {auditTextFields.slice(1).map(([key, label]) => audit[key] && <AuditField key={key} label={label}>{audit[key]}</AuditField>)}
+          <div className="grid gap-4 xl:grid-cols-2">
+          <section className={card}>
+            <h3 className="mb-5 font-semibold">{tr('Audit details')}</h3>
+            <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+              {auditTextFields.slice(1).map(([key, label]) => <AuditField key={key} label={label}>{audit[key] || '—'}</AuditField>)}
+            </dl>
+          </section>
+          <section className={card}>
+            <h3 className="mb-5 font-semibold">{tr('Audit dates')}</h3>
+            <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
             {auditDates.map(([key, label]) => audit[key] && <AuditField key={key} label={label}>
               <time dateTime={audit[key]!}>{new Date(audit[key] + 'T00:00:00').toLocaleDateString(locale())}</time>
             </AuditField>)}
             {audit.createdAt && <AuditField label="Created"><time dateTime={audit.createdAt}>{new Date(audit.createdAt).toLocaleString(locale())}</time></AuditField>}
             {audit.updatedAt && <AuditField label="Updated"><time dateTime={audit.updatedAt}>{new Date(audit.updatedAt).toLocaleString(locale())}</time></AuditField>}
-            {auditDescriptions.map(([key, label]) => audit[key] && <AuditField key={key} label={label} wide>{audit[key]}</AuditField>)}
-          </dl>
+            </dl>
+          </section>
+          </div>
+          {auditDescriptions.some(([key]) => audit[key]) && <section className={card}>
+            <dl className="space-y-6">{auditDescriptions.map(([key, label]) => audit[key] && <AuditField key={key} label={label}>{audit[key]}</AuditField>)}</dl>
+          </section>}
         </div>)}
       {canRead('audit-files', auditId) && <AuditRepository org={orgId} audit={auditId}
         mode={section === 'files' || section === 'security' || section === 'sharing' ? section : 'hidden'}
@@ -251,16 +303,20 @@ function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
         canReadStatistics={canRead('audit-statistics', auditId)}
         writable={canWrite('audit-files', auditId) && (!closeStatuses.includes(audit.status) || lifecycle)} />}
       {section === 'activity' && canRead('audit-activity', auditId) && <AuditActivityPanel org={orgId} audit={auditId} />}
-      {(section === 'files' || section === 'activity') && <AuditTimeline key={section} orgId={orgId} audit={audit} filesOnly={section === 'files'} writable={writable}
+      {section === 'updates' && <AuditTimeline orgId={orgId} audit={audit} writable={writable}
         onSaved={() => { setReload(count => count + 1); onChanged() }} />}
+      {section === 'files' && <details className={card}>
+        <summary className="cursor-pointer font-medium">{tr('Historical attachments')}</summary>
+        <div className="mt-5"><AuditTimeline orgId={orgId} audit={audit} filesOnly writable={false} onSaved={onChanged} /></div>
+      </details>}
     </>}
   </section>
 }
 
-function AuditField({ label, wide, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
-  return <div className={wide ? 'sm:col-span-2 lg:col-span-3' : ''}>
+function AuditField({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="min-w-0">
     <dt className="text-xs text-ink-muted">{tr(label)}</dt>
-    <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-ink-primary">{children}</dd>
+    <dd className="mt-1.5 max-w-[75ch] whitespace-pre-wrap break-words text-sm leading-relaxed text-ink-primary">{children}</dd>
   </div>
 }
 
@@ -302,9 +358,9 @@ function AuditDetailsForm({ orgId, audit, lifecycle, setupRepository, onSaved, o
   return <form className={card} onSubmit={event => void submit(event)} aria-busy={busy}>
     <fieldset disabled={busy} className="space-y-4">
       <legend className="mb-3 font-semibold">{tr(audit ? 'Edit audit' : 'Add audit')}</legend>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-5 md:grid-cols-2">
         {auditTextFields.map(([key, label, size]) => <label key={key} className="text-sm text-ink-muted">{tr(label)}
-          <input className={input} name={key} defaultValue={audit?.[key]} maxLength={size} required={key === 'title'} />
+          <input className={input} name={key} defaultValue={audit?.[key]} placeholder={tr(auditExamples[key])} maxLength={size} required={key === 'title'} />
         </label>)}
         <label className="text-sm text-ink-muted">{tr('Status')}
           <select className={input} name="status" defaultValue={audit?.status ?? 'planned'}>
@@ -317,7 +373,7 @@ function AuditDetailsForm({ orgId, audit, lifecycle, setupRepository, onSaved, o
         </label>)}
       </div>
       {auditDescriptions.map(([key, label]) => <label key={key} className="block text-sm text-ink-muted">{tr(label)}
-        <textarea className={input} name={key} defaultValue={audit?.[key]} maxLength={4000} rows={3} />
+        <textarea className={input} name={key} defaultValue={audit?.[key]} placeholder={tr(auditExamples[key])} maxLength={4000} rows={3} />
       </label>)}
       {setupRepository && <AuditPasswordFields setup disabled={busy} />}
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
@@ -350,7 +406,7 @@ function AuditNoteForm({ orgId, audit, onSaved, onCancel }: {
   return <form onSubmit={event => void submit(event)} className={card}>
     <fieldset disabled={busy} className="space-y-3">
       <legend className="mb-3 font-semibold">{tr('Add update')}</legend>
-      <label className="block text-sm text-ink-muted">{tr('Notes')}<textarea className={input} name="note" maxLength={4000} rows={3} required /></label>
+      <label className="block text-sm text-ink-muted">{tr('Notes')}<textarea className={input} name="note" placeholder={tr(auditExamples.notes)} maxLength={4000} rows={4} required /></label>
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       <div className="flex gap-2">
         <button className={button} type="button" onClick={onCancel}>{tr('Cancel')}</button>

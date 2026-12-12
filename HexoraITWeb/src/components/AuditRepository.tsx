@@ -6,10 +6,11 @@ import { locale, tr, useLocale } from '../i18n'
 import AuditPasswordFields from './AuditPasswordFields'
 import { AuditChangePassword, AuditDownload, AuditImport, AuditPreview, AuditVersions } from './AuditTransfers'
 import AuditSharingAdmin from './AuditSharingAdmin'
+import AuditHelp from './AuditHelp'
 
 const action = 'inline-flex items-center gap-2 rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
 const field = 'rounded-lg border border-edge-default bg-navy-900 px-3 py-2 text-sm text-ink-primary'
-const panel = 'space-y-3 rounded-xl border border-edge-subtle bg-navy-800 p-4'
+const panel = 'space-y-5 rounded-xl border border-edge-subtle bg-navy-800 p-4 sm:p-6'
 const kinds = [
   ['evidence', 'Evidence'], ['technical', 'Technical documentation'], ['screenshot', 'Screenshots'],
   ['report', 'Reports and protocols'], ['auditee', 'Auditee documents'], ['authorization', 'Authorizations'],
@@ -110,7 +111,10 @@ export default function AuditRepository({ org, audit, writable, mode, canDownloa
   const seconds = session ? Math.max(0, Math.ceil((Date.parse(session.expiresAt) - now) / 1000)) : 0
   return <section hidden={mode === 'hidden'} className={panel} aria-label={tr('Audit repository')}>
     <header className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="inline-flex items-center gap-2 font-semibold">{session ? <Unlock size={17} aria-hidden="true" /> : <Lock size={17} aria-hidden="true" />}{tr('Audit repository')}</h2>
+      <div className="flex items-center gap-1">
+        <h2 className="inline-flex items-center gap-2 text-lg font-semibold">{session ? <Unlock size={17} aria-hidden="true" /> : <Lock size={17} aria-hidden="true" />}{tr('Audit repository')}</h2>
+        <AuditHelp label="Audit repository" hint="Use the audit password to unlock files. This password is separate from your account password." />
+      </div>
       {session && <div className="flex flex-wrap items-center gap-2">
         <time className="text-sm text-ink-muted" aria-label={tr('Time remaining')}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</time>
         <button type="button" className={action} disabled={busy} onClick={() => void extend()}>{tr('Extend session')}</button>
@@ -238,7 +242,7 @@ function Materials({ org, audit, token, writable, canDownload, canExport, allowP
       reload()
     })
   }
-  return <div className="space-y-3"
+  return <div className="space-y-5"
     onDragOver={event => { if (writable && event.dataTransfer.types.includes('Files')) event.preventDefault() }}
     onDrop={event => { if (writable) { event.preventDefault(); void importFiles([...event.dataTransfer.files]) } }}>
     <nav aria-label={tr('Folder path')} className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
@@ -247,34 +251,37 @@ function Materials({ org, audit, token, writable, canDownload, canExport, allowP
         aria-current={index === trail.length - 1 ? 'page' : undefined}
         onClick={() => { setTrail(trail.slice(0, index + 1)); setSearch(''); setQuery('') }}>{folder.name}</button>)}
     </nav>
-    <div className="flex flex-wrap gap-2">
-      <form className="flex min-w-0 flex-1 flex-wrap gap-2" onSubmit={event => { event.preventDefault(); setSearch(query.trim()) }}>
+    <div className="flex flex-wrap gap-3 rounded-lg bg-navy-900/60 p-3 sm:p-4">
+      <form className="flex min-w-0 flex-[1_1_16rem] flex-wrap gap-2" onSubmit={event => { event.preventDefault(); setSearch(query.trim()) }}>
         <input type="search" value={query} onChange={event => { setQuery(event.target.value); if (!event.target.value) setSearch('') }}
-          aria-label={tr('Search materials')} placeholder={tr('Search materials')} maxLength={200} className={field + ' min-w-0 flex-1'} />
+          aria-label={tr('Search materials')} placeholder={tr('e.g. report.pdf')} maxLength={200} className={field + ' min-w-0 flex-1'} />
         <button type="submit" className={action}>{tr('Search')}</button>
       </form>
-      <select aria-label={tr('Sort by')} className={field} value={sort} onChange={event => setSort(event.target.value)}>
+      <select aria-label={tr('Sort by')} title={tr('Sort by')} className={field + ' max-w-full'} value={sort} onChange={event => setSort(event.target.value)}>
         <option value="name">{tr('Name')}</option><option value="recent">{tr('Recently updated')}</option>
       </select>
     </div>
-    {writable && <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className={action} disabled={busy || !!progress} onClick={() => setOperation({ type: 'folder', folders: [] })}>
-        <Folder size={16} aria-hidden="true" />{tr('New folder')}
-      </button>
-      <label className="flex flex-wrap items-center gap-2 text-sm">
-        {tr('Material type')}
-        <select value={kind} onChange={event => setKind(event.target.value)} className={field}>
-          {kinds.map(([id, label]) => <option key={id} value={id}>{tr(label)}</option>)}
-        </select>
-      </label>
-      <label className={action + ' cursor-pointer focus-within:outline-2 focus-within:outline-blue-400'}>
+    {(writable || canExport) && <div className="flex flex-wrap items-start justify-between gap-4">
+    {writable && <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+      <label className={action + ' cursor-pointer bg-blue-600 text-white hover:bg-blue-500 focus-within:outline-2 focus-within:outline-blue-400'} title={tr('Choose files or drop them into the repository.')}>
         <Upload size={16} aria-hidden="true" />{tr('Upload files')}
         <input type="file" multiple className="sr-only" disabled={busy || !!progress}
           onChange={event => { void importFiles(Array.from(event.target.files ?? [])); event.target.value = '' }} />
       </label>
+      <button type="button" className={action} disabled={busy || !!progress} onClick={() => setOperation({ type: 'folder', folders: [] })}>
+        <Folder size={16} aria-hidden="true" />{tr('New folder')}
+      </button>
       <button type="button" className={action} disabled={busy || !!progress} onClick={() => setTransfer({ type: 'import' })}>
         {tr('Import encrypted container')}
       </button>
+      </div>
+      <label className="flex flex-wrap items-center gap-2 text-sm text-ink-muted" title={tr('The selected type applies to the next upload.')}>
+        {tr('Material type')}
+        <select value={kind} onChange={event => setKind(event.target.value)} className={field + ' max-w-full'}>
+          {kinds.map(([id, label]) => <option key={id} value={id}>{tr(label)}</option>)}
+        </select>
+      </label>
     </div>}
     {canExport && <div className="flex flex-wrap gap-2">
       <button type="button" className={action} onClick={() => setTransfer({ type: 'zip', ids: [] })}>{tr('Export audit ZIP')}</button>
@@ -283,17 +290,19 @@ function Materials({ org, audit, token, writable, canDownload, canExport, allowP
         {tr('Export selection')} ({selection.length})
       </button>}
     </div>}
+    </div>}
     {progress && <div className="flex flex-wrap items-center gap-2" role="status">
       <progress max={progress.total} value={progress.done} aria-label={tr('Upload progress')} />
       <span className="text-sm">{progress.done} / {progress.total}</span>
       <button type="button" className={action} onClick={() => upload.current?.abort()}>{tr('Cancel')}</button>
     </div>}
     {operation && <form className={panel} key={operation.type + (operation.item?.id ?? '')} onSubmit={save}>
-      <fieldset disabled={busy || !!progress} className="flex flex-wrap items-end gap-2">
-        <legend className="mb-2 text-sm font-semibold">{tr(operation.type === 'folder' ? 'New folder' : operation.type === 'copy' ? 'Copy material' : 'Edit material')}</legend>
-        <label className="grid gap-1 text-sm">{tr('Name')}<input className={field} name="name" required maxLength={240} defaultValue={operation.item?.name} /></label>
+      <fieldset disabled={busy || !!progress} className="grid min-w-0 gap-4 md:grid-cols-2">
+        <legend className="mb-3 text-sm font-semibold">{tr(operation.type === 'folder' ? 'New folder' : operation.type === 'copy' ? 'Copy material' : 'Edit material')}</legend>
+        <label className="grid min-w-0 gap-1 text-sm">{tr('Name')}<input className={field + ' min-w-0'} name="name" required maxLength={240} defaultValue={operation.item?.name}
+          placeholder={tr(operation.item?.isFolder || operation.type === 'folder' ? 'e.g. Network evidence' : 'e.g. report.pdf')} /></label>
         {operation.type !== 'copy' && <label className="grid gap-1 text-sm">{tr('Description')}
-          <input className={field} name="description" maxLength={4000} defaultValue={operation.item?.description} />
+          <input className={field + ' min-w-0'} name="description" maxLength={4000} defaultValue={operation.item?.description} placeholder={tr('e.g. Evidence collected during the network review.')} />
         </label>}
         {operation.type !== 'folder' && <label className="grid gap-1 text-sm">{tr('Destination folder')}
           <select className={field} name="parentId" defaultValue={operation.item?.parentId ?? ''}>
@@ -306,8 +315,10 @@ function Materials({ org, audit, token, writable, canDownload, canExport, allowP
             {kinds.map(([id, label]) => <option key={id} value={id}>{tr(label)}</option>)}
           </select>
         </label>}
-        <button type="button" onClick={() => setOperation(undefined)} className={action}>{tr('Cancel')}</button>
-        <button type="submit" className={action}>{tr('Save')}</button>
+        <div className="flex flex-wrap justify-end gap-3 md:col-span-2">
+          <button type="button" onClick={() => setOperation(undefined)} className={action}>{tr('Cancel')}</button>
+          <button type="submit" className={action + ' bg-blue-600 text-white hover:bg-blue-500'}>{tr('Save')}</button>
+        </div>
       </fieldset>
     </form>}
     {verified && <p role="status" className="break-all text-sm text-ink-muted">
@@ -316,7 +327,7 @@ function Materials({ org, audit, token, writable, canDownload, canExport, allowP
     {!items && <p role="status" className="text-sm text-ink-muted">{tr('Loading…')}</p>}
     {items?.length === 0 && <p className="text-sm text-ink-muted">{tr('No materials found.')}</p>}
     <ul className="divide-y divide-edge-subtle">
-      {items?.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+      {items?.map(item => <li key={item.id} className="flex flex-wrap items-start justify-between gap-4 py-4">
         <div className="min-w-0">
           {item.isFolder ? <button type="button" className="flex items-center gap-2 break-all text-left text-blue-400" onClick={() => openFolder(item)}>
             <Folder size={17} aria-hidden="true" className="shrink-0" />{item.name}
@@ -340,18 +351,23 @@ function Materials({ org, audit, token, writable, canDownload, canExport, allowP
             {tr('Select')}
           </label>}
           {!item.isFolder && <button type="button" className={action} onClick={() => setTransfer({ type: 'preview', item })}>{tr('Preview')}</button>}
+          {canDownload && !item.isFolder && <button type="button" className={action} onClick={() => setTransfer({ type: 'download', item })}>{tr('Download')}</button>}
+          {(!item.isFolder || writable) && <details>
+          <summary className={action + ' cursor-pointer list-none [&::-webkit-details-marker]:hidden'} title={tr('File management and integrity options')}>{tr('More actions')} ▾</summary>
+          <div className="mt-2 flex max-w-sm flex-wrap gap-2">
           {!item.isFolder && item.version && item.version > 1 && <button type="button" className={action}
             onClick={() => setTransfer({ type: 'versions', item })}>{tr('File versions')}</button>}
-          {canDownload && !item.isFolder && <button type="button" className={action} onClick={() => setTransfer({ type: 'download', item })}>{tr('Download')}</button>}
           {!item.isFolder && <button type="button" className={action} disabled={busy || !!progress}
             onClick={() => void run(async () => setVerified({ ...await api.verify(org, audit, token, item.id), name: item.name }))}>{tr('Verify integrity')}</button>}
           {writable && <>
-            <button type="button" className={action} disabled={busy || !!progress} onClick={() => begin('change', item)}>{tr('Edit')}</button>
+            <button type="button" className={action} title={tr('Change the name, description, or destination folder.')} disabled={busy || !!progress} onClick={() => begin('change', item)}>{tr('Edit')}</button>
             <button type="button" className={action} disabled={busy || !!progress} onClick={() => begin('copy', item)}>{tr('Copy')}</button>
             <button type="button" className={action} disabled={busy || !!progress} onClick={() => {
               if (window.confirm(tr('Delete “{{name}}”?', { name: item.name }))) void run(async () => { await api.remove(org, audit, token, item.id); reload() })
             }}>{tr('Delete')}</button>
           </>}
+          </div>
+          </details>}
         </div>
       </li>)}
     </ul>

@@ -105,6 +105,15 @@ public sealed class PublicAuditSharingTests
             owner.DefaultRequestHeaders.Add("X-Audit-Session", body.GetProperty("token").GetString());
             var selected = await Upload("delegated.txt");
             var excluded = await Upload("private.txt");
+            var (invalidSettings, validation) = await Post(owner, rootPath + "/shares", new
+            {
+                name = "Internal link", publicTitle = "Public title", password = linkPassword, auditPassword, accountPassword,
+                materialIds = new[] { selected }, expiresAt = DateTime.UtcNow.AddMinutes(-1), downloadLimit = 0,
+                allowedIps = new[] { "invalid-address" }, denialRedirect = "https://not-approved.invalid/denied",
+            });
+            invalidSettings.Should().Be(HttpStatusCode.BadRequest);
+            validation.GetProperty("errors").EnumerateObject().Select(error => error.Name)
+                .Should().BeEquivalentTo("expiresAt", "permissions", "downloadLimit", "allowedIps", "denialRedirect");
             var (created, link) = await Post(owner, rootPath + "/shares", new
             {
                 name = "Internal link", publicTitle = "Public title", password = linkPassword, auditPassword, accountPassword,

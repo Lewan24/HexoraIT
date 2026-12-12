@@ -21,6 +21,7 @@ export default function AuditPasswordFields({ setup, disabled }: { setup: boolea
       <span>{tr('Audit password')}</span>
       <input ref={passwordInput} className={field} name="auditPassword" type={shown ? 'text' : 'password'} required minLength={16} maxLength={1024}
         autoComplete={setup ? 'new-password' : 'current-password'} disabled={disabled}
+        title={tr(setup ? 'Use a unique passphrase of at least 16 characters.' : 'Enter the audit password you set when creating or securing this repository.')}
         onChange={event => {
           if (!setup) return
           const value = event.target.value

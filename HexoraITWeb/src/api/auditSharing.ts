@@ -71,7 +71,7 @@ const unlockHeader = (token: string) => ({ 'X-Audit-Session': token })
 
 export const auditSharingApi = {
   list: (org: string, audit: string) =>
-    http.get<{ available: boolean; defaultLifetimeDays: number; canCreate: boolean; links: ShareLink[] }>(privatePath(org, audit)),
+    http.get<{ available: boolean; defaultLifetimeDays: number; maximumLifetimeDays?: number; canCreate: boolean; links: ShareLink[] }>(privatePath(org, audit)),
   create: (org: string, audit: string, token: string, data: ShareSettings & {
     password: string; auditPassword: string; accountPassword: string; wholeRepository: boolean;
     confirmWholeRepository: boolean; materialIds: string[],
@@ -110,7 +110,7 @@ export interface PublicInfo {
 export interface PublicSession { token: string; expiresAt: string; link: PublicInfo }
 export interface PublicAuditMaterial { id: string; parentId?: string; name: string; folder: boolean; size?: number }
 
-const publicPath = '/api/audit-share'
+const publicPath = http.resolveUrl('/audit-share')
 async function publicRequest(path: string, options: { token?: string; value?: unknown; signal?: AbortSignal } = {}) {
   const response = await fetch(publicPath + path, {
     method: options.value === undefined ? 'GET' : 'POST',

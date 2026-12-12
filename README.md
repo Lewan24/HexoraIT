@@ -46,6 +46,8 @@ npm ci --prefix HexoraITWeb
 npm run dev --prefix HexoraITWeb
 ```
 
+Przy uruchamianiu z terminala przekaż ustawienia szyfrowanych plików i udostępniania do procesu `dotnet run`. Frontend i portal odbiorcy używają tego samego skonfigurowanego adresu API. [Konfiguracja audytów w trybie deweloperskim](docs/deployment.md#moduł-audytu-w-trybie-deweloperskim)
+
 Aby obejrzeć interfejs bez API i bazy, po zainstalowaniu zależności uruchom `npm run dev --prefix HexoraITWeb -- --mode demo`. Konta demonstracyjne są wyświetlane na ekranie logowania.
 
 ## Uruchomienie przez Docker Compose

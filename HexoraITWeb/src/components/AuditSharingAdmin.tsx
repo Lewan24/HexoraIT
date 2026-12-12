@@ -4,13 +4,16 @@ import { auditRepositoryApi, type AuditMaterial } from '../api/auditRepository'
 import { tr, useLocale, locale } from '../i18n'
 import { copyText } from '../lib/clipboard'
 import { randomPassword } from '../lib/passwordGenerator'
+import { ApiError } from '../api/errors'
+import AuditHelp from './AuditHelp'
 import AuditPasswordFields from './AuditPasswordFields'
 import AuditLinkStatistics from './AuditLinkStatistics'
 
 const action = 'rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
 const field = 'w-full rounded-lg border border-edge-default bg-navy-900 px-3 py-2 text-sm text-ink-primary'
-const panel = 'space-y-3 rounded-xl border border-edge-subtle bg-navy-800 p-4'
-const message = (error: unknown) => error instanceof Error ? error.message : tr('Request failed')
+const panel = 'space-y-5 rounded-xl border border-edge-subtle bg-navy-800 p-4 sm:p-6'
+const group = 'min-w-0 space-y-4 rounded-lg border border-edge-subtle p-4'
+const message = (error: unknown) => error instanceof Error ? tr(error.message) : tr('Request failed')
 type Panel = { type: 'create' } | { type: 'edit' | 'scope' | 'blocks' | 'password' | 'statistics'; link: ShareLink }
 
 export default function AuditSharingAdmin({ org, audit, token, writable, canReadBlocks, canWriteBlocks, canReadStatistics, onSessionError }: {
@@ -51,8 +54,11 @@ export default function AuditSharingAdmin({ org, audit, token, writable, canRead
   }
 
   return <section className={panel} aria-label={tr('Public sharing')}>
-    <header className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-semibold">{tr('Public sharing')}</h2>
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex items-center gap-1">
+        <h2 className="text-lg font-semibold">{tr('Public sharing')}</h2>
+        <AuditHelp label="Public sharing" hint="Recipients use their link password and see only the chosen materials." />
+      </div>
       {data?.available && data.canCreate && writable && <button type="button" className={action} disabled={!token || busy}
         onClick={() => setPanelType({ type: 'create' })}>{tr('New public link')}</button>}
     </header>
@@ -61,9 +67,13 @@ export default function AuditSharingAdmin({ org, audit, token, writable, canRead
     {fault && <p role="alert" className="text-sm text-red-400">{fault}</p>}
     {status && <p role="status" className="text-sm text-ink-muted">{status}</p>}
     {!data && !fault && <p role="status" className="text-sm text-ink-muted">{tr('Loading…')}</p>}
+    {panelType?.type === 'create' && token && data?.available && <LinkEditor org={org} audit={audit} token={token}
+      defaultDays={data.defaultLifetimeDays} maximumDays={data.maximumLifetimeDays} close={() => setPanelType(undefined)} saved={() => { setPanelType(undefined); refresh() }} failed={onSessionError} />}
+    {panelType?.type === 'edit' && <LinkEditor key={panelType.link.id} org={org} audit={audit} link={panelType.link}
+      defaultDays={data?.defaultLifetimeDays ?? 7} maximumDays={data?.maximumLifetimeDays} close={() => setPanelType(undefined)} saved={() => { setPanelType(undefined); refresh() }} failed={onSessionError} />}
     {data?.links.length === 0 && <p className="text-sm text-ink-muted">{tr('No public links.')}</p>}
-    <ul className="divide-y divide-edge-subtle">
-      {data?.links.map(link => <li key={link.id} className="space-y-2 py-3">
+    <ul className="space-y-3">
+      {data?.links.map(link => <li key={link.id} className="space-y-3 rounded-lg border border-edge-subtle p-4">
         <h3 className="break-words font-medium">{link.name}</h3>
         <p className="text-sm text-ink-muted">
           {tr(link.revoked ? 'Revoked' : new Date(link.expiresAt).getTime() <= now ? 'Expired' : link.enabled ? 'Active' : 'Disabled')}
@@ -77,7 +87,7 @@ export default function AuditSharingAdmin({ org, audit, token, writable, canRead
         {canReadStatistics && link.views != null && <p className="text-xs text-ink-muted">{tr('Views')} {link.views}
           {' · '}{tr('Successful authentications')} {link.successfulLogins} {' · '}{tr('Failed authentications')} {link.failedLogins}
           {' · '}{tr('Active IP blocks')} {link.blocked}</p>}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-start gap-2">
           {!link.revoked && <>
             <button type="button" className={action} onClick={() => void run(async () => {
               const url = new URL('/share', window.location.origin)
@@ -87,11 +97,16 @@ export default function AuditSharingAdmin({ org, audit, token, writable, canRead
             {writable && <button type="button" className={action} onClick={() => setPanelType({ type: 'edit', link })}>{tr('Edit')}</button>}
             <button type="button" className={action} disabled={!token} onClick={() => setPanelType({ type: 'scope', link })}>{tr('Shared items')}</button>
             {writable && <>
+              <details className="basis-full">
+                <summary className="my-1 inline-block cursor-pointer rounded-lg px-2 py-1 text-sm text-ink-link hover:bg-navy-700">{tr('More actions')} ▾</summary>
+                <div className="mt-2 flex flex-wrap gap-2">
               <button type="button" className={action} disabled={busy} onClick={() => linkAction(link, link.enabled ? 'disable' : 'enable')}>
                 {tr(link.enabled ? 'Disable link' : 'Enable link')}</button>
               <button type="button" className={action} disabled={busy} onClick={() => setPanelType({ type: 'password', link })}>{tr('Change link password')}</button>
               <button type="button" className={action} disabled={busy} onClick={() => linkAction(link, 'rotate-url')}>{tr('Generate new URL')}</button>
               <button type="button" className={action + ' text-red-400'} disabled={busy} onClick={() => linkAction(link, 'revoke')}>{tr('Revoke link')}</button>
+                </div>
+              </details>
             </>}
           </>}
           {canReadBlocks && <button type="button" className={action} onClick={() => setPanelType({ type: 'blocks', link })}>{tr('IP blocks')}</button>}
@@ -99,10 +114,6 @@ export default function AuditSharingAdmin({ org, audit, token, writable, canRead
         </div>
       </li>)}
     </ul>
-    {panelType?.type === 'create' && token && data?.available && <LinkEditor org={org} audit={audit} token={token}
-      defaultDays={data.defaultLifetimeDays} close={() => setPanelType(undefined)} saved={() => { setPanelType(undefined); refresh() }} failed={onSessionError} />}
-    {panelType?.type === 'edit' && <LinkEditor key={panelType.link.id} org={org} audit={audit} link={panelType.link}
-      defaultDays={0} close={() => setPanelType(undefined)} saved={() => { setPanelType(undefined); refresh() }} failed={onSessionError} />}
     {panelType?.type === 'scope' && token && <SharedScope key={panelType.link.id} org={org} audit={audit} token={token}
       link={panelType.link} writable={writable} changed={refresh} close={() => setPanelType(undefined)} />}
     {panelType?.type === 'password' && <ChangeLinkPassword org={org} audit={audit} link={panelType.link}
@@ -119,13 +130,13 @@ function localDate(value: string) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 }
 
-function LinkEditor({ org, audit, token, link, defaultDays, close, saved, failed }: {
-  org: string; audit: string; token?: string; link?: ShareLink; defaultDays: number;
+function LinkEditor({ org, audit, token, link, defaultDays, maximumDays, close, saved, failed }: {
+  org: string; audit: string; token?: string; link?: ShareLink; defaultDays: number; maximumDays?: number;
   close: () => void; saved: () => void; failed: (failure: unknown) => void
 }) {
   const [password, setPassword] = useState('')
   const [shown, setShown] = useState(false)
-  const [error, setError] = useState('')
+  const [errors, setErrors] = useState<Record<string, string[]>>({})
   const [busy, setBusy] = useState(false)
   const [all, setAll] = useState(false)
   const [selection, setSelection] = useState<string[]>([])
@@ -136,7 +147,7 @@ function LinkEditor({ org, audit, token, link, defaultDays, close, saved, failed
     if (link || !token) return
     let current = true
     auditRepositoryApi.scopeChoices(org, audit, token).then(result => { if (current) setItems(result) })
-      .catch(failure => { if (current) setError(message(failure)) })
+      .catch(failure => { if (current) setErrors({ form: [message(failure)] }) })
     return () => { current = false }
   }, [org, audit, link, token])
 
@@ -146,50 +157,108 @@ function LinkEditor({ org, audit, token, link, defaultDays, close, saved, failed
     const form = event.currentTarget
     const data = new FormData(form)
     const value = (key: string) => String(data.get(key) ?? '')
+    const expires = new Date(value('expiresAt'))
+    if (!Number.isFinite(expires.getTime()) || expires.getTime() <= Date.now()) {
+      setErrors({ expiresAt: ['Choose an expiration date in the future.'] })
+      return
+    }
     const input: ShareSettings = {
       name: value('name'), publicTitle: value('publicTitle'), publicDescription: value('publicDescription'),
-      expiresAt: new Date(value('expiresAt')).toISOString(),
+      expiresAt: expires.toISOString(),
       preview: data.has('preview'), download: data.has('download'), archive: data.has('archive'),
       downloadLimit: value('downloadLimit') ? Number(value('downloadLimit')) : null,
       allowedIps: value('allowedIps').split(/[,\n]+/).map(entry => entry.trim()).filter(Boolean),
       denialRedirect: value('denialRedirect').trim(),
     }
     setBusy(true)
-    setError('')
+    setErrors({})
     try {
       if (link) await api.edit(org, audit, link.id, input)
       else if (token) await api.create(org, audit, token, { ...input, password, auditPassword: value('auditPassword'),
         accountPassword: value('accountPassword'), wholeRepository: all, confirmWholeRepository: data.has('confirmAll'), materialIds: selection })
       saved()
-    } catch (failure) { setError(message(failure)); failed(failure) }
-    finally { setPassword(''); setBusy(false) }
+    } catch (failure) {
+      const details = failure instanceof ApiError ? failure.details as { errors?: Record<string, string[]> } | undefined : undefined
+      setErrors(details?.errors ?? { form: [message(failure)] })
+      if (failure instanceof ApiError && failure.status === 423) failed(failure)
+    } finally { setBusy(false) }
   }
+  const label = (name: string, title: string) => <label htmlFor={'audit-link-' + name} className="block text-sm font-medium">{tr(title)}</label>
+  const fieldError = (name: string) => errors[name]?.map(text => <p key={text} className="mt-1 text-sm text-red-400">{tr(text)}</p>)
   return <form className={panel} onSubmit={event => void submit(event)}>
-    <fieldset disabled={busy} className="space-y-3">
-      <legend className="mb-2 font-semibold">{tr(link ? 'Edit public link' : 'New public link')}</legend>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block text-sm">{tr('Internal name')}<input name="name" className={field} defaultValue={link?.name} required maxLength={160} /></label>
-        <label className="block text-sm">{tr('Public audit name')}<input name="publicTitle" className={field} defaultValue={link?.publicTitle} required maxLength={160} /></label>
-        <label className="block text-sm">{tr('Link expires')}<input name="expiresAt" className={field} type="datetime-local" required
-          defaultValue={initialExpiry} /></label>
-        <label className="block text-sm">{tr('Download limit')}<input name="downloadLimit" className={field} type="number" min={1} max={100000} defaultValue={link?.downloadLimit ?? undefined} /></label>
-      </div>
-      <label className="block text-sm">{tr('Public description')}<textarea name="publicDescription" className={field} rows={2} defaultValue={link?.publicDescription} maxLength={2000} /></label>
-      <div className="flex flex-wrap gap-3 text-sm">
-        <label className="flex gap-2"><input type="checkbox" name="preview" defaultChecked={link?.preview ?? true} />{tr('Allow preview')}</label>
-        <label className="flex gap-2"><input type="checkbox" name="download" defaultChecked={link?.download ?? false} />{tr('Allow file downloads')}</label>
-        <label className="flex gap-2"><input type="checkbox" name="archive" defaultChecked={link?.archive ?? false} />{tr('Allow ZIP download')}</label>
-      </div>
-      <label className="block text-sm">{tr('Trusted IP addresses or CIDR ranges')}
-        <textarea name="allowedIps" className={field} rows={2} defaultValue={link?.allowedIps.join('\n')} />
-      </label>
-      <label className="block text-sm">{tr('Denial redirect')}<input name="denialRedirect" className={field} maxLength={300} defaultValue={link?.denialRedirect ?? ''} /></label>
+    <fieldset disabled={busy} className="min-w-0 space-y-6">
+      <legend className="mb-4 text-lg font-semibold">{tr(link ? 'Edit public link' : 'New public link')}</legend>
+      <section className={group} aria-label={tr('Recipient portal')}>
+        <div className="flex items-center gap-1"><h3 className="font-semibold">{tr('Recipient portal')}</h3>
+          <AuditHelp label="Recipient portal" hint="The internal name is for your team. The public name and description appear before the password." /></div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-1">
+            {label('name', 'Internal name')}
+            <input id="audit-link-name" name="name" className={field} defaultValue={link?.name} placeholder={tr('e.g. Handover to the IT team')} required maxLength={160} aria-invalid={!!errors.name} />
+            {fieldError('name')}
+          </div>
+          <div className="space-y-1">
+            {label('publicTitle', 'Public audit name')}
+            <input id="audit-link-publicTitle" name="publicTitle" className={field} defaultValue={link?.publicTitle} placeholder={tr('e.g. IT audit evidence')} required maxLength={160} aria-invalid={!!errors.publicTitle} />
+            {fieldError('publicTitle')}
+          </div>
+        </div>
+        <div className="space-y-1">
+          {label('publicDescription', 'Public description')}
+          <textarea id="audit-link-publicDescription" name="publicDescription" className={field} rows={3} defaultValue={link?.publicDescription} placeholder={tr('e.g. Materials for the December review.')} maxLength={2000} aria-invalid={!!errors.publicDescription} />
+          {fieldError('publicDescription')}
+        </div>
+      </section>
+      <section className={group} aria-label={tr('Access conditions')}>
+        <div className="flex items-center gap-1"><h3 className="font-semibold">{tr('Access conditions')}</h3>
+          <AuditHelp label="Access conditions" hint="Choose what the recipient can do and when the link expires. The download limit is optional." /></div>
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="space-y-1">
+            {label('expiresAt', 'Link expires')}
+            <input id="audit-link-expiresAt" name="expiresAt" className={field} type="datetime-local" required defaultValue={initialExpiry}
+              max={maximumDays ? localDate(new Date(Date.now() + maximumDays * 86400000).toISOString()) : undefined} aria-invalid={!!errors.expiresAt} />
+            {maximumDays && <p className="text-xs text-ink-muted">{tr('Maximum link lifetime: {{days}} days.', { days: String(maximumDays) })}</p>}
+            {fieldError('expiresAt')}
+          </div>
+          <div className="space-y-1">
+            {label('downloadLimit', 'Download limit')}
+            <input id="audit-link-downloadLimit" name="downloadLimit" className={field} type="number" min={1} max={100000} placeholder={tr('e.g. 10')} defaultValue={link?.downloadLimit ?? undefined} aria-invalid={!!errors.downloadLimit} />
+            {fieldError('downloadLimit')}
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-x-5 gap-y-3 text-sm">
+          <label className="flex items-center gap-2"><input type="checkbox" name="preview" defaultChecked={link?.preview ?? true} />{tr('Allow preview')}</label>
+          <label className="flex items-center gap-2"><input type="checkbox" name="download" defaultChecked={link?.download ?? false} />{tr('Allow file downloads')}</label>
+          <label className="flex items-center gap-2"><input type="checkbox" name="archive" defaultChecked={link?.archive ?? false} />{tr('Allow ZIP download')}</label>
+        </div>
+        {fieldError('permissions')}
+        <details open={link?.allowedIps.length || link?.denialRedirect || errors.allowedIps || errors.denialRedirect ? true : undefined} className="border-t border-edge-subtle pt-3">
+          <summary className="cursor-pointer py-1 text-sm text-ink-link">{tr('IP restrictions and denial redirect')}</summary>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <div className="space-y-1">
+              {label('allowedIps', 'Trusted IP addresses or CIDR ranges')}
+              <textarea id="audit-link-allowedIps" name="allowedIps" className={field} rows={2} defaultValue={link?.allowedIps.join('\n')} placeholder={'192.0.2.10\n2001:db8::/32'} aria-invalid={!!errors.allowedIps} />
+              <p className="text-xs text-ink-muted">{tr('Use one entry per line. Leave empty to allow any IP address.')}</p>
+              {fieldError('allowedIps')}
+            </div>
+            <div className="space-y-1">
+              {label('denialRedirect', 'Denial redirect')}
+              <input id="audit-link-denialRedirect" name="denialRedirect" className={field} maxLength={300} defaultValue={link?.denialRedirect ?? ''} aria-invalid={!!errors.denialRedirect} />
+              <p className="text-xs text-ink-muted">{tr('Optional. Use an administrator-approved URL or path. Leave empty to show the access denied page.')}</p>
+              {fieldError('denialRedirect')}
+            </div>
+          </div>
+        </details>
+      </section>
       {!link && <>
+        <section className={group} aria-label={tr('Shared items')}>
+        <div className="flex items-center gap-1"><h3 className="font-semibold">{tr('Shared items')}</h3>
+          <AuditHelp label="Shared items" hint="Choose individual files or folders. Selecting a folder includes its current contents." /></div>
         <label className="flex gap-2 text-sm"><input type="checkbox" checked={all} onChange={event => setAll(event.target.checked)} />{tr('Share entire repository')}</label>
         {all ? <label className="flex gap-2 text-sm"><input type="checkbox" name="confirmAll" required />{tr('I confirm sharing all current materials.')}</label> :
           <fieldset className="space-y-2">
             <legend className="text-sm">{tr('Choose files and folders')}</legend>
-            <input type="search" className={field} aria-label={tr('Search materials')} value={query} onChange={event => setQuery(event.target.value)} />
+            <input type="search" className={field} aria-label={tr('Search materials')} placeholder={tr('e.g. report.pdf')} value={query} onChange={event => setQuery(event.target.value)} />
             <ul className="max-h-44 space-y-1 overflow-y-auto">
               {items.filter(item => item.name.toLowerCase().includes(query.toLowerCase())).map(item => <li key={item.id}>
                 <label className="flex gap-2 break-all text-sm"><input type="checkbox" checked={selection.includes(item.id)} onChange={event => {
@@ -199,19 +268,26 @@ function LinkEditor({ org, audit, token, link, defaultDays, close, saved, failed
               </li>)}
             </ul>
           </fieldset>}
-        <label className="block text-sm">{tr('Link password')}<input className={field} type={shown ? 'text' : 'password'}
+        <p className="text-sm text-ink-muted">{tr('Future versions are excluded. Copies already downloaded remain accessible to their recipients.')}</p>
+        </section>
+        <section className={group} aria-label={tr('Passwords')}>
+        <div className="flex items-center gap-1"><h3 className="font-semibold">{tr('Passwords')}</h3>
+          <AuditHelp label="Passwords" hint="Use a unique link password of at least 20 characters. Your account and audit passwords confirm the operation." /></div>
+        <label className="block space-y-1 text-sm">{tr('Link password')}<input name="linkPassword" className={field} type={shown ? 'text' : 'password'}
           value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password" minLength={20} maxLength={1024} required /></label>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={action} onClick={() => { setPassword(randomPassword(28, ['lowercase', 'uppercase', 'digits', 'symbols'], '')); setShown(true) }}>{tr('Generate password')}</button>
           <button type="button" className={action} aria-pressed={shown} onClick={() => setShown(value => !value)}>{tr(shown ? 'Hide password' : 'Show password')}</button>
           {password && shown && <button type="button" className={action} onClick={() => void copyText(password).catch(() => {})}>{tr('Copy password')}</button>}
         </div>
-        <p className="text-sm text-ink-muted">{tr('Future versions are excluded. Copies already downloaded remain accessible to their recipients.')}</p>
-        <label className="block text-sm">{tr('Account password')}<input name="accountPassword" type="password" className={field} autoComplete="current-password" maxLength={1024} required /></label>
+        <label className="block space-y-1 text-sm">{tr('Account password')}<input name="accountPassword" type="password" className={field} autoComplete="current-password" maxLength={1024} required /></label>
         <AuditPasswordFields setup={false} disabled={busy} />
+        </section>
       </>}
-      {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-      <div className="flex flex-wrap gap-2">
+      {Object.keys(errors).length > 0 && <div role="alert" className="rounded-lg border border-red-400/40 p-3 text-sm text-red-400">
+        {errors.form ? fieldError('form') : tr('Check the highlighted link settings and try again.')}
+      </div>}
+      <div className="flex flex-wrap justify-end gap-3">
         <button type="button" className={action} onClick={close}>{tr('Cancel')}</button>
         <button type="submit" className={action} disabled={!link && !all && !selection.length}>{tr(busy ? 'Saving…' : 'Save')}</button>
       </div>

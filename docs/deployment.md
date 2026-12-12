@@ -8,6 +8,12 @@ Stos buduje API oraz frontend z bieżących źródeł i tworzy osobny PostgreSQL
 
 Instrukcja [uruchomienia bezpośrednio ze źródeł](../README.md#uruchomienie-lokalne) jest w README projektu. Poniższe polecenia wykonuj z katalogu głównego repozytorium.
 
+### Moduł audytu w trybie deweloperskim
+
+Przed `dotnet run` ustaw w tym samym terminalu `AuditRepository__Redis` (adres lokalnego Redis bez RDB i AOF) i `AuditRepository__SessionKey` (32 losowe bajty zapisane w Base64). Ustaw `AuditSharing__Enabled=true`, aby umożliwić tworzenie linków. Zmienne Compose z prefiksem `HEXORAIT_` są mapowane w kontenerze. Przy starcie bez kontenera API odczytuje powyższe nazwy bezpośrednio.
+
+Vite domyślnie łączy się z `https://localhost:7121/api`. Uruchom API z profilem `https` lub adresem HTTPS z README. Jeśli zmienisz adres frontendu, wpisz jego dokładny origin w konfiguracji `AppSettings__AllowOrigins`. Link skopiowany z frontendu uruchomionego na adresie lokalnym działa na komputerze, który go uruchamia. Link dla zewnętrznego odbiorcy wymaga frontendu pod adresem dostępnym dla odbiorcy.
+
 ## Docker Compose
 
 1. Wykonaj `cp .env.example .env`. Ustaw wartości z tabeli. Używaj własnych sekretów i przechowuj `.env` poza kontrolą wersji.

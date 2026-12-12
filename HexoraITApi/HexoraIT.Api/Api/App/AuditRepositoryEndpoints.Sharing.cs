@@ -12,8 +12,8 @@ internal static partial class AuditRepositoryEndpoints
     private static void MapSharingManagement(RouteGroupBuilder group)
     {
         group.MapGet("/shares", ListSharesAsync);
-        group.MapPost("/shares", CreateShareAsync);
-        group.MapPut("/shares/{linkId:guid}", EditShareAsync);
+        group.MapPost("/shares", CreateShareAsync).Produces(StatusCodes.Status200OK).ProducesValidationProblem();
+        group.MapPut("/shares/{linkId:guid}", EditShareAsync).Produces(StatusCodes.Status204NoContent).ProducesValidationProblem();
         group.MapPost("/shares/{linkId:guid}/action", ShareActionAsync);
         group.MapGet("/shares/{linkId:guid}/scope", ShareScopeAsync);
         group.MapDelete("/shares/{linkId:guid}/scope/{entryId:guid}", RevokeShareEntryAsync);
@@ -42,7 +42,9 @@ internal static partial class AuditRepositoryEndpoints
             }).ToArrayAsync(token);
         return Results.Ok(new
         {
-            Available = policy.Options.Enabled && cache.Configured, policy.Options.DefaultLifetimeDays, Links = rows,
+            Available = policy.Options.Enabled && cache.Configured,
+            DefaultLifetimeDays = Math.Clamp(policy.Options.DefaultLifetimeDays, 1, Math.Clamp(policy.Options.MaximumLifetimeDays, 1, 365)),
+            MaximumLifetimeDays = Math.Clamp(policy.Options.MaximumLifetimeDays, 1, 365), Links = rows,
             CanCreate = await IsAuditOwnerAsync(orgId, auditId, user, db, token),
         });
     }
@@ -62,7 +64,8 @@ internal static partial class AuditRepositoryEndpoints
             Id = Guid.NewGuid(), AuditId = auditId, Code = AuditShares.NewCode(), CreatedBy = user.UserId,
             CreatedAt = DateTime.UtcNow, Enabled = true, Generation = Guid.NewGuid(), Revision = Guid.NewGuid(),
         };
-        if (!ApplyShareSettings(link, input, policy)) return Results.BadRequest("Enter a valid link configuration.");
+        var invalidSettings = ApplyShareSettings(link, input, policy);
+        if (invalidSettings is not null) return invalidSettings;
         if (await db.AuditShareLinks.CountAsync(l => l.AuditId == auditId && !l.Revoked, token) >= 50)
             return Results.Conflict("The audit has reached its active link limit.");
         using var access = await sessions.ReadAsync(auditId, user.UserId, context, token);
@@ -93,7 +96,8 @@ internal static partial class AuditRepositoryEndpoints
         if (!await CanManageSharesAsync(orgId, auditId, true, user, db, token)) return Results.Forbid();
         var link = await db.AuditShareLinks.SingleOrDefaultAsync(l => l.AuditId == auditId && l.Id == linkId && !l.Revoked, token);
         if (link is null) return Results.NotFound();
-        if (!ApplyShareSettings(link, input, policy)) return Results.BadRequest("Enter a valid link configuration.");
+        var invalidSettings = ApplyShareSettings(link, input, policy);
+        if (invalidSettings is not null) return invalidSettings;
         link.Generation = Guid.NewGuid();
         shares.Record(link.Id, context, "link_edited", "success", actor: user.UserId);
         if (!await SaveShareAsync(link, db, token)) return ConcurrentChange();
@@ -227,19 +231,32 @@ internal static partial class AuditRepositoryEndpoints
         return Results.NoContent();
     }
 
-    private static bool ApplyShareSettings(AuditShareLink link, ShareInput input, AuditSharePolicy policy)
+    private static IResult? ApplyShareSettings(AuditShareLink link, ShareInput input, AuditSharePolicy policy)
     {
         var now = DateTime.UtcNow;
         var maxDays = Math.Clamp(policy.Options.MaximumLifetimeDays, 1, 365);
         var expires = input.ExpiresAt?.UtcDateTime ?? now.AddDays(Math.Clamp(policy.Options.DefaultLifetimeDays, 1, maxDays));
-        if (input.Name?.Trim().Length is not (> 0 and <= 160) || input.PublicTitle?.Trim().Length is not (> 0 and <= 160) ||
-            input.PublicDescription?.Length > 2000 || expires <= now || expires > now.AddDays(maxDays) ||
-            !input.Preview && !input.Download && !input.Archive || input.DownloadLimit is <= 0 or > 100000 ||
-            !AuditSharePolicy.TryNormalizeIps(input.AllowedIps, out var ips)) return false;
+        var errors = new Dictionary<string, string[]>();
+        if (input.Name?.Trim().Length is not (> 0 and <= 160))
+            errors["name"] = ["Enter an internal name of up to 160 characters."];
+        if (input.PublicTitle?.Trim().Length is not (> 0 and <= 160))
+            errors["publicTitle"] = ["Enter a public audit name of up to 160 characters."];
+        if (input.PublicDescription?.Length > 2000)
+            errors["publicDescription"] = ["Use up to 2,000 characters for the public description."];
+        if (expires <= now) errors["expiresAt"] = ["Choose an expiration date in the future."];
+        else if (expires > now.AddDays(maxDays)) errors["expiresAt"] = ["The expiration date exceeds the maximum link lifetime."];
+        if (!input.Preview && !input.Download && !input.Archive)
+            errors["permissions"] = ["Enable preview, file downloads, or ZIP download."];
+        if (input.DownloadLimit is <= 0 or > 100000)
+            errors["downloadLimit"] = ["Enter a download limit from 1 to 100,000 or leave it empty."];
+        if (!AuditSharePolicy.TryNormalizeIps(input.AllowedIps, out var ips))
+            errors["allowedIps"] = ["Use up to 100 valid IP addresses or CIDR ranges."];
         var redirect = policy.Redirect(input.DenialRedirect);
-        if (!string.IsNullOrWhiteSpace(input.DenialRedirect) && redirect is null) return false;
-        link.Name = input.Name.Trim();
-        link.PublicTitle = input.PublicTitle.Trim();
+        if (!string.IsNullOrWhiteSpace(input.DenialRedirect) && redirect is null)
+            errors["denialRedirect"] = ["Use an approved HTTPS address or an approved internal path."];
+        if (errors.Count != 0) return Results.ValidationProblem(errors);
+        link.Name = input.Name!.Trim();
+        link.PublicTitle = input.PublicTitle!.Trim();
         link.PublicDescription = input.PublicDescription?.Trim() ?? "";
         link.ExpiresAt = expires;
         link.Preview = input.Preview;
@@ -248,7 +265,7 @@ internal static partial class AuditRepositoryEndpoints
         link.DownloadLimit = input.DownloadLimit;
         link.AllowedIps = ips;
         link.DenialRedirect = redirect;
-        return true;
+        return null;
     }
 
     private static async Task<bool> IsAuditOwnerAsync(Guid orgId, Guid auditId, ICurrentUserContext user, AppDbContext db, CancellationToken token) =>
