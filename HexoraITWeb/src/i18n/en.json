@@ -2082,5 +2082,12 @@
   "e.g. Evidence collected during the network review.": "e.g. Evidence collected during the network review.",
   "File management and integrity options": "File management and integrity options",
   "Change the name, description, or destination folder.": "Change the name, description, or destination folder.",
-  "Enter the audit password you set when creating or securing this repository.": "Enter the audit password you set when creating or securing this repository."
+  "Enter the audit password you set when creating or securing this repository.": "Enter the audit password you set when creating or securing this repository.",
+  "Actions for {{name}}": "Actions for {{name}}",
+  "Active audits": "Active audits",
+  "Audit entry": "Audit entry",
+  "{{count}} items on this page": "{{count}} items on this page",
+  "All materials": "All materials",
+  "Search results for “{{query}}”": "Search results for “{{query}}”",
+  "This file cannot be downloaded. The link permissions or download limit may have changed.": "This file cannot be downloaded. The link permissions or download limit may have changed."
 }

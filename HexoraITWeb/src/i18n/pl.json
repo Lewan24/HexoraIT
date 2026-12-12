@@ -2082,5 +2082,12 @@
   "e.g. Evidence collected during the network review.": "np. Dowody zebrane w trakcie przeglądu sieci.",
   "File management and integrity options": "Zarządzanie plikiem i sprawdzanie integralności",
   "Change the name, description, or destination folder.": "Zmień nazwę, opis lub folder docelowy.",
-  "Enter the audit password you set when creating or securing this repository.": "Podaj hasło audytu ustawione przy tworzeniu lub zabezpieczaniu repozytorium."
+  "Enter the audit password you set when creating or securing this repository.": "Podaj hasło audytu ustawione przy tworzeniu lub zabezpieczaniu repozytorium.",
+  "Actions for {{name}}": "Działania dla: {{name}}",
+  "Active audits": "Aktywne audyty",
+  "Audit entry": "Wpis audytu",
+  "{{count}} items on this page": "Pozycje na tej stronie: {{count}}",
+  "All materials": "Wszystkie materiały",
+  "Search results for “{{query}}”": "Wyniki wyszukiwania: „{{query}}”",
+  "This file cannot be downloaded. The link permissions or download limit may have changed.": "Nie można pobrać pliku. Mogły zmienić się uprawnienia linku lub został osiągnięty limit pobrań."
 }

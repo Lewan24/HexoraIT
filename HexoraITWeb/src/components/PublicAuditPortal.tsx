@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { FileText, Folder, LockKeyhole, Shield, X } from 'lucide-react'
+import { Archive, ArrowRight, ChevronLeft, ChevronRight, Clock3, Download, Eye, FileText, Folder, FolderOpen, LockKeyhole, LogOut, Search, ShieldCheck } from 'lucide-react'
 import { publicAuditApi as portal, type PublicAuditMaterial, type PublicInfo, type PublicSession } from '../api/auditSharing'
 import { ApiError } from '../api/errors'
 import { locale, tr, useLocale } from '../i18n'
 import { saveTransfer } from '../lib/browserDownload'
-import { useDialogFocus } from '../lib/useDialogFocus'
+import { AuditActions, AuditDialog } from './AuditOverlays'
 import './public-audit.css'
 
 function redirectConfigured(error: unknown) {
@@ -62,15 +62,23 @@ export default function PublicAuditPortal() {
   }
   const details = session?.link ?? info
 
-  return <main className="public-audit">
+  return <main className="public-audit" data-signed-in={!!session}>
     <div className="public-audit-shell">
-      <header className="public-audit-brand"><Shield aria-hidden="true" size={22} />HexoraIT</header>
-      <section className="public-audit-card" aria-labelledby="public-audit-title">
-        <h1 id="public-audit-title">{details?.publicTitle ?? tr('Shared audit materials')}</h1>
-        {details?.publicDescription && <p className="public-audit-description">{details.publicDescription}</p>}
-        {details && <p className="public-audit-muted">{tr('Link expires')} <time dateTime={details.expiresAt}>
+      <header className="public-audit-top">
+        <div className="public-audit-brand"><ShieldCheck aria-hidden="true" size={20} />HexoraIT</div>
+        {session && <AuditActions items={[{ label: 'Sign out', icon: LogOut, run: logout }]} />}
+      </header>
+      <section className="public-audit-hero" aria-labelledby="public-audit-title">
+        <div className="public-audit-mark">{session ? <FolderOpen aria-hidden="true" size={24} /> : <LockKeyhole aria-hidden="true" size={24} />}</div>
+        <div className="public-audit-heading">
+          <h1 id="public-audit-title">{details?.publicTitle ?? tr('Shared audit materials')}</h1>
+          {details?.publicDescription && <p className="public-audit-description">{details.publicDescription}</p>}
+          {details && <p className="public-audit-expiry"><Clock3 size={15} aria-hidden="true" /><span>{tr('Link expires')} <time dateTime={details.expiresAt}>
           {new Date(details.expiresAt).toLocaleString(locale())}
-        </time></p>}
+          </time></span></p>}
+        </div>
+      </section>
+      {!session && <section className="public-audit-card public-audit-login" aria-label={tr('Unlock materials')}>
         {!ready && <p role="status">{tr('Loading…')}</p>}
         {ready && !session && !info && <p role="alert">{tr('Access to this link is unavailable.')}</p>}
         {ready && !session && info && <form onSubmit={event => void authenticate(event)} className="public-audit-form">
@@ -80,13 +88,13 @@ export default function PublicAuditPortal() {
           {failed && <p role="alert">{tr('Access to this link is unavailable.')}</p>}
           <button type="submit" className="public-audit-primary" disabled={busy}>{tr(busy ? 'Verifying…' : 'Unlock materials')}</button>
         </form>}
-        {session && <PublicFiles session={session} logout={logout} expired={reset} />}
-      </section>
+      </section>}
+      {session && <PublicFiles session={session} expired={reset} />}
     </div>
   </main>
 }
 
-function PublicFiles({ session, logout, expired }: { session: PublicSession; logout: () => void; expired: () => void }) {
+function PublicFiles({ session, expired }: { session: PublicSession; expired: () => void }) {
   const [items, setItems] = useState<PublicAuditMaterial[]>()
   const [more, setMore] = useState(false)
   const [path, setPath] = useState<PublicAuditMaterial[]>([])
@@ -95,8 +103,10 @@ function PublicFiles({ session, logout, expired }: { session: PublicSession; log
   const [page, setPage] = useState(1)
   const [error, setError] = useState('')
   const [preview, setPreview] = useState<PublicAuditMaterial>()
+  const [detail, setDetail] = useState<PublicAuditMaterial>()
   const [archive, setArchive] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [retry, setRetry] = useState(0)
   const transfer = useRef<AbortController | null>(null)
   const parent = path.at(-1)?.id ?? null
   const token = session.token
@@ -104,18 +114,19 @@ function PublicFiles({ session, logout, expired }: { session: PublicSession; log
   useEffect(() => {
     const controller = new AbortController()
     portal.list(token, parent, search, page, controller.signal).then(result => {
-      if (!controller.signal.aborted) { setItems(result.items); setMore(result.more) }
+      if (!controller.signal.aborted) { setItems(result.items); setMore(result.more); setError('') }
     }).catch(failure => {
       if (controller.signal.aborted) return
       if (failure instanceof ApiError && failure.status === 403) expired()
       else setError(tr('Materials could not be loaded.'))
     })
     return () => controller.abort()
-  }, [token, parent, search, page, expired])
+  }, [token, parent, search, page, expired, retry])
 
   useEffect(() => () => transfer.current?.abort(), [])
   const navigate = (next: PublicAuditMaterial[]) => {
-    setItems(undefined)
+    if ((next.at(-1)?.id ?? null) !== parent || search || page !== 1) setItems(undefined)
+    setError('')
     setPath(next)
     setPage(1)
     setQuery('')
@@ -132,18 +143,43 @@ function PublicFiles({ session, logout, expired }: { session: PublicSession; log
       const completed = await saveTransfer(file?.name ?? 'audit.zip', () => file ? portal.download(token, file.id, controller.signal)
         : portal.zip(token, password ?? '', controller.signal), controller.signal)
       if (completed) setArchive(false)
-    } catch {
-      if (!controller.signal.aborted) setError(tr('The download could not be completed.'))
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        if (file && failure instanceof ApiError && failure.status === 403) {
+          setError(tr('This file cannot be downloaded. The link permissions or download limit may have changed.'))
+        } else setError(tr('The download could not be completed.'))
+      }
     } finally { setBusy(false); transfer.current = null }
   }
 
-  return <div className="public-audit-files">
-    <div className="public-audit-controls">
-      <button type="button" onClick={logout}>{tr('Sign out')}</button>
-      {session.link.archive && <button type="button" disabled={busy} onClick={() => setArchive(true)}>{tr('Download ZIP')}</button>}
-      {busy && <button type="button" onClick={() => transfer.current?.abort()}>{tr('Cancel transfer')}</button>}
-    </div>
-    {archive && <form className="public-audit-form" onSubmit={event => {
+  const open = (item: PublicAuditMaterial) => {
+    if (item.folder) navigate(search ? [item] : [...path, item])
+    else if (session.link.preview) { setError(''); setPreview(item) }
+    else { setError(''); setDetail(item) }
+  }
+  const formatSize = (size: number) => {
+    const unit = size >= 1048576 ? 'MB' : size >= 1024 ? 'KB' : 'B'
+    const amount = unit === 'MB' ? size / 1048576 : unit === 'KB' ? size / 1024 : size
+    return new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(amount) + ' ' + unit
+  }
+  const setSearchPage = (value: string) => {
+    if (value !== search || page !== 1) setItems(undefined)
+    setSearch(value)
+    setPage(1)
+  }
+
+  return <section className="public-audit-files public-audit-card" aria-labelledby="public-audit-files-title">
+    <header className="public-audit-files-top">
+      <div>
+        <h2 id="public-audit-files-title">{tr('Shared audit materials')}</h2>
+        <p>{items ? tr('{{count}} items on this page', { count: String(items.length) }) : tr('Loading…')}</p>
+      </div>
+      {session.link.archive && <button type="button" className="public-audit-primary public-audit-icon-label" disabled={busy} onClick={() => { setError(''); setArchive(true) }}>
+        <Archive size={17} aria-hidden="true" />{tr('Download ZIP')}
+      </button>}
+    </header>
+    {archive && <AuditDialog title={tr('Download ZIP')} close={() => !busy && setArchive(false)} size="compact">
+      <form className="public-audit-form" onSubmit={event => {
       event.preventDefault()
       const form = event.currentTarget
       const password = String(new FormData(form).get('password') ?? '')
@@ -154,50 +190,75 @@ function PublicFiles({ session, logout, expired }: { session: PublicSession; log
       <label>{tr('Link password')}<input type="password" name="password" maxLength={1024} required disabled={busy} /></label>
       <div className="public-audit-controls">
         <button type="submit" className="public-audit-primary" disabled={busy}>{tr('Download ZIP')}</button>
-        <button type="button" onClick={() => setArchive(false)} disabled={busy}>{tr('Cancel')}</button>
+        {busy && <button type="button" onClick={() => transfer.current?.abort()}>{tr('Cancel transfer')}</button>}
       </div>
-    </form>}
-    <nav className="public-audit-controls" aria-label={tr('Folder path')}>
-      <button type="button" onClick={() => navigate([])}>{tr('Repository root')}</button>
+      {error && <p role="alert">{error}</p>}
+    </form></AuditDialog>}
+    <nav className="public-audit-path" aria-label={tr('Folder path')}>
+      <button type="button" aria-current={!search && !path.length ? 'page' : undefined} onClick={() => navigate([])}><FolderOpen size={16} aria-hidden="true" />{tr('All materials')}</button>
       {path.map((folder, index) => <button type="button" key={folder.id} aria-current={index === path.length - 1 ? 'page' : undefined}
-        onClick={() => navigate(path.slice(0, index + 1))}>{folder.name}</button>)}
+        onClick={() => navigate(path.slice(0, index + 1))}><ChevronRight size={14} aria-hidden="true" /><span>{folder.name}</span></button>)}
     </nav>
-    <form className="public-audit-controls" onSubmit={event => {
+    <form className="public-audit-search" role="search" onSubmit={event => {
       event.preventDefault()
-      setSearch(query.trim())
-      setPage(1)
+      setSearchPage(query.trim())
     }}>
+      <Search size={18} aria-hidden="true" />
       <input type="search" aria-label={tr('Search materials')} placeholder={tr('Search materials')} value={query} maxLength={200}
-        onChange={event => { setQuery(event.target.value); if (!event.target.value) { setSearch(''); setPage(1) } }} />
-      <button type="submit">{tr('Search')}</button>
+        onChange={event => { setQuery(event.target.value); if (!event.target.value) setSearchPage('') }} />
+      <button type="submit" aria-label={tr('Search')} title={tr('Search')}><span>{tr('Search')}</span><ArrowRight size={18} aria-hidden="true" /></button>
     </form>
-    {error && <p role="alert">{error}</p>}
-    {!items && !error && <p role="status">{tr('Loading…')}</p>}
-    {items?.length === 0 && <p>{tr('No materials found.')}</p>}
+    {search && <p className="public-audit-muted">{tr('Search results for “{{query}}”', { query: search })}</p>}
+    {busy && !archive && !preview && !detail && <div className="public-audit-controls">
+      <span role="status">{tr('Preparing download…')}</span><button type="button" onClick={() => transfer.current?.abort()}>{tr('Cancel transfer')}</button>
+    </div>}
+    {error && !archive && !preview && !detail && <div className="public-audit-empty">
+      <p role="alert">{error}</p>
+      {!items && <button type="button" onClick={() => { setError(''); setRetry(value => value + 1) }}>{tr('Retry')}</button>}
+    </div>}
+    {!items && !error && <p className="public-audit-empty" role="status">{tr('Loading…')}</p>}
+    {items?.length === 0 && <p className="public-audit-empty"><FolderOpen size={24} aria-hidden="true" />{tr('No materials found.')}</p>}
     <ul className="public-audit-items">
       {items?.map(item => <li key={item.id}>
-        {item.folder
-          ? <button type="button" className="public-audit-folder" onClick={() => navigate(search ? [item] : [...path, item])}>
-            <Folder size={17} aria-hidden="true" />{item.name}
-          </button>
-          : <><span className="public-audit-filename"><FileText size={17} aria-hidden="true" />{item.name}</span>
-            <div className="public-audit-controls">
-              {session.link.preview && <button type="button" onClick={() => setPreview(item)}>{tr('Preview')}</button>}
-              {session.link.download && <button type="button" disabled={busy} onClick={() => void download(item)}>{tr('Download')}</button>}
-            </div>
-          </>}
+        <button type="button" className="public-audit-item" onClick={() => open(item)}>
+          <span className="public-audit-file-mark" data-folder={item.folder}>{item.folder ? <Folder size={20} aria-hidden="true" /> : <FileText size={19} aria-hidden="true" />}</span>
+          <span className="public-audit-file-label">
+            <strong>{item.name}</strong>
+            <small>{item.folder ? tr('Folder') : [tr('File'), item.size != null ? formatSize(item.size) : ''].filter(Boolean).join(' · ')}</small>
+          </span>
+          {item.folder && <ChevronRight className="public-audit-item-arrow" size={16} aria-hidden="true" />}
+        </button>
+        {!item.folder && <AuditActions context={item.name} items={[
+          ...(session.link.preview ? [{ label: 'Preview', icon: Eye, run: () => open(item) }] : []),
+          ...(session.link.download ? [{ label: 'Download', icon: Download, disabled: busy, run: () => void download(item) }] : []),
+        ]} />}
       </li>)}
     </ul>
-    {(more || page > 1) && <div className="public-audit-controls">
-      <button type="button" disabled={page === 1} onClick={() => setPage(current => current - 1)}>{tr('Previous')}</button>
-      <button type="button" disabled={!more} onClick={() => setPage(current => current + 1)}>{tr('Next')}</button>
+    {(more || page > 1) && <div className="public-audit-pagination">
+      <button type="button" className="public-audit-icon-label" disabled={page === 1} onClick={() => { setItems(undefined); setPage(current => current - 1) }}><ChevronLeft size={16} aria-hidden="true" />{tr('Previous')}</button>
+      <span className="public-audit-muted">{tr('Page {{page}}', { page: String(page) })}</span>
+      <button type="button" className="public-audit-icon-label" disabled={!more} onClick={() => { setItems(undefined); setPage(current => current + 1) }}>{tr('Next')}<ChevronRight size={16} aria-hidden="true" /></button>
     </div>}
-    {preview && <PublicPreview file={preview} token={token} close={() => setPreview(undefined)} />}
+    {preview && <PublicPreview file={preview} token={token} close={() => { setPreview(undefined); setError('') }}
+      controls={session.link.download && <DownloadControl error={error} busy={busy} download={() => void download(preview)} cancel={() => transfer.current?.abort()} />} />}
+    {detail && <AuditDialog title={detail.name} close={() => { setDetail(undefined); setError('') }} size="compact">
+      <p className="public-audit-muted">{detail.size == null ? tr('File') : formatSize(detail.size)}</p>
+      {session.link.download && <DownloadControl error={error} busy={busy} download={() => void download(detail)} cancel={() => transfer.current?.abort()} />}
+    </AuditDialog>}
+  </section>
+}
+
+function DownloadControl({ error, busy, download, cancel }: { error: string; busy: boolean; download: () => void; cancel: () => void }) {
+  return <div className="public-audit-download">
+    <div className="public-audit-controls">
+      <button type="button" className="public-audit-primary public-audit-icon-label" disabled={busy} onClick={download}><Download size={17} aria-hidden="true" />{tr(busy ? 'Preparing download…' : 'Download')}</button>
+      {busy && <button type="button" onClick={cancel}>{tr('Cancel transfer')}</button>}
+    </div>
+    {error && <p role="alert">{error}</p>}
   </div>
 }
 
-function PublicPreview({ file, token, close }: { file: PublicAuditMaterial; token: string; close: () => void }) {
-  const dialog = useDialogFocus()
+function PublicPreview({ file, token, close, controls }: { file: PublicAuditMaterial; token: string; close: () => void; controls?: React.ReactNode }) {
   const [body, setBody] = useState<{ text: string } | { url: string }>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -215,15 +276,12 @@ function PublicPreview({ file, token, close }: { file: PublicAuditMaterial; toke
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
   }, [file.id, token])
 
-  return <div className="public-audit-overlay" onKeyDown={event => { if (event.key === 'Escape') close() }}>
-    <div className="public-audit-preview public-audit-card" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="shared-preview-title">
-      <div className="public-audit-controls">
-        <h2 id="shared-preview-title">{file.name}</h2>
-        <button type="button" aria-label={tr('Close')} onClick={close}><X size={17} aria-hidden="true" /></button>
-      </div>
+  return <AuditDialog title={file.name} close={close}>
+    {controls}
+    <div className="public-audit-preview">
       {failed && <p role="alert">{tr('Preview is unavailable for this material.')}</p>}
       {!failed && !body && <p role="status">{tr('Loading…')}</p>}
       {body && ('url' in body ? <iframe title={file.name} src={body.url} sandbox="" /> : <pre>{body.text}</pre>)}
     </div>
-  </div>
+  </AuditDialog>
 }

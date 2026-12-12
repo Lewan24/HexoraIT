@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Archive, ArrowLeft, ChevronRight, ClipboardList, Download, FolderClosed, History, Link2, NotebookPen, Plus, Shield } from 'lucide-react'
+import { Archive, ArrowLeft, CalendarDays, ChevronRight, ClipboardList, Download, FileText, FolderClosed, History, Link2, NotebookPen, Pencil, Plus, Shield } from 'lucide-react'
 import { v4 as uuid } from 'uuid'
 import { locale, tr, useLocale } from '../i18n'
 import { useApp } from '../context/useApp'
@@ -9,6 +9,7 @@ import AuditPasswordFields from './AuditPasswordFields'
 import AuditRepository from './AuditRepository'
 import AuditActivityPanel from './AuditActivityPanel'
 import AuditHelp from './AuditHelp'
+import { AuditActions, AuditDialog } from './AuditOverlays'
 
 const statuses: Record<AuditStatus, string> = {
   planned: 'Audit planned',
@@ -18,19 +19,20 @@ const statuses: Record<AuditStatus, string> = {
   archived: 'Audit archived',
   cancelled: 'Audit cancelled',
 }
-const button = 'inline-flex items-center justify-center gap-2 rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
+const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-edge-default px-3.5 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
 const input = 'mt-1 block w-full rounded-lg border border-edge-default bg-navy-900 px-3 py-2 text-sm text-ink-primary'
-const card = 'rounded-xl border border-edge-subtle bg-navy-800 p-4 sm:p-6'
+const card = 'rounded-2xl border border-edge-subtle bg-navy-800 p-4 sm:p-6'
 const primary = button + ' bg-blue-600 font-medium text-white hover:bg-blue-500'
 const statusColor: Record<AuditStatus, string> = {
-  planned: 'bg-navy-700 text-ink-primary',
-  'in-progress': 'bg-blue-500/15 text-ink-link',
-  paused: 'border border-edge-default text-ink-primary',
-  completed: 'bg-navy-700 text-ink-primary',
+  planned: 'bg-blue-500/10 text-ink-link',
+  'in-progress': 'bg-blue-500/20 text-ink-link',
+  paused: 'border border-edge-default bg-navy-700 text-ink-primary',
+  completed: 'bg-emerald-500/15 text-ink-primary',
   archived: 'border border-edge-default text-ink-muted',
   cancelled: 'border border-edge-default text-ink-muted',
 }
-const statusBadge = (status: AuditStatus) => <span className={'inline-flex rounded-full px-3 py-1 text-xs font-medium ' + statusColor[status]}>{tr(statuses[status])}</span>
+const statusBadge = (status: AuditStatus) => <span className={'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ' + statusColor[status]}>
+  <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />{tr(statuses[status])}</span>
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : tr('Request failed')
 
 export default function OrganizationAuditHistory({ onStudio }: { onStudio: () => void }) {
@@ -64,42 +66,48 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
     onBack={() => updateWorkspaceParams({ audit: null })} />
 
   const current = result?.page === page && result.archived === archived && (result.revision === revision || result.items) ? result : undefined
-  return <div className="space-y-6">
-    <header className="flex flex-wrap items-center justify-between gap-3">
+  return <div className="mx-auto max-w-[85rem] space-y-7">
+    <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-edge-subtle bg-gradient-to-br from-blue-500/15 via-navy-800 to-navy-800 p-4 sm:p-7">
       <div className="flex items-center gap-3">
-        <History size={24} className="text-blue-400" />
-        <div><h1 className="workspace-title text-ink-primary">{tr(archived ? 'Audit archive' : 'Audit history')}</h1><p className="text-sm text-ink-muted">{orgName}</p></div>
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-blue-500/15 text-ink-link"><History size={24} aria-hidden="true" /></span>
+        <div className="min-w-0"><p className="break-words text-sm text-ink-muted">{orgName}</p><h1 className="workspace-title mt-1 text-ink-primary">{tr('Audit history')}</h1></div>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <button className={button} onClick={onStudio}>{tr('Conduct an audit')}</button>
-        <button className={button} disabled={creating} onClick={() => {
-          updateWorkspaceParams({ archive: archived ? null : '1', page: null, audit: null })
-        }}><Archive size={16} />{tr(archived ? 'Back to audit history' : 'Show archived audits')}</button>
+      <div className="flex items-center gap-2">
         {writable && !archived && <button className={primary} onClick={() => setCreating(true)} disabled={creating || !current?.items}><Plus size={16} />{tr('Add audit')}</button>}
+        <AuditActions items={[{ label: 'Conduct an audit', icon: ClipboardList, run: onStudio }]} />
       </div>
     </header>
+    <nav aria-label={tr('Audit history')} className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-edge-subtle bg-navy-900 p-1">
+      {([[false, 'Active audits', History], [true, 'Audit archive', Archive]] as const).map(([archive, label, Icon]) =>
+        <button key={label} type="button" aria-current={archived === archive ? 'page' : undefined}
+          className={'inline-flex min-h-10 items-center gap-2 rounded-lg px-3.5 py-2 text-sm ' + (archived === archive ? 'bg-navy-700 font-semibold text-ink-primary' : 'text-ink-muted hover:text-ink-primary')}
+          onClick={() => updateWorkspaceParams({ archive: archive ? '1' : null, page: null, audit: null })}>
+          <Icon size={16} aria-hidden="true" />{tr(label)}</button>)}
+    </nav>
 
-    {creating && writable && <AuditDetailsForm orgId={orgId} lifecycle={false} setupRepository={current?.repositoryAvailable} onCancel={() => setCreating(false)} onSaved={audit => {
+    {creating && writable && <AuditDialog title={tr('Add audit')} close={() => setCreating(false)}>
+      <AuditDetailsForm orgId={orgId} lifecycle={false} setupRepository={current?.repositoryAvailable} onCancel={() => setCreating(false)} onSaved={audit => {
       setCreating(false)
       setRevision(value => value + 1)
       updateWorkspaceParams({ page: null, audit: audit.id })
-    }} />}
+    }} /></AuditDialog>}
     {current?.error && <p role="alert" className="text-sm text-red-400">{current.error} <button className={button} onClick={() => setRevision(value => value + 1)}>{tr('Retry')}</button></p>}
     {!current && <p role="status" className="text-sm text-ink-muted">{tr('loading...')}</p>}
     {current?.items?.length === 0 && <p className={`${card} text-sm text-ink-muted`}>{tr(archived ? 'No archived audits.' : 'No active audits in this organization.')}</p>}
     <ul className="grid gap-4 xl:grid-cols-2">
       {current?.items?.map(audit => <li key={audit.id}>
-        <button className={`${card} grid h-full w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-start hover:border-blue-500/50`}
+        <button className={`${card} group grid h-full w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 text-start transition-colors hover:border-blue-500/60 hover:bg-navy-750`}
           onClick={() => updateWorkspaceParams({ audit: audit.id })}>
-          <span className="min-w-0 space-y-2">
-            <span className="block break-words text-base font-semibold text-ink-primary">{audit.title}</span>
+          <span className="min-w-0 space-y-3">
+            {statusBadge(audit.status)}
+            <span className="block break-words text-lg font-semibold text-ink-primary">{audit.title}</span>
             {(audit.number || audit.auditedOrganization) && <span className="block break-words text-sm text-ink-muted">{[audit.number, audit.auditedOrganization].filter(Boolean).join(" · ")}</span>}
             <span className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-muted">
-              {statusBadge(audit.status)}
+              <CalendarDays size={15} aria-hidden="true" />
               <time dateTime={audit.auditDate}>{new Date(`${audit.auditDate}T00:00:00`).toLocaleDateString(locale())}</time>
             </span>
           </span>
-          <ChevronRight className="text-ink-muted" size={18} aria-hidden="true" />
+          <ChevronRight className="mt-1 text-ink-muted group-hover:text-ink-link" size={18} aria-hidden="true" />
         </button>
 
       </li>)}
@@ -122,6 +130,7 @@ function AuditTimeline({ orgId, audit, writable, onSaved, filesOnly = false }: {
   const [retry, setRetry] = useState(0)
   const [result, setResult] = useState<{ page: number; retry: number; items?: AuditUpdate[]; more?: boolean; error?: string }>()
   const [editing, setEditing] = useState(false)
+  const [selectedUpdate, setSelectedUpdate] = useState<AuditUpdate>()
   const [downloadError, setDownloadError] = useState('')
   const [downloading, setDownloading] = useState<string>()
   useEffect(() => {
@@ -157,27 +166,58 @@ function AuditTimeline({ orgId, audit, writable, onSaved, filesOnly = false }: {
         <AuditHelp label="Audit updates" hint="Record findings, decisions, or the next step for your team." /></div>}
       {!filesOnly && writable && !editing && <button className={primary} onClick={() => setEditing(true)}><Plus size={16} />{tr('Add update')}</button>}
     </div>
-    {!filesOnly && writable && editing && <AuditNoteForm orgId={orgId} audit={audit} onCancel={() => setEditing(false)} onSaved={() => {
+    {!filesOnly && writable && editing && <AuditDialog title={tr('Add update')} close={() => setEditing(false)} size="compact">
+      <AuditNoteForm orgId={orgId} audit={audit} onCancel={() => setEditing(false)} onSaved={() => {
       setEditing(false)
       setPage(1)
       setRetry(value => value + 1)
       onSaved()
-    }} />}
+    }} /></AuditDialog>}
     {!current && <p role="status" className="text-sm text-ink-muted">{tr('loading...')}</p>}
     {current?.error && <p role="alert" className="text-sm text-red-400">{current.error} <button className={button} onClick={() => setRetry(value => value + 1)}>{tr('Retry')}</button></p>}
     {downloadError && <p role="alert" className="text-sm text-red-400">{downloadError}</p>}
     <ol className="space-y-4">
-      {items.map(update => <li key={update.id} className={card}>
+      {items.map(update => <li key={update.id} className={card + ' relative min-w-0 sm:ms-7'}>
+        {!filesOnly && <span className="absolute -start-8 top-6 hidden size-5 place-items-center rounded-full bg-blue-500/15 text-ink-link sm:grid"><NotebookPen size={12} aria-hidden="true" /></span>}
+        {!filesOnly ? <button type="button" className="group grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-3 rounded-lg text-start"
+          onClick={() => setSelectedUpdate(update)}>
+          <span className="min-w-0 space-y-2">
+            <span className="flex flex-wrap items-center gap-2">{statusBadge(update.status)}
+              <time className="text-xs text-ink-muted" dateTime={update.createdAt}>{new Date(update.createdAt).toLocaleString(locale())}</time>
+            </span>
+            <span className="line-clamp-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink-primary">{update.note || tr(statuses[update.status])}</span>
+            <span className="block break-words text-xs text-ink-muted">{update.author}{update.attachments.length > 0 && <> · {tr('Attachments')} ({update.attachments.length})</>}</span>
+          </span>
+          <ChevronRight size={18} className="mt-1 text-ink-muted group-hover:text-ink-link" aria-hidden="true" />
+        </button> : <>
         <div className="flex flex-wrap items-center justify-between gap-2">
           {statusBadge(update.status)}
           <p className="text-sm text-ink-muted">{update.author} · <time dateTime={update.createdAt}>{new Date(update.createdAt).toLocaleString(locale())}</time></p>
         </div>
-        {!filesOnly && update.note && <p className="mt-4 max-w-[75ch] whitespace-pre-wrap break-words text-sm leading-relaxed text-ink-primary">{update.note}</p>}
-        {update.attachments.length > 0 && <ul className="mt-4 flex flex-wrap gap-2">
-          {update.attachments.map(file => <li className="min-w-0" key={file.id}><button className={button} disabled={!!downloading} onClick={() => void download(file)}><Download size={15} className="shrink-0" /><span className="break-all">{file.fileName}</span></button></li>)}
+        {update.attachments.length > 0 && <ul className="mt-3 divide-y divide-edge-subtle">
+          {update.attachments.map(file => <li key={file.id} className="flex items-center justify-between gap-2 py-1.5">
+            <span className="flex min-w-0 items-center gap-2 break-all text-sm"><FileText size={16} className="shrink-0" aria-hidden="true" />{file.fileName}</span>
+            <AuditActions context={file.fileName} items={[{ label: 'Download', icon: Download, disabled: !!downloading, run: () => void download(file) }]} />
+          </li>)}
         </ul>}
+        </>}
       </li>)}
     </ol>
+    {selectedUpdate && <AuditDialog title={tr('Audit entry')} close={() => setSelectedUpdate(undefined)}>
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center gap-3">{statusBadge(selectedUpdate.status)}
+          <span className="break-words text-sm text-ink-muted">{selectedUpdate.author} · <time dateTime={selectedUpdate.createdAt}>{new Date(selectedUpdate.createdAt).toLocaleString(locale())}</time></span>
+        </div>
+        {selectedUpdate.note && <p className="max-w-[72ch] whitespace-pre-wrap break-words text-sm leading-7 text-ink-primary">{selectedUpdate.note}</p>}
+        {selectedUpdate.attachments.length > 0 && <ul className="divide-y divide-edge-subtle">
+          {selectedUpdate.attachments.map(file => <li key={file.id} className="flex min-w-0 items-center justify-between gap-2 py-2">
+            <span className="flex min-w-0 items-center gap-2 break-all text-sm"><FileText size={16} className="shrink-0" aria-hidden="true" />{file.fileName}</span>
+            <AuditActions context={file.fileName} items={[{ label: 'Download', icon: Download, disabled: !!downloading, run: () => void download(file) }]} />
+          </li>)}
+        </ul>}
+        {downloadError && <p role="alert" className="text-sm text-red-400">{downloadError}</p>}
+      </div>
+    </AuditDialog>}
     {current?.items && items.length === 0 && <p className="text-sm text-ink-muted">{tr(filesOnly ? 'No historical attachments on this page.' : 'No audit updates.')}</p>}
     {current && <Pager page={page} more={current.more} change={setPage} />}
   </section>
@@ -238,41 +278,43 @@ function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
 
   const lifecycle = canWrite('audit-lifecycle', auditId)
   const writable = !!audit && canWrite('audit-history', auditId) && (!closeStatuses.includes(audit.status) || lifecycle)
-  return <section className="space-y-6">
-    <button type="button" className={button} onClick={onBack}><ArrowLeft size={16} aria-hidden="true" />{tr('Back to audit history')}</button>
+  return <section className="mx-auto min-w-0 max-w-[85rem] space-y-5 sm:space-y-7">
+    <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm text-ink-muted hover:bg-navy-800 hover:text-ink-primary" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" />{tr('Back to audit history')}</button>
     {error && <p role="alert" className="text-sm text-red-400">{error} <button type="button" className={button} onClick={() => setReload(count => count + 1)}>{tr('Retry')}</button></p>}
     {!audit && !error && <p role="status" className="text-sm text-ink-muted">{tr('loading...')}</p>}
     {audit && <>
-      <header className={card + ' flex flex-wrap items-start justify-between gap-4'}>
-        <div>
+      <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded-3xl border border-edge-subtle bg-gradient-to-br from-blue-500/15 via-navy-800 to-navy-800 p-4 sm:gap-4 sm:p-7">
+        <div className="min-w-0 space-y-3">
+          {statusBadge(audit.status)}
           <h1 className="workspace-title break-words text-ink-primary">{audit.title}</h1>
-          {(audit.number || audit.auditedOrganization) && <p className="mt-2 break-words text-sm text-ink-muted">{[audit.number, audit.auditedOrganization].filter(Boolean).join(' · ')}</p>}
+          <div className="flex flex-wrap gap-x-4 gap-y-2 break-words text-sm text-ink-muted">
+            {audit.number && <span>{audit.number}</span>}
+            {audit.auditedOrganization && <span>{audit.auditedOrganization}</span>}
+            <time className="inline-flex items-center gap-1.5" dateTime={audit.auditDate}><CalendarDays size={15} aria-hidden="true" />{new Date(audit.auditDate + 'T00:00:00').toLocaleDateString(locale())}</time>
+          </div>
         </div>
-        {statusBadge(audit.status)}
+        {writable && <AuditActions context={audit.title} items={[{ label: 'Edit audit', icon: Pencil, run: () => { setSaved(false); setEditing(true) } }]} />}
       </header>
-      <nav aria-label={tr('Audit workspace')} className="flex flex-wrap gap-2 border-b border-edge-subtle pb-3">
+      <nav aria-label={tr('Audit workspace')} className="grid grid-cols-2 gap-1 rounded-2xl border border-edge-subtle bg-navy-900 p-1.5 sm:grid-cols-3 2xl:grid-cols-6">
         {sections
           .filter(([id]) => id !== 'activity' || canRead('audit-activity', auditId))
           .filter(([id]) => id !== 'security' || (canRead('audit-files', auditId) && canWrite('audit-security', auditId)))
           .filter(([id]) => id !== 'sharing' || (canRead('audit-files', auditId) && canRead('audit-sharing', auditId))).map(([id, label, Icon, hint]) =>
           <button type="button" key={id} aria-current={section === id ? 'page' : undefined}
-            className={button + (section === id ? ' border-blue-500 bg-blue-500/15 font-semibold' : '')}
+            className={'flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-2.5 py-2 text-start text-xs leading-tight sm:px-3.5 sm:text-sm ' +
+              (section === id ? 'bg-blue-500/15 font-semibold text-ink-link' : 'text-ink-muted hover:bg-navy-800 hover:text-ink-primary')}
             title={tr(hint)} disabled={editing} onClick={() => { setSection(id); setSaved(false) }}>
-            <Icon size={16} aria-hidden="true" />{tr(label)}</button>)}
+            <Icon size={16} className="shrink-0" aria-hidden="true" /><span>{tr(label)}</span></button>)}
       </nav>
       {saved && <p role="status" className="text-sm text-ink-secondary">{tr('Audit saved.')}</p>}
-      {section === 'overview' && (editing && writable
-        ? <AuditDetailsForm orgId={orgId} audit={audit} lifecycle={lifecycle} onCancel={() => setEditing(false)} onSaved={value => {
+      {editing && writable && <AuditDialog title={tr('Edit audit')} close={() => setEditing(false)}>
+        <AuditDetailsForm orgId={orgId} audit={audit} lifecycle={lifecycle} onCancel={() => setEditing(false)} onSaved={value => {
           setAudit(value)
           setEditing(false)
           setSaved(true)
           onChanged()
-        }} />
-        : <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">{tr('Overview')}</h2>
-            {writable && <button type="button" className={button} onClick={() => { setSaved(false); setEditing(true) }}>{tr('Edit')}</button>}
-          </div>
+        }} /></AuditDialog>}
+      {section === 'overview' && <div className="space-y-5">
           <div className="grid gap-4 xl:grid-cols-2">
           <section className={card}>
             <h3 className="mb-5 font-semibold">{tr('Audit details')}</h3>
@@ -294,7 +336,7 @@ function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
           {auditDescriptions.some(([key]) => audit[key]) && <section className={card}>
             <dl className="space-y-6">{auditDescriptions.map(([key, label]) => audit[key] && <AuditField key={key} label={label}>{audit[key]}</AuditField>)}</dl>
           </section>}
-        </div>)}
+        </div>}
       {canRead('audit-files', auditId) && <AuditRepository org={orgId} audit={auditId}
         mode={section === 'files' || section === 'security' || section === 'sharing' ? section : 'hidden'}
         canDownload={canRead('audit-download', auditId)} canExport={canWrite('audit-export', auditId)}
@@ -355,9 +397,8 @@ function AuditDetailsForm({ orgId, audit, lifecycle, setupRepository, onSaved, o
     } catch (failure) { setError(errorMessage(failure)) }
     finally { pending.current = false; setBusy(false) }
   }
-  return <form className={card} onSubmit={event => void submit(event)} aria-busy={busy}>
+  return <form onSubmit={event => void submit(event)} aria-busy={busy}>
     <fieldset disabled={busy} className="space-y-4">
-      <legend className="mb-3 font-semibold">{tr(audit ? 'Edit audit' : 'Add audit')}</legend>
       <div className="grid gap-5 md:grid-cols-2">
         {auditTextFields.map(([key, label, size]) => <label key={key} className="text-sm text-ink-muted">{tr(label)}
           <input className={input} name={key} defaultValue={audit?.[key]} placeholder={tr(auditExamples[key])} maxLength={size} required={key === 'title'} />
@@ -403,9 +444,8 @@ function AuditNoteForm({ orgId, audit, onSaved, onCancel }: {
     catch (failure) { setError(errorMessage(failure)) }
     finally { setBusy(false) }
   }
-  return <form onSubmit={event => void submit(event)} className={card}>
+  return <form onSubmit={event => void submit(event)}>
     <fieldset disabled={busy} className="space-y-3">
-      <legend className="mb-3 font-semibold">{tr('Add update')}</legend>
       <label className="block text-sm text-ink-muted">{tr('Notes')}<textarea className={input} name="note" placeholder={tr(auditExamples.notes)} maxLength={4000} rows={4} required /></label>
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       <div className="flex gap-2">

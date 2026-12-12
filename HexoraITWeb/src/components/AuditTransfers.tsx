@@ -1,32 +1,15 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { auditRepositoryApi as api, type AuditMaterial, type AuditVersion } from '../api/auditRepository'
 import { locale, tr, useLocale } from '../i18n'
 import { renderMarkdown } from '../lib/markdown'
-import { useDialogFocus } from '../lib/useDialogFocus'
 import { saveTransfer } from '../lib/browserDownload'
 import AuditPasswordFields from './AuditPasswordFields'
+import { AuditDialog as Dialog } from './AuditOverlays'
 
 const action = 'rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
 const field = 'w-full rounded-lg border border-edge-default bg-navy-900 px-3 py-2 text-sm text-ink-primary'
 type Access = { org: string; audit: string; token: string }
 type TransferProps = Access & { close: () => void; failed: (error: unknown) => void; succeeded: () => void }
-
-function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
-  const ref = useDialogFocus()
-  return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm"
-    onClick={event => { if (event.target === event.currentTarget) close() }}
-    onKeyDown={event => { if (event.key === 'Escape') close() }}>
-    <div role="dialog" aria-modal="true" tabIndex={-1} aria-labelledby="audit-transfer-title" ref={ref}
-      className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-edge-default bg-navy-800 shadow-2xl">
-      <header className="flex items-start justify-between gap-3 border-b border-edge-subtle p-4">
-        <h2 id="audit-transfer-title" className="min-w-0 break-words text-base font-semibold">{title}</h2>
-        <button type="button" className={action} aria-label={tr('Close')} onClick={close}><X size={15} aria-hidden="true" /></button>
-      </header>
-      <div className="min-h-0 overflow-auto p-4">{children}</div>
-    </div>
-  </div>
-}
 
 export function AuditPreview({ org, audit, token, item, close, failed, succeeded }: TransferProps & { item: AuditMaterial }) {
   useLocale()
@@ -200,7 +183,6 @@ export function AuditChangePassword({ org, audit, token, failed, succeeded }: Om
   }
   return <form className="max-w-lg space-y-3" onSubmit={event => void submit(event)}>
     <fieldset disabled={busy} className="space-y-3">
-      <legend className="mb-2 font-semibold">{tr('Change audit password')}</legend>
       <p className="text-sm text-ink-muted">{tr('Changing the audit password leaves previously downloaded copies and archives accessible with their original password.')}</p>
       <label className="grid gap-1 text-sm">{tr('Account password')}
         <input name="accountPassword" type="password" autoComplete="current-password" className={field} required maxLength={1024} />

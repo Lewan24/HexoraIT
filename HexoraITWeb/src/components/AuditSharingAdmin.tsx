@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { Ban, ChartNoAxesColumn, ClipboardCopy, FolderClosed, KeyRound, Link2, Pencil, Plus, RefreshCw, Shield, Trash2, Unlock } from 'lucide-react'
 import { auditSharingApi as api, type ShareLink, type ShareSettings } from '../api/auditSharing'
 import { auditRepositoryApi, type AuditMaterial } from '../api/auditRepository'
 import { tr, useLocale, locale } from '../i18n'
@@ -8,13 +9,18 @@ import { ApiError } from '../api/errors'
 import AuditHelp from './AuditHelp'
 import AuditPasswordFields from './AuditPasswordFields'
 import AuditLinkStatistics from './AuditLinkStatistics'
+import { AuditActions, AuditDialog } from './AuditOverlays'
 
-const action = 'rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
+const action = 'min-h-11 rounded-xl border border-edge-default px-3.5 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
 const field = 'w-full rounded-lg border border-edge-default bg-navy-900 px-3 py-2 text-sm text-ink-primary'
-const panel = 'space-y-5 rounded-xl border border-edge-subtle bg-navy-800 p-4 sm:p-6'
+const panel = 'space-y-5 rounded-2xl border border-edge-subtle bg-navy-800 p-4 sm:p-6'
 const group = 'min-w-0 space-y-4 rounded-lg border border-edge-subtle p-4'
 const message = (error: unknown) => error instanceof Error ? tr(error.message) : tr('Request failed')
 type Panel = { type: 'create' } | { type: 'edit' | 'scope' | 'blocks' | 'password' | 'statistics'; link: ShareLink }
+const titles: Record<Panel['type'], string> = {
+  create: 'New public link', edit: 'Edit public link', scope: 'Shared items',
+  blocks: 'IP blocks', password: 'Change link password', statistics: 'Link statistics',
+}
 
 export default function AuditSharingAdmin({ org, audit, token, writable, canReadBlocks, canWriteBlocks, canReadStatistics, onSessionError }: {
   org: string; audit: string; token?: string; writable: boolean; canReadBlocks: boolean; canWriteBlocks: boolean;
@@ -25,11 +31,13 @@ export default function AuditSharingAdmin({ org, audit, token, writable, canRead
   const [data, setData] = useState<Awaited<ReturnType<typeof api.list>>>()
   const [revision, setRevision] = useState(0)
   const [panelType, setPanelType] = useState<Panel>()
+  const [confirmation, setConfirmation] = useState<{ link: ShareLink; type: 'revoke' | 'rotate-url' }>()
   const [status, setStatus] = useState('')
   const [fault, setFault] = useState('')
   const [busy, setBusy] = useState(false)
   const [now, setNow] = useState(Date.now)
   const refresh = () => setRevision(value => value + 1)
+  const closePanel = () => setPanelType(undefined)
 
   useEffect(() => {
     let current = true
@@ -48,36 +56,35 @@ export default function AuditSharingAdmin({ org, audit, token, writable, canRead
     finally { setBusy(false) }
   }
   const linkAction = (link: ShareLink, action: string) => {
-    if ((action === 'revoke' || action === 'rotate-url') &&
-      !window.confirm(tr(action === 'revoke' ? 'Permanently revoke this link?' : 'Replace the URL and revoke its existing sessions?'))) return
     void run(async () => { await api.action(org, audit, link.id, action); refresh() })
   }
 
   return <section className={panel} aria-label={tr('Public sharing')}>
     <header className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-1">
-        <h2 className="text-lg font-semibold">{tr('Public sharing')}</h2>
+        <h2 className="inline-flex items-center gap-2 text-lg font-semibold"><Link2 size={19} aria-hidden="true" />{tr('Public sharing')}</h2>
         <AuditHelp label="Public sharing" hint="Recipients use their link password and see only the chosen materials." />
       </div>
-      {data?.available && data.canCreate && writable && <button type="button" className={action} disabled={!token || busy}
-        onClick={() => setPanelType({ type: 'create' })}>{tr('New public link')}</button>}
+      {data?.available && data.canCreate && writable && <button type="button" className={action + ' inline-flex items-center gap-2 bg-blue-600 text-white hover:bg-blue-500'} disabled={!token || busy}
+        onClick={() => setPanelType({ type: 'create' })}><Plus size={16} aria-hidden="true" />{tr('New public link')}</button>}
     </header>
     {data?.available && data.canCreate && !token && writable && <p className="text-sm text-ink-muted">{tr('Unlock the repository to create a public link.')}</p>}
     {data && !data.available && <p className="text-sm text-ink-muted">{tr('Public sharing is disabled on this installation.')}</p>}
     {fault && <p role="alert" className="text-sm text-red-400">{fault}</p>}
     {status && <p role="status" className="text-sm text-ink-muted">{status}</p>}
     {!data && !fault && <p role="status" className="text-sm text-ink-muted">{tr('Loading…')}</p>}
-    {panelType?.type === 'create' && token && data?.available && <LinkEditor org={org} audit={audit} token={token}
-      defaultDays={data.defaultLifetimeDays} maximumDays={data.maximumLifetimeDays} close={() => setPanelType(undefined)} saved={() => { setPanelType(undefined); refresh() }} failed={onSessionError} />}
-    {panelType?.type === 'edit' && <LinkEditor key={panelType.link.id} org={org} audit={audit} link={panelType.link}
-      defaultDays={data?.defaultLifetimeDays ?? 7} maximumDays={data?.maximumLifetimeDays} close={() => setPanelType(undefined)} saved={() => { setPanelType(undefined); refresh() }} failed={onSessionError} />}
     {data?.links.length === 0 && <p className="text-sm text-ink-muted">{tr('No public links.')}</p>}
     <ul className="space-y-3">
-      {data?.links.map(link => <li key={link.id} className="space-y-3 rounded-lg border border-edge-subtle p-4">
-        <h3 className="break-words font-medium">{link.name}</h3>
+      {data?.links.map(link => <li key={link.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 rounded-xl border border-edge-subtle bg-navy-900/45 p-3 sm:p-4">
+        <div className="min-w-0 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="min-w-0 break-all font-semibold">{link.name}</h3>
+            <span className="rounded-full bg-navy-700 px-2.5 py-1 text-xs text-ink-primary">
+              {tr(link.revoked ? 'Revoked' : new Date(link.expiresAt).getTime() <= now ? 'Expired' : link.enabled ? 'Active' : 'Disabled')}
+            </span>
+          </div>
         <p className="text-sm text-ink-muted">
-          {tr(link.revoked ? 'Revoked' : new Date(link.expiresAt).getTime() <= now ? 'Expired' : link.enabled ? 'Active' : 'Disabled')}
-          {' · '}{tr('Link expires')} {new Date(link.expiresAt).toLocaleString(locale())}
+          {tr('Link expires')} {new Date(link.expiresAt).toLocaleString(locale())}
           {' · '}{tr('Shared items')} {link.scopeCount} {' · '}{tr('Downloads')} {link.downloadsUsed}{link.downloadLimit != null ? ' / ' + link.downloadLimit : ''}
         </p>
         <p className="text-xs text-ink-muted">{tr('Created')} {new Date(link.createdAt).toLocaleString(locale())}
@@ -87,33 +94,42 @@ export default function AuditSharingAdmin({ org, audit, token, writable, canRead
         {canReadStatistics && link.views != null && <p className="text-xs text-ink-muted">{tr('Views')} {link.views}
           {' · '}{tr('Successful authentications')} {link.successfulLogins} {' · '}{tr('Failed authentications')} {link.failedLogins}
           {' · '}{tr('Active IP blocks')} {link.blocked}</p>}
-        <div className="flex flex-wrap items-start gap-2">
-          {!link.revoked && <>
-            <button type="button" className={action} onClick={() => void run(async () => {
+        </div>
+        <AuditActions context={link.name} items={[
+          ...(!link.revoked ? [
+            { label: 'Copy URL', icon: ClipboardCopy, disabled: busy, run: () => void run(async () => {
               const url = new URL('/share', window.location.origin)
               url.hash = link.code
               if (await copyText(url.href)) setStatus(tr('Link copied.'))
-            })}>{tr('Copy URL')}</button>
-            {writable && <button type="button" className={action} onClick={() => setPanelType({ type: 'edit', link })}>{tr('Edit')}</button>}
-            <button type="button" className={action} disabled={!token} onClick={() => setPanelType({ type: 'scope', link })}>{tr('Shared items')}</button>
-            {writable && <>
-              <details className="basis-full">
-                <summary className="my-1 inline-block cursor-pointer rounded-lg px-2 py-1 text-sm text-ink-link hover:bg-navy-700">{tr('More actions')} ▾</summary>
-                <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" className={action} disabled={busy} onClick={() => linkAction(link, link.enabled ? 'disable' : 'enable')}>
-                {tr(link.enabled ? 'Disable link' : 'Enable link')}</button>
-              <button type="button" className={action} disabled={busy} onClick={() => setPanelType({ type: 'password', link })}>{tr('Change link password')}</button>
-              <button type="button" className={action} disabled={busy} onClick={() => linkAction(link, 'rotate-url')}>{tr('Generate new URL')}</button>
-              <button type="button" className={action + ' text-red-400'} disabled={busy} onClick={() => linkAction(link, 'revoke')}>{tr('Revoke link')}</button>
-                </div>
-              </details>
-            </>}
-          </>}
-          {canReadBlocks && <button type="button" className={action} onClick={() => setPanelType({ type: 'blocks', link })}>{tr('IP blocks')}</button>}
-          {canReadStatistics && <button type="button" className={action} onClick={() => setPanelType({ type: 'statistics', link })}>{tr('Link statistics')}</button>}
-        </div>
+            }) },
+            { label: 'Shared items', icon: FolderClosed, disabled: !token, run: () => setPanelType({ type: 'scope', link }) },
+            ...(writable ? [
+              { label: 'Edit public link', icon: Pencil, run: () => setPanelType({ type: 'edit', link }) },
+              { label: link.enabled ? 'Disable link' : 'Enable link', icon: link.enabled ? Ban : Unlock, disabled: busy, run: () => linkAction(link, link.enabled ? 'disable' : 'enable') },
+              { label: 'Change link password', icon: KeyRound, run: () => setPanelType({ type: 'password', link }) },
+              { label: 'Generate new URL', icon: RefreshCw, disabled: busy, run: () => setConfirmation({ link, type: 'rotate-url' }) },
+              { label: 'Revoke link', icon: Trash2, disabled: busy, danger: true, run: () => setConfirmation({ link, type: 'revoke' }) },
+            ] : []),
+          ] : []),
+          ...(canReadBlocks ? [{ label: 'IP blocks', icon: Shield, run: () => setPanelType({ type: 'blocks', link }) }] : []),
+          ...(canReadStatistics ? [{ label: 'Link statistics', icon: ChartNoAxesColumn, run: () => setPanelType({ type: 'statistics', link }) }] : []),
+        ]} />
       </li>)}
     </ul>
+    {confirmation && <AuditDialog size="compact" title={tr(confirmation.type === 'revoke' ? 'Revoke link' : 'Generate new URL')} close={() => setConfirmation(undefined)}>
+      <p className="text-sm">{tr(confirmation.type === 'revoke' ? 'Permanently revoke this link?' : 'Replace the URL and revoke its existing sessions?')}</p>
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <button type="button" className={action} onClick={() => setConfirmation(undefined)}>{tr('Cancel')}</button>
+        <button type="button" className={action} onClick={() => { linkAction(confirmation.link, confirmation.type); setConfirmation(undefined) }}>
+          {tr(confirmation.type === 'revoke' ? 'Revoke link' : 'Generate new URL')}
+        </button>
+      </div>
+    </AuditDialog>}
+    {panelType && (panelType.type !== 'create' && panelType.type !== 'scope' || !!token) && <AuditDialog title={tr(titles[panelType.type])} close={closePanel}>
+    {panelType.type === 'create' && token && data?.available && <LinkEditor org={org} audit={audit} token={token}
+      defaultDays={data.defaultLifetimeDays} maximumDays={data.maximumLifetimeDays} close={closePanel} saved={() => { closePanel(); refresh() }} failed={onSessionError} />}
+    {panelType.type === 'edit' && <LinkEditor key={panelType.link.id} org={org} audit={audit} link={panelType.link}
+      defaultDays={data?.defaultLifetimeDays ?? 7} maximumDays={data?.maximumLifetimeDays} close={closePanel} saved={() => { closePanel(); refresh() }} failed={onSessionError} />}
     {panelType?.type === 'scope' && token && <SharedScope key={panelType.link.id} org={org} audit={audit} token={token}
       link={panelType.link} writable={writable} changed={refresh} close={() => setPanelType(undefined)} />}
     {panelType?.type === 'password' && <ChangeLinkPassword org={org} audit={audit} link={panelType.link}
@@ -122,6 +138,7 @@ export default function AuditSharingAdmin({ org, audit, token, writable, canRead
       writable={canWriteBlocks} close={() => setPanelType(undefined)} />}
     {panelType?.type === 'statistics' && <AuditLinkStatistics key={panelType.link.id} org={org} audit={audit} link={panelType.link}
       close={() => setPanelType(undefined)} />}
+    </AuditDialog>}
   </section>
 }
 
@@ -185,9 +202,8 @@ function LinkEditor({ org, audit, token, link, defaultDays, maximumDays, close, 
   }
   const label = (name: string, title: string) => <label htmlFor={'audit-link-' + name} className="block text-sm font-medium">{tr(title)}</label>
   const fieldError = (name: string) => errors[name]?.map(text => <p key={text} className="mt-1 text-sm text-red-400">{tr(text)}</p>)
-  return <form className={panel} onSubmit={event => void submit(event)}>
+  return <form onSubmit={event => void submit(event)}>
     <fieldset disabled={busy} className="min-w-0 space-y-6">
-      <legend className="mb-4 text-lg font-semibold">{tr(link ? 'Edit public link' : 'New public link')}</legend>
       <section className={group} aria-label={tr('Recipient portal')}>
         <div className="flex items-center gap-1"><h3 className="font-semibold">{tr('Recipient portal')}</h3>
           <AuditHelp label="Recipient portal" hint="The internal name is for your team. The public name and description appear before the password." /></div>
@@ -301,25 +317,40 @@ function SharedScope({ org, audit, token, link, writable, changed, close }: {
   const [list, setList] = useState<Awaited<ReturnType<typeof api.scope>>>()
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
+  const [removing, setRemoving] = useState<{ id: string; name: string }>()
+  const [busy, setBusy] = useState(false)
   useEffect(() => {
     let active = true
     api.scope(org, audit, link.id, token).then(values => { if (active) setList(values) })
       .catch(failure => { if (active) setError(message(failure)) })
     return () => { active = false }
   }, [org, audit, link.id, token, revision])
-  return <section className={panel}>
-    <h3 className="font-semibold">{tr('Shared items')} · {link.name}</h3>
+  return <section className="space-y-4">
+    <h3 className="break-words font-semibold">{link.name}</h3>
     {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
     <ul className="max-h-56 divide-y divide-edge-subtle overflow-y-auto">
       {list?.map(item => <li key={item.id} className="flex items-center justify-between gap-2 py-2">
         <span className="break-all text-sm">{item.name}</span>
-        {writable && <button type="button" className={action} onClick={() => {
-          if (window.confirm(tr('Remove “{{name}}” from the link scope?', { name: item.name })))
-            void api.removeScope(org, audit, link.id, item.id).then(() => { setRevision(value => value + 1); changed() })
-              .catch(failure => setError(message(failure)))
-        }}>{tr('Remove')}</button>}
+        {writable && <AuditActions context={item.name} items={[
+          { label: 'Remove', icon: Trash2, danger: true, run: () => { setError(''); setRemoving(item) } },
+        ]} />}
       </li>)}
     </ul>
+    {removing && <AuditDialog title={tr('Remove')} close={() => !busy && setRemoving(undefined)} size="compact">
+      <p className="break-words text-sm">{tr('Remove “{{name}}” from the link scope?', { name: removing.name })}</p>
+      {error && <p role="alert" className="mt-3 text-sm text-red-400">{error}</p>}
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <button type="button" className={action} disabled={busy} onClick={() => setRemoving(undefined)}>{tr('Cancel')}</button>
+        <button type="button" className={action + ' text-red-400'} disabled={busy} onClick={() => {
+          setBusy(true)
+          setError('')
+          void api.removeScope(org, audit, link.id, removing.id)
+            .then(() => { setRemoving(undefined); setRevision(value => value + 1); changed() })
+            .catch(failure => setError(message(failure)))
+            .finally(() => setBusy(false))
+        }}>{tr('Remove')}</button>
+      </div>
+    </AuditDialog>}
     <button type="button" className={action} onClick={close}>{tr('Close')}</button>
   </section>
 }
@@ -399,7 +430,9 @@ function ShareBlocks({ org, audit, link, writable, close }: { org: string; audit
             : block.blockedUntil ? new Date(block.blockedUntil).toLocaleString(locale()) : tr('No active block')}
             {' · '}{tr('Failed attempts')} {block.failures} {' · '}{tr(block.reason === 'manual' ? 'Manual block' : 'Incorrect passwords')}</p>
         </div>
-        {writable && <button type="button" className={action} disabled={busy} onClick={() => void actionOnIp({ address: block.address, unblock: true })}>{tr('Unblock')}</button>}
+        {writable && <AuditActions context={block.address} items={[
+          { label: 'Unblock', icon: Unlock, disabled: busy, run: () => void actionOnIp({ address: block.address, unblock: true }) },
+        ]} />}
       </li>)}
     </ul>
     <div className="flex flex-wrap gap-2">
