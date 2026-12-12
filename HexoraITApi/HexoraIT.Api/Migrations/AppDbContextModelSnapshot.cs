@@ -121,6 +121,79 @@ namespace HexoraITApi.Migrations
                     b.ToTable("Assets");
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditActivityChain", b =>
+                {
+                    b.Property<Guid>("AuditId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("LastHash")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<long>("LastSequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("RetainedHash")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<long>("RetainedSequence")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("AuditId");
+
+                    b.ToTable("AuditActivityChains");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditActivityEntry", b =>
+                {
+                    b.Property<Guid>("AuditId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("Hash")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Operation")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("PreviousHash")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid?>("PublicLinkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ResourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("StatusCode")
+                        .HasColumnType("integer");
+
+                    b.HasKey("AuditId", "Sequence");
+
+                    b.HasIndex("AuditId", "At");
+
+                    b.HasIndex("AuditId", "Operation", "Sequence");
+
+                    b.ToTable("AuditActivityEntries");
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -398,6 +471,28 @@ namespace HexoraITApi.Migrations
                     b.ToTable("AuditShareBlocks");
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditShareDaily", b =>
+                {
+                    b.Property<Guid>("LinkId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Action")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Outcome")
+                        .HasColumnType("text");
+
+                    b.Property<long>("Count")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("LinkId", "Day", "Action", "Outcome");
+
+                    b.ToTable("AuditShareDaily");
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditShareEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -467,6 +562,9 @@ namespace HexoraITApi.Migrations
                     b.Property<Guid?>("SessionId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("TargetAddress")
+                        .HasColumnType("text");
+
                     b.Property<string>("UserAgent")
                         .IsRequired()
                         .HasColumnType("text");
@@ -476,6 +574,8 @@ namespace HexoraITApi.Migrations
                     b.HasIndex("CreatedAt");
 
                     b.HasIndex("LinkId", "CreatedAt", "Id");
+
+                    b.HasIndex("LinkId", "Action", "Outcome", "CreatedAt");
 
                     b.ToTable("AuditShareEvents");
                 });

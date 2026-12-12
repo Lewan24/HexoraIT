@@ -25,12 +25,20 @@ internal static partial class AuditRepositoryEndpoints
         AppDbContext db, AuditSharePolicy policy, AuditSessionCache cache, CancellationToken token)
     {
         if (!await CanManageSharesAsync(orgId, auditId, false, user, db, token)) return Results.Forbid();
+        var statistics = await user.HasPermissionAsync(orgId, "audit-statistics", false, auditId);
+        var now = DateTime.UtcNow;
         var rows = await db.AuditShareLinks.AsNoTracking().Where(l => l.AuditId == auditId)
             .OrderByDescending(l => l.CreatedAt).Take(100).Select(l => new
             {
                 l.Id, l.Code, l.Name, l.PublicTitle, l.PublicDescription, l.CreatedAt, l.ExpiresAt, l.CreatedBy,
                 l.Enabled, l.Revoked, l.Preview, l.Download, l.Archive, l.DownloadLimit, l.DownloadsUsed, l.AllowedIps, l.DenialRedirect,
                 ScopeCount = l.Entries.Count,
+                Creator = db.Users.Where(u => u.Id == l.CreatedBy).Select(u => u.DisplayName).FirstOrDefault(),
+                Views = statistics ? db.AuditShareEvents.Count(e => e.LinkId == l.Id && e.Action == "open" && e.Outcome == "success") : (int?)null,
+                SuccessfulLogins = statistics ? db.AuditShareEvents.Count(e => e.LinkId == l.Id && e.Action == "authenticate" && e.Outcome == "success") : (int?)null,
+                FailedLogins = statistics ? db.AuditShareEvents.Count(e => e.LinkId == l.Id && e.Action == "authenticate" && e.Outcome != "success") : (int?)null,
+                Blocked = statistics ? db.AuditShareBlocks.Count(b => b.LinkId == l.Id && (b.Permanent || b.BlockedUntil > now)) : (int?)null,
+                LastActivity = statistics ? db.AuditShareEvents.Where(e => e.LinkId == l.Id).Max(e => (DateTime?)e.CreatedAt) : null,
             }).ToArrayAsync(token);
         return Results.Ok(new
         {
@@ -213,7 +221,7 @@ internal static partial class AuditRepositoryEndpoints
                     "BlockedAt" = {now}, "BlockedUntil" = {until}, "Permanent" = {input.Permanent}, "Reason" = 'manual'
                 """, token);
         }
-        shares.Record(linkId, context, input.Unblock ? "ip_unblocked" : "ip_blocked", "success", actor: user.UserId);
+        shares.Record(linkId, context, input.Unblock ? "ip_unblocked" : "ip_blocked", "success", actor: user.UserId, targetAddress: ip);
         await db.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
         return Results.NoContent();

@@ -104,6 +104,12 @@ Przekierowania wymagają jawnej konfiguracji całej wewnętrznej ścieżki albo 
 
 Właściciel audytu potwierdza hasła konta i audytu podczas tworzenia linku. Link otrzymuje własny klucz, zaszyfrowane nazwy i opakowania DEK przypisane do konkretnych wersji. Nowsze wersje oraz pliki dodane później wymagają nowego udostępnienia. Odwołanie usuwa delegowany materiał i blokuje kolejne operacje. Odbiorcy zachowują wcześniej pobrane kopie.
 
+### Dziennik aktywności i retencja
+
+Domyślne okresy konfigurują `AuditJournal__ActivityDays` (365 dni), `AuditJournal__LinkDetailDays` (90 dni) oraz `AuditJournal__LinkStatisticsDays` (365 dni). Dziennik zapisuje identyfikatory i wynik operacji bez nazw materiałów, haseł i tokenów. Szczegóły linków zawierają IP oraz User-Agent, czyli dane techniczne połączenia. Unikalne adresy i eksport CSV obejmują okres, dla którego istnieją szczegóły. Starsze agregaty dzienne przechowują liczniki bez IP i User-Agent.
+
+Po testowym odtworzeniu bazy otwórz historię audytu i sprawdź łańcuch zdarzeń. Niezależnie zachowany hash głowy pozwala porównać stan z wybranego momentu. Wbudowana weryfikacja sprawdza aktualny łańcuch względem kotwicy i głowy zapisanych w tej samej bazie. Obserwuj logi `HexoraIT.AuditJournal`, aby wykryć awarie dopisywania wpisów po obsłużeniu żądania.
+
 ### Klucze sejfu haseł
 
 Data Protection rotuje klucze automatycznie. Zachowuj cały zestaw plików, także wygasłe klucze. Po zmianie kontenera, katalogu projektu Compose albo nazwy stosu sprawdź, czy API nadal używa tego samego fizycznego wolumenu i bazy. Polecenie poniżej pokazuje źródło i punkt montowania każdego wolumenu, bez wypisywania sekretów.

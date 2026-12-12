@@ -165,13 +165,19 @@ internal sealed class AuditShares(AppDbContext db, AuditSessionCache cache, Audi
     }
 
     public void Record(Guid link, HttpContext context, string action, string outcome, Guid? session = null, Guid? entry = null,
-        Guid? actor = null) =>
+        Guid? actor = null, string? targetAddress = null)
+    {
+        context.Items[AuditJournalCapture.Link] = link;
+        context.Items[AuditJournalCapture.Operation] = action;
+        context.Items[AuditJournalCapture.Resource] = entry;
         db.AuditShareEvents.Add(new AuditShareEvent
         {
             LinkId = link, SessionId = session, EntryId = entry, ActorId = actor, Action = action, Outcome = outcome,
             Address = AuditSharePolicy.Address(context), UserAgent = AuditCapture.Clean(context.Request.Headers.UserAgent, 300),
+            TargetAddress = targetAddress,
             CreatedAt = DateTime.UtcNow,
         });
+    }
 
     public async Task RecordAsync(Guid link, HttpContext context, string action, string outcome, CancellationToken token,
         Guid? session = null, Guid? entry = null)

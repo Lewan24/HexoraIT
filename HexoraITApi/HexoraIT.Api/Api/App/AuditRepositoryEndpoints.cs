@@ -58,6 +58,7 @@ internal static partial class AuditRepositoryEndpoints
         group.MapPost("/zip", ZipAsync);
         group.MapPost("/change-password", ChangePasswordAsync);
         MapSharingManagement(group);
+        MapShareStatistics(group);
     }
 
     private static async Task<IResult> GetStateAsync(Guid orgId, Guid auditId, ICurrentUserContext user,

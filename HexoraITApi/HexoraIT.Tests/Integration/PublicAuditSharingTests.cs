@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using FluentAssertions;
 using HexoraITApi.Application;
+using HexoraITApi.Application.AuditRepository;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
 using ICSharpCode.SharpZipLib.Zip;
@@ -181,6 +182,42 @@ public sealed class PublicAuditSharingTests
             (await recipient.GetAsync(publicPath + $"/materials/{entryId}/preview")).StatusCode.Should().Be(HttpStatusCode.NotFound);
             (await owner.PostAsJsonAsync(rootPath + $"/shares/{linkId}/action", new { action = "revoke" })).StatusCode.Should().Be(HttpStatusCode.OK);
             (await Post(recipient, publicPath + "/materials", new { })).Status.Should().Be(HttpStatusCode.Forbidden);
+
+            var statsPath = rootPath + $"/shares/{linkId}";
+            var statistics = await owner.GetFromJsonAsync<JsonElement>(statsPath + "/statistics");
+            statistics.GetProperty("filesDownloaded").GetInt64().Should().Be(1);
+            statistics.GetProperty("failedLogins").GetInt64().Should().BeGreaterThanOrEqualTo(3);
+            statistics.GetProperty("timeline").GetArrayLength().Should().BeGreaterThan(0);
+            var events = await owner.GetFromJsonAsync<JsonElement>(statsPath + "/events?ip=198.51.100.27");
+            events.GetProperty("items").GetArrayLength().Should().BeGreaterThan(0);
+            var csv = await owner.GetStringAsync(statsPath + "/events.csv");
+            csv.Should().Contain("timestamp,action,outcome").And.Contain("198.51.100.27").And.NotContain(linkPassword);
+
+            var journalPath = $"/api/organizations/{organization.Id}/audit-history/{audit.Id}/activity";
+            var journal = await owner.GetFromJsonAsync<JsonElement>(journalPath);
+            journal.GetProperty("items").EnumerateArray().Should().Contain(entry => entry.GetProperty("operation").GetString() == "public_download");
+            var before = await owner.GetFromJsonAsync<JsonElement>(journalPath + "/verify");
+            before.GetProperty("valid").GetBoolean().Should().BeTrue();
+            before.GetProperty("checked").GetInt64().Should().BeGreaterThan(0);
+            await using (var scope = factory.Services.CreateAsyncScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                await Assert.ThrowsAsync<PostgresException>(() =>
+                    db.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"AuditActivityEntries\" SET \"Outcome\" = 'tampered' WHERE \"AuditId\" = {audit.Id}"));
+
+                var yesterday = DateTime.UtcNow.Date.AddDays(-1);
+                db.AuditShareEvents.Add(new AuditShareEvent
+                {
+                    LinkId = linkId, CreatedAt = yesterday, Address = "192.0.2.1", Action = "open", Outcome = "success",
+                });
+                await db.SaveChangesAsync();
+                await AuditJournalRetention.AggregateAndRetainAsync(db, DateTime.UtcNow.Date, DateOnly.FromDateTime(yesterday.AddDays(-1)), default);
+                (await db.AuditShareEvents.AnyAsync(e => e.LinkId == linkId && e.Address == "192.0.2.1")).Should().BeFalse();
+                (await db.AuditShareDaily.SingleAsync(e => e.LinkId == linkId && e.Day == DateOnly.FromDateTime(yesterday))).Count.Should().Be(1);
+                var chainService = scope.ServiceProvider.GetRequiredService<AuditJournal>();
+                await chainService.RetainSinceAsync(DateTime.UtcNow.AddSeconds(1), default);
+                (await chainService.VerifyAsync(audit.Id, default)).Valid.Should().BeTrue();
+            }
 
             async Task<Guid> Upload(string name)
             {

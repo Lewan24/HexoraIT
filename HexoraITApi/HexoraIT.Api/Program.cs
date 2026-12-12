@@ -109,6 +109,9 @@ builder.Services.AddHostedService<AuditRepositoryCleanup>();
 builder.Services.Configure<AuditShareOptions>(builder.Configuration.GetSection("AuditSharing"));
 builder.Services.AddSingleton<AuditSharePolicy>();
 builder.Services.AddScoped<AuditShares>();
+builder.Services.Configure<AuditJournalOptions>(builder.Configuration.GetSection("AuditJournal"));
+builder.Services.AddScoped<AuditJournal>();
+builder.Services.AddHostedService<AuditJournalRetention>();
 
 builder.Services.Configure<AppSettings>(
     builder.Configuration.GetSection("AppSettings"));
@@ -294,6 +297,7 @@ app.Use(async (context, next) =>
 });
 app.UseForwardedHeaders();
 app.Use(AuditCapture.InvokeAsync);
+app.Use(AuditJournalCapture.InvokeAsync);
 
 using (var scope = app.Services.CreateScope())
 {
@@ -366,6 +370,7 @@ app.MapOrganizationActivityEndpoints();
 app.MapOrganizationAuditEndpoints();
 app.MapAuditRepositoryEndpoints();
 app.MapPublicAuditEndpoints();
+app.MapAuditJournalEndpoints();
 app.MapDocumentationEndpoints();
 app.MapDataTransferEndpoints();
 app.MapOrganizationRoleEndpoints();

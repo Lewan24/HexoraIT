@@ -123,6 +123,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<AuditShareRate> AuditShareRates => Set<AuditShareRate>();
     public DbSet<AuditShareBlock> AuditShareBlocks => Set<AuditShareBlock>();
     public DbSet<AuditShareEvent> AuditShareEvents => Set<AuditShareEvent>();
+    public DbSet<AuditShareDaily> AuditShareDaily => Set<AuditShareDaily>();
+    public DbSet<AuditActivityChain> AuditActivityChains => Set<AuditActivityChain>();
+    public DbSet<AuditActivityEntry> AuditActivityEntries => Set<AuditActivityEntry>();
     public DbSet<OrganizationAuditUpdate> OrganizationAuditUpdates => Set<OrganizationAuditUpdate>();
     public DbSet<OrganizationAuditAttachment> OrganizationAuditAttachments => Set<OrganizationAuditAttachment>();
     public DbSet<Organization> Organizations => Set<Organization>();
@@ -207,7 +210,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
         b.Entity<AuditShareEvent>(e =>
         {
             e.HasIndex(a => new { a.LinkId, a.CreatedAt, a.Id });
+            e.HasIndex(a => new { a.LinkId, a.Action, a.Outcome, a.CreatedAt });
             e.HasIndex(a => a.CreatedAt);
+        });
+        b.Entity<AuditShareDaily>(e => e.HasKey(a => new { a.LinkId, a.Day, a.Action, a.Outcome }));
+        b.Entity<AuditActivityChain>(e => e.HasKey(a => a.AuditId));
+        b.Entity<AuditActivityEntry>(e =>
+        {
+            e.HasKey(a => new { a.AuditId, a.Sequence });
+            e.HasIndex(a => new { a.AuditId, a.At });
+            e.HasIndex(a => new { a.AuditId, a.Operation, a.Sequence });
         });
         b.Entity<OrganizationAudit>(e =>
         {

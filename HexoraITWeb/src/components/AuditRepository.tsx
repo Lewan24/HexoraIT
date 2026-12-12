@@ -28,10 +28,11 @@ interface RepositoryProps {
   canShare: boolean
   canReadBlocks: boolean
   canWriteBlocks: boolean
+  canReadStatistics: boolean
 }
 
 export default function AuditRepository({ org, audit, writable, mode, canDownload, canExport, canChangePassword,
-  canShare, canReadBlocks, canWriteBlocks }: RepositoryProps) {
+  canShare, canReadBlocks, canWriteBlocks, canReadStatistics }: RepositoryProps) {
   useLocale()
   const [state, setState] = useState<RepositoryState>()
   const [session, setSession] = useState<RepositorySession>()
@@ -130,7 +131,7 @@ export default function AuditRepository({ org, audit, writable, mode, canDownloa
     {session && mode === 'security' && canChangePassword && <AuditChangePassword org={org} audit={audit} token={session.token}
       failed={onFailure} succeeded={() => reset(tr('Audit password changed. Unlock the repository again.'))} />}
     {mode === 'sharing' && <AuditSharingAdmin org={org} audit={audit} token={session?.token} writable={canShare}
-      canReadBlocks={canReadBlocks} canWriteBlocks={canWriteBlocks} onSessionError={onFailure} />}
+      canReadBlocks={canReadBlocks} canWriteBlocks={canWriteBlocks} canReadStatistics={canReadStatistics} onSessionError={onFailure} />}
   </section>
 }
 

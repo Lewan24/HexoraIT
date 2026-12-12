@@ -128,6 +128,8 @@ public static partial class OrganizationAuditEndpoints
         else if (audit is null) return Results.NotFound();
 
         var now = DateTime.UtcNow;
+        var operation = form.ContainsKey("title") ? "audit_created" :
+            audit.Status != status ? (status == ArchivedStatus ? "audit_archived" : "audit_status_changed") : "audit_note_appended";
         if (audit.Status != "completed" && status == "completed") audit.CompletedOn = DateOnly.FromDateTime(now);
         audit.Status = status;
         audit.Revision = Guid.NewGuid();
@@ -150,6 +152,7 @@ public static partial class OrganizationAuditEndpoints
         {
             if (!await WasSavedAsync()) throw;
         }
+        request.HttpContext.Items[AuditJournalCapture.Operation] = operation;
         return Results.NoContent();
 
         Task<bool> WasSavedAsync() => db.OrganizationAuditUpdates.AsNoTracking().AnyAsync(u =>

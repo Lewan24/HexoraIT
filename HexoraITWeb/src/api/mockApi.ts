@@ -733,6 +733,10 @@ async function request<T>(
       return { available: false, initialized: false } as T
     if (tail.endsWith('/repository/shares') && tail.startsWith('audit-history/'))
       return { available: false, links: [], defaultLifetimeDays: 7, canCreate: false } as T
+    if (tail.endsWith('/activity') && tail.startsWith('audit-history/'))
+      return { items: [], next: null } as T
+    if (tail.endsWith('/activity/verify') && tail.startsWith('audit-history/'))
+      throw new ApiError(403, 'The audit chain is available only on the server.')
     if (tail === 'audit-history' || tail.startsWith('audit-history/')) {
       if (org.isArchived || state.deletedOrganizationIds.includes(orgId) ||
           (org.hiddenModules as string[] | undefined)?.includes('audit-history') ||

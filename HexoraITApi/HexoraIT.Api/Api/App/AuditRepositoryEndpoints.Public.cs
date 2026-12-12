@@ -192,8 +192,10 @@ internal static partial class AuditRepositoryEndpoints
                 return Denied();
             }
             await shares.RecordAsync(access.Link.Id, context, action, "started", token, access.Session.Id, entryId);
-            return await StreamAsync(context, name, mime, preview,
+            var result = await StreamAsync(context, name, mime, preview,
                 (output, abort) => WritePublicFileAsync(entry, access.Key, materials, output, abort), token);
+            await RecordPublicTransferAsync(shares, access, context, action, result, entryId);
+            return result;
         }
         catch (Exception error) when (error is CryptographicException or IOException)
         {
@@ -241,9 +243,11 @@ internal static partial class AuditRepositoryEndpoints
             var keys = scope.Where(e => e.VersionId.HasValue).ToDictionary(e => e.VersionId!.Value);
             if (!await ConsumeDownloadAsync(db, access, true, token)) return Denied();
             await shares.RecordAsync(access.Link.Id, context, "archive", "started", token, access.Session.Id);
-            return await StreamAsync(context, "audit.zip", "application/zip", false,
+            var result = await StreamAsync(context, "audit.zip", "application/zip", false,
                 (output, abort) => WriteZipCoreAsync(output, entries, request.Password, true,
                     (version, file, cancel) => WritePublicFileAsync(keys[version.Id], access.Key, materials, file, cancel), abort), token);
+            await RecordPublicTransferAsync(shares, access, context, "archive", result);
+            return result;
         }
         finally { store.EndExport(); }
     }
@@ -308,6 +312,15 @@ internal static partial class AuditRepositoryEndpoints
     }
 
     private static bool IsActive(AuditShareLink? link) => link is { Enabled: true, Revoked: false } && link.ExpiresAt > DateTime.UtcNow;
+
+    private static async Task RecordPublicTransferAsync(AuditShares shares, PublicLease access, HttpContext context,
+        string action, IResult result, Guid? entry = null)
+    {
+        var outcome = context.RequestAborted.IsCancellationRequested ? "aborted" :
+            result is IStatusCodeHttpResult { StatusCode: >= 400 } ? "error" : "success";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await shares.RecordAsync(access.Link.Id, context, action, outcome, timeout.Token, access.Session.Id, entry);
+    }
     private static IResult Denied(bool redirect = false) => Results.Json(new { Redirect = redirect }, statusCode: 403);
     private static object PublicDetails(AuditShareLink link) =>
         new { link.PublicTitle, link.PublicDescription, link.ExpiresAt, link.Preview, link.Download, link.Archive };

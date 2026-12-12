@@ -79,8 +79,18 @@ public sealed class AuditShareEvent
     public Guid? EntryId { get; set; }
     public Guid? ActorId { get; set; }
     public string Address { get; set; } = "";
+    public string? TargetAddress { get; set; }
     public string UserAgent { get; set; } = "";
     public string Action { get; set; } = "";
     public string Outcome { get; set; } = "";
     public DateTime CreatedAt { get; set; }
+}
+
+public sealed class AuditShareDaily
+{
+    public Guid LinkId { get; set; }
+    public DateOnly Day { get; set; }
+    public string Action { get; set; } = "";
+    public string Outcome { get; set; } = "";
+    public long Count { get; set; }
 }

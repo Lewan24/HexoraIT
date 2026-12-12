@@ -67,6 +67,7 @@ internal static partial class AuditRepositoryEndpoints
         row.ItemCount++;
         db.AuditMaterials.Add(material);
         if (!await CommitAsync(row, db, token)) return ConcurrentChange();
+        context.Items[AuditJournalCapture.Resource] = material.Id;
         await sessions.TouchAsync(access.Session, token);
         return Results.Ok(AuditMaterials.ToDto(material, metadata, null));
     }
@@ -85,12 +86,16 @@ internal static partial class AuditRepositoryEndpoints
         if (!await materials.IsValidParentAsync(auditId, input.ParentId, item.Id, token))
             return Results.BadRequest("Choose a folder in this audit outside the selected material.");
         var metadata = AuditMaterials.Normalize(input.Name, input.Description, input.Kind, item.IsFolder);
+        var previous = AuditMaterials.ReadMetadata(item, row, access.Key);
+        var moved = item.ParentId != input.ParentId;
         item.ParentId = input.ParentId;
         item.UpdatedAt = DateTime.UtcNow;
         AuditMaterials.SetMetadata(item, row, access.Key, metadata);
         if (await materials.Entries(auditId).AnyAsync(m => m.Id != item.Id && m.NameIndex == item.NameIndex, token))
             return Results.Conflict("A material with this name exists in the folder.");
         if (!await CommitAsync(row, db, token)) return ConcurrentChange();
+        context.Items[AuditJournalCapture.Operation] = moved ? "material_moved" :
+            previous.Name != metadata.Name ? "material_renamed" : "material_updated";
         var version = await materials.Versions(auditId, item.Id).OrderByDescending(v => v.Number).FirstOrDefaultAsync(token);
         await sessions.TouchAsync(access.Session, token);
         return Results.Ok(AuditMaterials.ToDto(item, metadata, version));
@@ -154,6 +159,7 @@ internal static partial class AuditRepositoryEndpoints
                 return ConcurrentChange();
             }
             await sessions.TouchAsync(access.Session, token);
+            context.Items[AuditJournalCapture.Resource] = item.Id;
             return Results.Ok(AuditMaterials.ToDto(item, metadata, version));
         }
         finally { store.EndTransfer(); }
@@ -201,11 +207,13 @@ internal static partial class AuditRepositoryEndpoints
         try
         {
             var valid = await materials.CopyPlaintextAsync(version, access.Key, Stream.Null, token);
+            if (!valid) context.Items[AuditJournalCapture.Outcome] = "integrity_failed";
             await sessions.TouchAsync(access.Session, token);
             return Results.Ok(new { Valid = valid, Sha256 = Convert.ToHexString(version.Sha256) });
         }
         catch (Exception error) when (error is CryptographicException or InvalidDataException or IOException)
         {
+            context.Items[AuditJournalCapture.Outcome] = "integrity_failed";
             return Results.Ok(new { Valid = false, Sha256 = Convert.ToHexString(version.Sha256) });
         }
         finally { store.EndTransfer(); }

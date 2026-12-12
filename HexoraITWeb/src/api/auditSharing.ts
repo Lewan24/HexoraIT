@@ -1,4 +1,4 @@
-import { http } from './http'
+import { http, qs } from './http'
 import { ApiError } from './errors'
 
 export interface ShareSettings {
@@ -23,6 +23,12 @@ export interface ShareLink extends ShareSettings {
   revoked: boolean
   downloadsUsed: number
   scopeCount: number
+  creator?: string
+  views?: number
+  successfulLogins?: number
+  failedLogins?: number
+  blocked?: number
+  lastActivity?: string
 }
 
 export interface ShareBlock {
@@ -36,6 +42,30 @@ export interface ShareBlock {
 
 interface ShareScopeItem { id: string; parentId?: string; isFolder: boolean; name: string }
 interface Page<T> { items: T[]; more: boolean }
+export interface ShareEvent {
+  id: number
+  createdAt: string
+  action: string
+  outcome: string
+  address: string
+  targetAddress?: string
+  userAgent: string
+  sessionId?: string
+  entryId?: string
+  actorId?: string
+}
+export interface ShareStatistics {
+  views: number
+  successfulLogins: number
+  failedLogins: number
+  uniqueAddresses: number
+  filesDownloaded: number
+  archivesDownloaded: number
+  activeBlocks: number
+  lastActivity?: string
+  timeline: { day: string; views: number; downloads: number; failedLogins: number }[]
+}
+export type ShareFilters = Record<'from' | 'to' | 'ip' | 'action' | 'outcome', string>
 const privatePath = (org: string, audit: string) => `/organizations/${org}/audit-history/${audit}/repository/shares`
 const unlockHeader = (token: string) => ({ 'X-Audit-Session': token })
 
@@ -61,6 +91,12 @@ export const auditSharingApi = {
     http.get<Page<ShareBlock>>(privatePath(org, audit) + '/' + id + '/blocks?page=' + page),
   block: (org: string, audit: string, id: string, data: { address: string; minutes?: number; permanent?: boolean; unblock?: boolean }) =>
     http.post<void>(privatePath(org, audit) + '/' + id + '/blocks', data),
+  statistics: (org: string, audit: string, id: string, filters: ShareFilters, signal: AbortSignal) =>
+    http.request<ShareStatistics>(privatePath(org, audit) + '/' + id + '/statistics' + qs(filters), { signal }),
+  events: (org: string, audit: string, id: string, filters: ShareFilters, page: number, signal: AbortSignal) =>
+    http.request<Page<ShareEvent>>(privatePath(org, audit) + '/' + id + '/events' + qs({ ...filters, page: String(page) }), { signal }),
+  csv: (org: string, audit: string, id: string, filters: ShareFilters, signal: AbortSignal) =>
+    http.response(privatePath(org, audit) + '/' + id + '/events.csv' + qs(filters), { signal }),
 }
 
 export interface PublicInfo {

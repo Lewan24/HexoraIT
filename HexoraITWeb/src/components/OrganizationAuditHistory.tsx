@@ -7,6 +7,7 @@ import { updateWorkspaceParams, useWorkspaceLocation } from '../lib/workspaceHis
 import { organizationAuditsApi, type AuditAttachment, type AuditDetails, type AuditInput, type AuditStatus, type AuditUpdate, type OrganizationAudit } from '../api/organizationAudits'
 import AuditPasswordFields from './AuditPasswordFields'
 import AuditRepository from './AuditRepository'
+import AuditActivityPanel from './AuditActivityPanel'
 
 const statuses: Record<AuditStatus, string> = {
   planned: 'Audit planned',
@@ -247,7 +248,9 @@ function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
         canDownload={canRead('audit-download', auditId)} canExport={canWrite('audit-export', auditId)}
         canChangePassword={canWrite('audit-security', auditId) && (!closeStatuses.includes(audit.status) || lifecycle)}
         canShare={canWrite('audit-sharing', auditId)} canReadBlocks={canRead('audit-blocks', auditId)} canWriteBlocks={canWrite('audit-blocks', auditId)}
+        canReadStatistics={canRead('audit-statistics', auditId)}
         writable={canWrite('audit-files', auditId) && (!closeStatuses.includes(audit.status) || lifecycle)} />}
+      {section === 'activity' && canRead('audit-activity', auditId) && <AuditActivityPanel org={orgId} audit={auditId} />}
       {(section === 'files' || section === 'activity') && <AuditTimeline key={section} orgId={orgId} audit={audit} filesOnly={section === 'files'} writable={writable}
         onSaved={() => { setReload(count => count + 1); onChanged() }} />}
     </>}

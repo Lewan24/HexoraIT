@@ -66,7 +66,7 @@ public static partial class OrganizationAuditEndpoints
     }
 
     private static async Task<IResult> UpdateDetailsAsync(Guid organizationId, Guid auditId, SaveOrganizationAuditDto input,
-        ICurrentUserContext user, AppDbContext db, CancellationToken token)
+        ICurrentUserContext user, AppDbContext db, HttpContext context, CancellationToken token)
     {
         if (!await AllowedAsync(organizationId, true, user, db, token, auditId)) return Results.Forbid();
         var audit = await db.OrganizationAudits.SingleOrDefaultAsync(
@@ -84,6 +84,7 @@ public static partial class OrganizationAuditEndpoints
             db.OrganizationAuditUpdates.Add(await NewUpdateAsync(audit, Guid.NewGuid(), "", now, user, db, token));
         try { await db.SaveChangesAsync(token); }
         catch (DbUpdateConcurrencyException) { return Results.Conflict("The audit changed. Reload it and retry."); }
+        if (statusChanged) context.Items[AuditJournalCapture.Operation] = input.Status == ArchivedStatus ? "audit_archived" : "audit_status_changed";
         return Results.Ok(ToDetails(audit));
     }
 

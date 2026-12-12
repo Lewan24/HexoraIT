@@ -5,15 +5,17 @@ import { tr, useLocale, locale } from '../i18n'
 import { copyText } from '../lib/clipboard'
 import { randomPassword } from '../lib/passwordGenerator'
 import AuditPasswordFields from './AuditPasswordFields'
+import AuditLinkStatistics from './AuditLinkStatistics'
 
 const action = 'rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
 const field = 'w-full rounded-lg border border-edge-default bg-navy-900 px-3 py-2 text-sm text-ink-primary'
 const panel = 'space-y-3 rounded-xl border border-edge-subtle bg-navy-800 p-4'
 const message = (error: unknown) => error instanceof Error ? error.message : tr('Request failed')
-type Panel = { type: 'create' } | { type: 'edit' | 'scope' | 'blocks' | 'password'; link: ShareLink }
+type Panel = { type: 'create' } | { type: 'edit' | 'scope' | 'blocks' | 'password' | 'statistics'; link: ShareLink }
 
-export default function AuditSharingAdmin({ org, audit, token, writable, canReadBlocks, canWriteBlocks, onSessionError }: {
+export default function AuditSharingAdmin({ org, audit, token, writable, canReadBlocks, canWriteBlocks, canReadStatistics, onSessionError }: {
   org: string; audit: string; token?: string; writable: boolean; canReadBlocks: boolean; canWriteBlocks: boolean;
+  canReadStatistics: boolean
   onSessionError: (error: unknown) => void
 }) {
   useLocale()
@@ -68,6 +70,13 @@ export default function AuditSharingAdmin({ org, audit, token, writable, canRead
           {' · '}{tr('Link expires')} {new Date(link.expiresAt).toLocaleString(locale())}
           {' · '}{tr('Shared items')} {link.scopeCount} {' · '}{tr('Downloads')} {link.downloadsUsed}{link.downloadLimit != null ? ' / ' + link.downloadLimit : ''}
         </p>
+        <p className="text-xs text-ink-muted">{tr('Created')} {new Date(link.createdAt).toLocaleString(locale())}
+          {link.creator && <> · {link.creator}</>}
+          {link.lastActivity && <> · {tr('Last activity')} {new Date(link.lastActivity).toLocaleString(locale())}</>}
+        </p>
+        {canReadStatistics && link.views != null && <p className="text-xs text-ink-muted">{tr('Views')} {link.views}
+          {' · '}{tr('Successful authentications')} {link.successfulLogins} {' · '}{tr('Failed authentications')} {link.failedLogins}
+          {' · '}{tr('Active IP blocks')} {link.blocked}</p>}
         <div className="flex flex-wrap gap-2">
           {!link.revoked && <>
             <button type="button" className={action} onClick={() => void run(async () => {
@@ -86,6 +95,7 @@ export default function AuditSharingAdmin({ org, audit, token, writable, canRead
             </>}
           </>}
           {canReadBlocks && <button type="button" className={action} onClick={() => setPanelType({ type: 'blocks', link })}>{tr('IP blocks')}</button>}
+          {canReadStatistics && <button type="button" className={action} onClick={() => setPanelType({ type: 'statistics', link })}>{tr('Link statistics')}</button>}
         </div>
       </li>)}
     </ul>
@@ -99,6 +109,8 @@ export default function AuditSharingAdmin({ org, audit, token, writable, canRead
       close={() => setPanelType(undefined)} saved={() => { setPanelType(undefined); refresh() }} />}
     {panelType?.type === 'blocks' && <ShareBlocks key={panelType.link.id} org={org} audit={audit} link={panelType.link}
       writable={canWriteBlocks} close={() => setPanelType(undefined)} />}
+    {panelType?.type === 'statistics' && <AuditLinkStatistics key={panelType.link.id} org={org} audit={audit} link={panelType.link}
+      close={() => setPanelType(undefined)} />}
   </section>
 }
 
