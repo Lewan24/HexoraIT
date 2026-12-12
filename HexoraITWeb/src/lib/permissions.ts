@@ -6,6 +6,7 @@ export const RESOURCES = [
   'plans', 'incidents', 'knowledge', 'tasks', 'projects', 'groups', 'warranty',
   'diagram', 'files', 'settings', 'data-transfer', 'operations', 'audit-history', 'audit-lifecycle', 'audit-files',
   'audit-download', 'audit-export', 'audit-export-plain', 'audit-security',
+  'audit-sharing', 'audit-blocks', 'audit-statistics', 'audit-activity',
 ] as const
 
 export function hasPermission(access: OrganizationAccess | undefined, resource: string, write = false, id?: string) {

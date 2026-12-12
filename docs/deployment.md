@@ -84,6 +84,26 @@ Domyślna ścieżka szyfrogramów to podkatalog `audit-objects` w magazynie plik
 
 Przy włączonym repozytorium nowy audyt wymaga hasła przy tworzeniu. Starszy audyt wymaga inicjalizacji przed dodaniem materiału. Uprawnienie „Pliki audytu” jest odrębne od dostępu do historii audytu. Sprawdź na kopii lokalnej odblokowanie, rotację tokenu, przejście żądania między instancjami API, odmowę po wylogowaniu i brak jawnych plików w katalogach tymczasowych proxy oraz aplikacji. W razie użycia dodatkowego proxy wyłącz buforowanie treści żądań ścieżki repozytorium.
 
+### Publiczne linki do audytów
+
+Ustaw `AuditSharing__Enabled=true` po weryfikacji poprawności HTTPS i ForwardedHeaders. Portal `/share` oraz API `/api/audit-share` wymagają tego samego publicznego origin. Portal działa poza sesją aplikacji i używa osobnego tokena. Identyfikator linku trafia do fragmentu adresu. Frontend przekazuje go w treści żądania. Pozostaw logowanie treści i nagłówków autoryzacji wyłączone w proxy, aplikacji i telemetrii.
+
+| Zmienna | Wartość domyślna |
+| --- | --- |
+| `AuditSharing__Enabled` | Wyłączone |
+| `AuditSharing__SessionMinutes` | 15 minut |
+| `AuditSharing__DefaultLifetimeDays` | 7 dni |
+| `AuditSharing__MaximumLifetimeDays` | 90 dni |
+| `AuditSharing__FailureLimit`, `AuditSharing__FailureWindowMinutes` | 3 nieudane próby w 15 minut |
+| `AuditSharing__BlockMinutes`, `AuditSharing__PermanentAutomaticBlock` | Blokada 30 minut, blokada bezterminowa wyłączona |
+| `AuditSharing__RequestsPerIpPerMinute`, `AuditSharing__RequestsPerLinkPerMinute`, `AuditSharing__GlobalRequestsPerMinute` | 30, 100 i 500 |
+| `AuditSharing__ConcurrentAuthentications` | 4 kosztowne sprawdzenia hasła na instancję |
+| `AuditSharing__RedirectHosts__0`, `AuditSharing__RedirectPaths__0` | Puste listy, odmowa z kodem 403 |
+
+Przekierowania wymagają jawnej konfiguracji całej wewnętrznej ścieżki albo dokładnej domeny HTTPS. Żądania odbiorcy nie zawierają hasła ani tokena w adresie przekierowania. Domyślna blokada jest przypisana do linku i znormalizowanego IP. Za wspólnym NAT może objąć kilku odbiorców, również po umyślnych nieudanych próbach innej osoby. Uprawniony administrator może odblokować adres lub dostosować politykę instalacji.
+
+Właściciel audytu potwierdza hasła konta i audytu podczas tworzenia linku. Link otrzymuje własny klucz, zaszyfrowane nazwy i opakowania DEK przypisane do konkretnych wersji. Nowsze wersje oraz pliki dodane później wymagają nowego udostępnienia. Odwołanie usuwa delegowany materiał i blokuje kolejne operacje. Odbiorcy zachowują wcześniej pobrane kopie.
+
 ### Klucze sejfu haseł
 
 Data Protection rotuje klucze automatycznie. Zachowuj cały zestaw plików, także wygasłe klucze. Po zmianie kontenera, katalogu projektu Compose albo nazwy stosu sprawdź, czy API nadal używa tego samego fizycznego wolumenu i bazy. Polecenie poniżej pokazuje źródło i punkt montowania każdego wolumenu, bez wypisywania sekretów.

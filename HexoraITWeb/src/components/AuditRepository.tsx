@@ -5,6 +5,7 @@ import { ApiError } from '../api/errors'
 import { locale, tr, useLocale } from '../i18n'
 import AuditPasswordFields from './AuditPasswordFields'
 import { AuditChangePassword, AuditDownload, AuditImport, AuditPreview } from './AuditTransfers'
+import AuditSharingAdmin from './AuditSharingAdmin'
 
 const action = 'inline-flex items-center gap-2 rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
 const field = 'rounded-lg border border-edge-default bg-navy-900 px-3 py-2 text-sm text-ink-primary'
@@ -20,13 +21,17 @@ interface RepositoryProps {
   org: string
   audit: string
   writable: boolean
-  mode: 'files' | 'security' | 'hidden'
+  mode: 'files' | 'security' | 'sharing' | 'hidden'
   canDownload: boolean
   canExport: boolean
   canChangePassword: boolean
+  canShare: boolean
+  canReadBlocks: boolean
+  canWriteBlocks: boolean
 }
 
-export default function AuditRepository({ org, audit, writable, mode, canDownload, canExport, canChangePassword }: RepositoryProps) {
+export default function AuditRepository({ org, audit, writable, mode, canDownload, canExport, canChangePassword,
+  canShare, canReadBlocks, canWriteBlocks }: RepositoryProps) {
   useLocale()
   const [state, setState] = useState<RepositoryState>()
   const [session, setSession] = useState<RepositorySession>()
@@ -124,6 +129,8 @@ export default function AuditRepository({ org, audit, writable, mode, canDownloa
       onActivity={active} onError={onFailure} clearError={() => setError('')} />}
     {session && mode === 'security' && canChangePassword && <AuditChangePassword org={org} audit={audit} token={session.token}
       failed={onFailure} succeeded={() => reset(tr('Audit password changed. Unlock the repository again.'))} />}
+    {mode === 'sharing' && <AuditSharingAdmin org={org} audit={audit} token={session?.token} writable={canShare}
+      canReadBlocks={canReadBlocks} canWriteBlocks={canWriteBlocks} onSessionError={onFailure} />}
   </section>
 }
 

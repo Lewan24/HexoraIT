@@ -14,7 +14,7 @@ internal static partial class AuditRepositoryEndpoints
 {
     private static readonly JsonSerializerOptions RequestJson = new(JsonSerializerDefaults.Web);
 
-    private static async Task<IResult> ListAsync(Guid orgId, Guid auditId, Guid? parent, string? search, string? sort, bool? folders,
+    private static async Task<IResult> ListAsync(Guid orgId, Guid auditId, Guid? parent, string? search, string? sort, bool? folders, bool? allEntries,
         ICurrentUserContext user, HttpContext context, AppDbContext db, AuditSessions sessions, AuditMaterials materials,
         CancellationToken token)
     {
@@ -29,7 +29,7 @@ internal static partial class AuditRepositoryEndpoints
             return Results.NotFound();
         var query = materials.Entries(auditId).AsNoTracking();
         if (folders == true) query = query.Where(a => a.IsFolder);
-        else if (string.IsNullOrWhiteSpace(search)) query = query.Where(a => a.ParentId == parent);
+        else if (allEntries != true && string.IsNullOrWhiteSpace(search)) query = query.Where(a => a.ParentId == parent);
         var entries = await query.Select(m => new
         {
             Material = m,

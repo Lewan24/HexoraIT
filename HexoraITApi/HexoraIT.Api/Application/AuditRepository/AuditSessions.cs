@@ -168,14 +168,14 @@ internal sealed class AuditSessions(AppDbContext db, AuditSessionCache cache, IO
     private DateTime NextExpiry(DateTime now, DateTime absolute) =>
         new(Math.Min(now.AddMinutes(Math.Clamp(options.IdleMinutes, 1, 60)).Ticks, absolute.Ticks), DateTimeKind.Utc);
 
-    private static (string Token, byte[] Hash) NewToken()
+    internal static (string Token, byte[] Hash) NewToken()
     {
         var raw = RandomNumberGenerator.GetBytes(32);
         try { return (WebEncoders.Base64UrlEncode(raw), SHA256.HashData(raw)); }
         finally { CryptographicOperations.ZeroMemory(raw); }
     }
 
-    private static bool TryTokenHash(string token, out byte[] hash)
+    internal static bool TryTokenHash(string token, out byte[] hash)
     {
         hash = [];
         if (token.Length != 43) return false;

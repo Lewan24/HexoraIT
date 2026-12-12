@@ -31,6 +31,8 @@ export const auditRepositoryApi = {
     http.request<AuditMaterial[]>(path(org, audit) + '/materials' + qs({ parent, search, sort }), { headers: headers(token), signal }),
   folders: (org: string, audit: string, token: string) =>
     http.request<AuditMaterial[]>(path(org, audit) + '/materials?folders=true', { headers: headers(token) }),
+  scopeChoices: (org: string, audit: string, token: string) =>
+    http.request<AuditMaterial[]>(path(org, audit) + '/materials?allEntries=true', { headers: headers(token) }),
   folder: (org: string, audit: string, token: string, value: AuditMaterialInput) =>
     http.request<AuditMaterial>(path(org, audit) + '/folders', json('POST', token, value)),
   update: (org: string, audit: string, token: string, id: string, value: AuditMaterialInput) =>

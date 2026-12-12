@@ -117,6 +117,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<AuditMaterialVersion> AuditMaterialVersions => Set<AuditMaterialVersion>();
     public DbSet<AuditUnlockSession> AuditUnlockSessions => Set<AuditUnlockSession>();
     public DbSet<AuditRevokedLogin> AuditRevokedLogins => Set<AuditRevokedLogin>();
+    public DbSet<AuditShareLink> AuditShareLinks => Set<AuditShareLink>();
+    public DbSet<AuditShareEntry> AuditShareEntries => Set<AuditShareEntry>();
+    public DbSet<AuditShareSession> AuditShareSessions => Set<AuditShareSession>();
+    public DbSet<AuditShareRate> AuditShareRates => Set<AuditShareRate>();
+    public DbSet<AuditShareBlock> AuditShareBlocks => Set<AuditShareBlock>();
+    public DbSet<AuditShareEvent> AuditShareEvents => Set<AuditShareEvent>();
     public DbSet<OrganizationAuditUpdate> OrganizationAuditUpdates => Set<OrganizationAuditUpdate>();
     public DbSet<OrganizationAuditAttachment> OrganizationAuditAttachments => Set<OrganizationAuditAttachment>();
     public DbSet<Organization> Organizations => Set<Organization>();
@@ -173,6 +179,36 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
             e.HasIndex(a => a.ExpiresAt);
         });
         b.Entity<AuditRevokedLogin>().HasIndex(a => a.ExpiresAt);
+        b.Entity<AuditShareLink>(e =>
+        {
+            e.HasOne(a => a.Audit).WithMany().HasForeignKey(a => a.AuditId);
+            e.HasIndex(a => a.Code).IsUnique();
+            e.HasIndex(a => new { a.AuditId, a.CreatedAt });
+            e.Property(a => a.Revision).IsConcurrencyToken();
+        });
+        b.Entity<AuditShareEntry>(e =>
+        {
+            e.HasOne<AuditShareLink>().WithMany(l => l.Entries).HasForeignKey(a => a.LinkId);
+            e.HasOne(a => a.Version).WithMany().HasForeignKey(a => a.VersionId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(a => new { a.LinkId, a.ParentId });
+        });
+        b.Entity<AuditShareSession>(e =>
+        {
+            e.HasOne(a => a.Link).WithMany().HasForeignKey(a => a.LinkId);
+            e.HasIndex(a => a.TokenHash).IsUnique();
+            e.HasIndex(a => a.ExpiresAt);
+        });
+        b.Entity<AuditShareRate>(e =>
+        {
+            e.HasKey(a => a.Key);
+            e.HasIndex(a => a.ExpiresAt);
+        });
+        b.Entity<AuditShareBlock>(e => e.HasKey(a => new { a.LinkId, a.Address }));
+        b.Entity<AuditShareEvent>(e =>
+        {
+            e.HasIndex(a => new { a.LinkId, a.CreatedAt, a.Id });
+            e.HasIndex(a => a.CreatedAt);
+        });
         b.Entity<OrganizationAudit>(e =>
         {
             e.HasOne<Organization>().WithMany().HasForeignKey(a => a.OrganizationId);

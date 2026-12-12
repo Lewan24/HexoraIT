@@ -101,13 +101,15 @@ internal sealed class AuditMaterials(AppDbContext db, AuditObjectStore store)
     {
         var key = AuditCryptography.Unprotect(auditKey, version.WrappedKey,
             AuditCryptography.Context(2, version.AuditId, version.Id, version.KeyId));
-        try
-        {
-            await using var input = store.Open(version.AuditId, version.Id);
-            var actual = await AuditCryptography.DecryptAsync(input, output, key,
-                version.Id, version.KeyId, version.Size, token);
-            return CryptographicOperations.FixedTimeEquals(actual, version.Sha256);
-        }
+        try { return await CopyWithFileKeyAsync(version, key, output, token); }
         finally { CryptographicOperations.ZeroMemory(key); }
+    }
+
+    public async Task<bool> CopyWithFileKeyAsync(AuditMaterialVersion version, byte[] key, Stream output, CancellationToken token)
+    {
+        await using var input = store.Open(version.AuditId, version.Id);
+        var actual = await AuditCryptography.DecryptAsync(input, output, key,
+            version.Id, version.KeyId, version.Size, token);
+        return CryptographicOperations.FixedTimeEquals(actual, version.Sha256);
     }
 }

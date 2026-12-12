@@ -4,6 +4,7 @@ import { auditRepositoryApi as api, type AuditMaterial } from '../api/auditRepos
 import { tr, useLocale } from '../i18n'
 import { renderMarkdown } from '../lib/markdown'
 import { useDialogFocus } from '../lib/useDialogFocus'
+import { saveTransfer } from '../lib/browserDownload'
 import AuditPasswordFields from './AuditPasswordFields'
 
 const action = 'rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
@@ -65,36 +66,6 @@ export function AuditPreview({ org, audit, token, item, close, failed, succeeded
         ? <div className="break-words">{renderMarkdown(preview.text)}</div>
         : <pre className="whitespace-pre-wrap break-words text-sm">{preview.text}</pre>)}
   </Dialog>
-}
-
-type SaveHandle = { createWritable: () => Promise<WritableStream<Uint8Array>> }
-type SaveWindow = Window & { showSaveFilePicker?: (options: { suggestedName: string }) => Promise<SaveHandle> }
-
-async function saveTransfer(name: string, start: () => Promise<Response>, signal: AbortSignal) {
-  const picker = window as SaveWindow
-  let handle: SaveHandle | undefined
-  if (picker.showSaveFilePicker) {
-    try { handle = await picker.showSaveFilePicker({ suggestedName: name }) }
-    catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return false
-      throw error
-    }
-  }
-  if (signal.aborted) return false
-  const response = await start()
-  if (handle && response.body) {
-    await response.body.pipeTo(await handle.createWritable(), { signal })
-    return true
-  }
-  const blob = await response.blob()
-  if (signal.aborted) return false
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.download = name
-  link.href = url
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  return true
 }
 
 export function AuditDownload({ org, audit, token, item, selection, allowPlainZip, close, failed, succeeded }: TransferProps & {

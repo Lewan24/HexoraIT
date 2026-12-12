@@ -106,6 +106,9 @@ builder.Services.AddScoped<AuditKeys>();
 builder.Services.AddScoped<AuditSessions>();
 builder.Services.AddScoped<AuditMaterials>();
 builder.Services.AddHostedService<AuditRepositoryCleanup>();
+builder.Services.Configure<AuditShareOptions>(builder.Configuration.GetSection("AuditSharing"));
+builder.Services.AddSingleton<AuditSharePolicy>();
+builder.Services.AddScoped<AuditShares>();
 
 builder.Services.Configure<AppSettings>(
     builder.Configuration.GetSection("AppSettings"));
@@ -362,6 +365,7 @@ app.MapOrganizationEndpoints();
 app.MapOrganizationActivityEndpoints();
 app.MapOrganizationAuditEndpoints();
 app.MapAuditRepositoryEndpoints();
+app.MapPublicAuditEndpoints();
 app.MapDocumentationEndpoints();
 app.MapDataTransferEndpoints();
 app.MapOrganizationRoleEndpoints();

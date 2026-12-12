@@ -183,7 +183,7 @@ function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
   orgId: string; auditId: string; onBack: () => void; onChanged: () => void
 }) {
   const { canRead, canWrite } = useApp()
-  const [section, setSection] = useState<'overview' | 'activity' | 'files' | 'security'>('overview')
+  const [section, setSection] = useState<'overview' | 'activity' | 'files' | 'security' | 'sharing'>('overview')
   const [audit, setAudit] = useState<AuditDetails>()
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
@@ -212,8 +212,9 @@ function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
         </div>
       </header>
       <nav aria-label={tr('Audit workspace')} className="flex flex-wrap gap-2">
-        {([['overview', 'Overview'], ['files', 'Files and documentation'], ['activity', 'Activity history'], ['security', 'Security settings']] as const)
-          .filter(([id]) => id !== 'security' || (canRead('audit-files', auditId) && canWrite('audit-security', auditId))).map(([id, label]) =>
+        {([['overview', 'Overview'], ['files', 'Files and documentation'], ['sharing', 'Public sharing'], ['activity', 'Activity history'], ['security', 'Security settings']] as const)
+          .filter(([id]) => id !== 'security' || (canRead('audit-files', auditId) && canWrite('audit-security', auditId)))
+          .filter(([id]) => id !== 'sharing' || (canRead('audit-files', auditId) && canRead('audit-sharing', auditId))).map(([id, label]) =>
           <button type="button" key={id} aria-current={section === id ? 'page' : undefined}
             className={button + (section === id ? ' border-blue-500 bg-blue-500/10' : '')}
             disabled={editing} onClick={() => { setSection(id); setSaved(false) }}>{tr(label)}</button>)}
@@ -242,9 +243,10 @@ function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
           </dl>
         </div>)}
       {canRead('audit-files', auditId) && <AuditRepository org={orgId} audit={auditId}
-        mode={section === 'files' || section === 'security' ? section : 'hidden'}
+        mode={section === 'files' || section === 'security' || section === 'sharing' ? section : 'hidden'}
         canDownload={canRead('audit-download', auditId)} canExport={canWrite('audit-export', auditId)}
         canChangePassword={canWrite('audit-security', auditId) && (!closeStatuses.includes(audit.status) || lifecycle)}
+        canShare={canWrite('audit-sharing', auditId)} canReadBlocks={canRead('audit-blocks', auditId)} canWriteBlocks={canWrite('audit-blocks', auditId)}
         writable={canWrite('audit-files', auditId) && (!closeStatuses.includes(audit.status) || lifecycle)} />}
       {(section === 'files' || section === 'activity') && <AuditTimeline key={section} orgId={orgId} audit={audit} filesOnly={section === 'files'} writable={writable}
         onSaved={() => { setReload(count => count + 1); onChanged() }} />}

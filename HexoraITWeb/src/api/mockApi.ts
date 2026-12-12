@@ -731,6 +731,8 @@ async function request<T>(
     if (!org) throw new ApiError(404, "Organization not found.")
     if (tail.endsWith('/repository/state') && tail.startsWith('audit-history/'))
       return { available: false, initialized: false } as T
+    if (tail.endsWith('/repository/shares') && tail.startsWith('audit-history/'))
+      return { available: false, links: [], defaultLifetimeDays: 7, canCreate: false } as T
     if (tail === 'audit-history' || tail.startsWith('audit-history/')) {
       if (org.isArchived || state.deletedOrganizationIds.includes(orgId) ||
           (org.hiddenModules as string[] | undefined)?.includes('audit-history') ||

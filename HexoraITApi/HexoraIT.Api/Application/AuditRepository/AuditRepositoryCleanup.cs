@@ -1,4 +1,5 @@
 using HexoraITApi.Infrastructure;
+using HexoraITApi.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace HexoraITApi.Application.AuditRepository;
@@ -26,6 +27,20 @@ internal sealed class AuditRepositoryCleanup(IServiceScopeFactory scopes, ILogge
                     foreach (var id in expired.Except(stillActive)) await cache.DeleteAsync(id);
                 }
                 await db.AuditRevokedLogins.Where(s => s.ExpiresAt < now).ExecuteDeleteAsync(stoppingToken);
+                var expiredPublic = await db.AuditShareSessions.AsNoTracking().Where(s => s.ExpiresAt < now)
+                    .OrderBy(s => s.ExpiresAt).Take(1000).ToArrayAsync(stoppingToken);
+                foreach (var session in expiredPublic)
+                {
+                    if (await db.AuditShareSessions.Where(s => s.Id == session.Id).ExecuteDeleteAsync(stoppingToken) != 1) continue;
+                    db.AuditShareEvents.Add(new AuditShareEvent
+                    {
+                        LinkId = session.LinkId, SessionId = session.Id, Address = session.Address, CreatedAt = now,
+                        Action = "session_expired", Outcome = "success",
+                    });
+                    await cache.DeleteAsync(session.Id);
+                }
+                if (expiredPublic.Length > 0) await db.SaveChangesAsync(stoppingToken);
+                await db.AuditShareRates.Where(r => r.ExpiresAt < now).ExecuteDeleteAsync(stoppingToken);
                 foreach (var candidate in store.OldCandidates(now.AddDays(-2)))
                 {
                     stoppingToken.ThrowIfCancellationRequested();

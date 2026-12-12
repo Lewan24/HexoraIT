@@ -68,6 +68,11 @@ internal static partial class AuditRepositoryEndpoints
 
     private static async Task WriteZipAsync(Stream output, ArchiveEntry[] entries, string? password,
         bool manifest, AuditMaterials materials, byte[] key, CancellationToken token)
+        => await WriteZipCoreAsync(output, entries, password, manifest,
+            (version, stream, abort) => WriteVerifiedAsync(materials, version, key, stream, abort), token);
+
+    private static async Task WriteZipCoreAsync(Stream output, ArchiveEntry[] entries, string? password, bool manifest,
+        Func<AuditMaterialVersion, Stream, CancellationToken, Task> write, CancellationToken token)
     {
         using var zip = new ZipOutputStream(output) { IsStreamOwner = false, UseZip64 = UseZip64.Dynamic };
         foreach (var entry in entries)
@@ -87,7 +92,7 @@ internal static partial class AuditRepositoryEndpoints
                     Size = version.Size,
                     IsUnicodeText = true,
                 }, token);
-                await WriteVerifiedAsync(materials, version, key, zip, token);
+                await write(version, zip, token);
             }
             await zip.CloseEntryAsync(token);
         }
