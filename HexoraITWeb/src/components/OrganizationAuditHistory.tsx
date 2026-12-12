@@ -66,7 +66,7 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
     onBack={() => updateWorkspaceParams({ audit: null })} />
 
   const current = result?.page === page && result.archived === archived && (result.revision === revision || result.items) ? result : undefined
-  return <div className="mx-auto max-w-[85rem] space-y-7">
+  return <div className="min-w-0 space-y-7">
     <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-edge-subtle bg-gradient-to-br from-blue-500/15 via-navy-800 to-navy-800 p-4 sm:p-7">
       <div className="flex items-center gap-3">
         <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-blue-500/15 text-ink-link"><History size={24} aria-hidden="true" /></span>
@@ -94,8 +94,8 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
     {current?.error && <p role="alert" className="text-sm text-red-400">{current.error} <button className={button} onClick={() => setRevision(value => value + 1)}>{tr('Retry')}</button></p>}
     {!current && <p role="status" className="text-sm text-ink-muted">{tr('loading...')}</p>}
     {current?.items?.length === 0 && <p className={`${card} text-sm text-ink-muted`}>{tr(archived ? 'No archived audits.' : 'No active audits in this organization.')}</p>}
-    <ul className="grid gap-4 xl:grid-cols-2">
-      {current?.items?.map(audit => <li key={audit.id}>
+    <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,42rem),1fr))] gap-4">
+      {current?.items?.map(audit => <li key={audit.id} className="min-w-0">
         <button className={`${card} group grid h-full w-full grid-cols-[minmax(0,1fr)_auto] items-start gap-3 text-start transition-colors hover:border-blue-500/60 hover:bg-navy-750`}
           onClick={() => updateWorkspaceParams({ audit: audit.id })}>
           <span className="min-w-0 space-y-3">
