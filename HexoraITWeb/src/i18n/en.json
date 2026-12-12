@@ -1,4 +1,11 @@
 {
+  "Article actions": "Article actions",
+  "Custom order": "Custom order",
+  "Discard unsaved article changes?": "Discard unsaved article changes?",
+  "Enter an article title.": "Enter an article title.",
+  "No article content.": "No article content.",
+  "Recently updated": "Recently updated",
+  "Use up to 100 tags of up to 100 characters each.": "Use up to 100 tags of up to 100 characters each.",
   "Network projects": "Network projects",
   "Keep network designs and plans as JSON files for this organization.": "Keep network designs and plans as JSON files for this organization.",
   "Open Network Architect": "Open Network Architect",

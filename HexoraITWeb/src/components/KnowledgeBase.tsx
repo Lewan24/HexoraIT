@@ -1,386 +1,290 @@
-import { contextItem } from './ui/contextItems'
-import ContextCommand, { ContextDelete } from './ui/ContextCommand'
-import RecordIndex from './RecordIndex'
-import { tr, useLocale } from '../i18n'
-import { useState } from 'react'
-import {
-  Plus, Search, X, Edit2, Trash2, Star, ArrowLeft,
-  Tag, BookOpen, Loader2,
-} from 'lucide-react'
-import { useApp } from '../context/useApp'
+import { BookOpen, Ellipsis, Loader2, Plus, Search, Star, X } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { KnowledgeArticle } from '../api/types'
-import { renderMarkdown } from '../lib/markdown'
+import { useApp } from '../context/useApp'
+import { locale, tr, useLocale } from '../i18n'
+import { renderMarkdown, renderMarkdownCompact } from '../lib/markdown'
+import { useDialogFocus } from '../lib/useDialogFocus'
+import { useWorkspaceRecord } from '../lib/workspaceHistory'
+import MarkdownEditor from './MarkdownEditor'
+import RecordIndex from './RecordIndex'
+import ContextCommand, { ContextDelete } from './ui/ContextCommand'
+import { contextItem } from './ui/contextItems'
+import { useContextActions } from './ui/useContextActions'
 
-const CATEGORY_SUGGESTIONS = ['Operations', 'Network', 'Security', 'HR & Processes', 'Hardware', 'Software', 'Other']
+const categorySuggestions = ['Operations', 'Network', 'Security', 'HR & Processes', 'Hardware', 'Software', 'Other']
+const inputClass = 'w-full rounded-lg border border-edge-default bg-navy-700 px-3 py-2 text-sm text-ink-primary focus-visible:outline-2 focus-visible:outline-blue-400'
+const buttonClass = 'rounded-lg border border-edge-default px-3 py-2 text-sm hover:bg-navy-700 disabled:opacity-50'
+const primaryClass = 'inline-flex items-center gap-2 rounded-lg bg-blue-500 px-4 py-2 text-sm font-medium text-white hover:bg-blue-400 disabled:opacity-50'
 
-const CAT_COLORS: Record<string, string> = {
-  Operations:       'text-blue-400 bg-blue-500/10 border-blue-500/25',
-  Network:          'text-cyan-400 bg-cyan-500/10 border-cyan-500/25',
-  Security:         'text-red-400 bg-red-500/10 border-red-500/25',
-  'HR & Processes': 'text-purple-400 bg-purple-500/10 border-purple-500/25',
-  Hardware:         'text-orange-400 bg-orange-500/10 border-orange-500/25',
-  Software:         'text-green-400 bg-green-500/10 border-green-500/25',
-  Other:            'text-ink-muted bg-navy-500/20 border-edge-default',
+type ArticleInput = Omit<KnowledgeArticle, 'id' | 'updatedAt'>
+
+function ArticleDate({ value }: { value: string }) {
+  const date = new Date(value)
+  if (!Number.isFinite(date.getTime())) return null
+  return <span>{tr('Updated')} <time dateTime={value}>{date.toLocaleDateString(locale(), { dateStyle: 'medium' })}</time></span>
 }
 
-function catCls(cat: string) {
-  return CAT_COLORS[cat] ?? 'text-indigo-400 bg-indigo-500/10 border-indigo-500/25'
+function ArticleTags({ tags }: { tags: string[] }) {
+  return <ul className="flex flex-wrap gap-1.5" aria-label={tr('Tags')}>
+    {tags.map((tag, index) => <li key={index} className="max-w-full break-words rounded-full border border-edge-subtle bg-navy-700 px-2 py-0.5 text-xs text-ink-muted">{tag}</li>)}
+  </ul>
 }
 
-const inp = (err?: string) =>
-  `w-full px-3 py-2 rounded-lg bg-navy-700 border text-ink-primary text-xs placeholder:text-ink-muted focus:outline-none transition-colors disabled:opacity-50 ${err ? 'border-red-500/50 focus:border-red-500' : 'border-edge-default focus:border-blue-500'}`
-
-function ArticleModal({ initial, onClose, onSave, onDelete }: {
-  initial?: KnowledgeArticle
-  onClose: () => void
-  onSave: (a: Omit<KnowledgeArticle, 'id' | 'updatedAt'>) => Promise<void>
-  onDelete?: () => Promise<void>
+function ArticleDialog({ article, startEditing, writable, close, save, remove, onEditing }: {
+  article?: KnowledgeArticle
+  startEditing: boolean
+  writable: boolean
+  close: () => void
+  save: (article: ArticleInput) => Promise<void>
+  remove?: () => Promise<void>
+  onEditing?: (editing: boolean) => void
 }) {
-  useLocale()
-  const [form, setForm] = useState({
-    title: initial?.title ?? '',
-    category: initial?.category ?? '',
-    content: initial?.content ?? '',
-    tags: initial?.tags.join(', ') ?? '',
-    starred: initial?.starred ?? false,
-  })
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [confirmDelete, setConfirmDelete] = useState(false)
-  const [submitting, setSubmitting] = useState(false)
-  const [deleting, setDeleting] = useState(false)
+  const dialog = useDialogFocus()
+  const [mode, setMode] = useState<'view' | 'edit' | 'delete'>(startEditing ? 'edit' : 'view')
+  const [draft, setDraft] = useState(() => ({
+    title: article?.title ?? '',
+    category: article?.category ?? '',
+    content: article?.content ?? '',
+    tags: article?.tags.join(', ') ?? '',
+  }))
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const pending = useRef(false)
+  const titleField = useRef<HTMLInputElement>(null)
+  const editing = mode === 'edit' && writable
+  const dirty = editing && (
+    draft.title !== (article?.title ?? '') ||
+    draft.category !== (article?.category ?? '') ||
+    draft.content !== (article?.content ?? '') ||
+    draft.tags !== (article?.tags.join(', ') ?? '')
+  )
 
-  const set = (k: string, v: string | boolean) => {
-    setForm(f => ({ ...f, [k]: v }))
-    if (typeof v === 'string') setErrors(e => ({ ...e, [k]: '' }))
-  }
+  useEffect(() => {
+    if (editing) titleField.current?.focus()
+  }, [editing])
 
-  const submit = async () => {
-    const e: Record<string, string> = {}
-    if (!form.title.trim()) e.title = tr("Required")
-    if (!form.category.trim()) e.category = tr("Required")
-    setErrors(e)
-    if (Object.keys(e).length || submitting) return
-    setSubmitting(true)
-    try {
-      await onSave({
-        title: form.title.trim(),
-        category: form.category.trim(),
-        content: form.content.trim(),
-        tags: form.tags.split(',').map(t => t.trim()).filter(Boolean),
-        starred: form.starred,
-      })
-    } catch {
-      setSubmitting(false)
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
     }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  const mayDiscard = () => !pending.current && (!dirty || window.confirm(tr('Discard unsaved article changes?')))
+  const closeDialog = () => { if (mayDiscard()) close() }
+  const cancelEdit = () => {
+    if (!mayDiscard()) return
+    if (!article) { close(); return }
+    setDraft({ title: article.title, category: article.category, content: article.content, tags: article.tags.join(', ') })
+    setError('')
+    setMode('view')
+    onEditing?.(false)
   }
 
-  const handleDelete = async () => {
-    if (!onDelete) return
-    setDeleting(true)
-    try {
-      await onDelete()
-    } catch {
-      setDeleting(false)
+  const run = async (action: () => Promise<void>, failure: string) => {
+    if (pending.current) return
+    pending.current = true
+    setBusy(true)
+    setError('')
+    try { await action() }
+    catch { setError(failure) }
+    finally { pending.current = false; setBusy(false) }
+  }
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const { title, category, content } = draft
+    const tags = draft.tags === article?.tags.join(', ') ? article.tags : draft.tags.split(',').map(tag => tag.trim()).filter(Boolean)
+    if (!title.trim() || tags.length > 100 || tags.some(tag => tag.length > 100)) {
+      setError(!title.trim() ? tr('Enter an article title.') : tr('Use up to 100 tags of up to 100 characters each.'))
+      return
     }
+    void run(async () => {
+      await save({ title: title.trim(), category: category.trim(), content, tags, starred: article?.starred ?? false })
+      if (article) {
+        setMode('view')
+        onEditing?.(false)
+      }
+    }, tr('Failed to save article'))
   }
 
-  const busy = submitting || deleting
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => !busy && onClose()}>
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-      <div className="relative bg-navy-800 border border-edge-strong rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden"
-        style={{ animation: 'modalIn 0.18s ease-out' }} onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-edge-subtle">
-          <div>
-            <h2 className="text-sm font-semibold text-ink-primary">{initial ? tr("Edit Article") : tr("New Article")}</h2>
-            <p className="text-[11px] text-ink-muted mt-0.5">{tr("Supports **bold**, `code`, # headers, - lists, - [ ] checkboxes")}</p>
-          </div>
-          <button onClick={() => !busy && onClose()} disabled={busy} className="p-1.5 rounded-lg text-ink-muted hover:text-ink-primary hover:bg-navy-700 transition-colors disabled:opacity-40"><X size={14} /></button>
+  return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm"
+    onClick={event => { if (event.target === event.currentTarget) closeDialog() }}
+    onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) closeDialog() }}>
+    <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="knowledge-dialog-title" tabIndex={-1}
+      className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-edge-default bg-navy-800 shadow-2xl">
+      <header className="flex items-start gap-3 border-b border-edge-subtle p-4 sm:px-6">
+        <div className="min-w-0 flex-1">
+          <h2 id="knowledge-dialog-title" className="break-words text-lg font-semibold text-ink-primary">{article?.title ?? tr('New Article')}</h2>
+          {article && <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-muted">
+            {article.category && <span>{article.category}</span>}<ArticleDate value={article.updatedAt} />
+          </div>}
         </div>
-        <div className="px-6 py-5 space-y-4 max-h-[70vh] overflow-y-auto">
-          <div>
-            <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Title *")}</label>
-            <input value={form.title} onChange={e => set('title', e.target.value)} placeholder={tr("Article title")} maxLength={200} className={inp(errors.title)} autoFocus disabled={busy} />
-            {errors.title && <p className="text-[10px] text-red-400 mt-1">{errors.title}</p>}
+        <button type="button" disabled={busy} onClick={closeDialog} aria-label={tr('Close')} className={buttonClass}><X size={17} aria-hidden="true" /></button>
+      </header>
+      <div className="min-h-0 min-w-0 overflow-y-auto p-4 sm:p-6">
+        {editing ? <form id="knowledge-article-form" className="space-y-4" onSubmit={submit} aria-busy={busy}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="space-y-1 text-xs text-ink-muted">
+              <span>{tr('Title')}</span>
+              <input ref={titleField} required disabled={busy} value={draft.title} maxLength={200} className={inputClass}
+                onChange={event => setDraft({ ...draft, title: event.target.value })} />
+            </label>
+            <label className="space-y-1 text-xs text-ink-muted">
+              <span>{tr('Category')}</span>
+              <input disabled={busy} value={draft.category} maxLength={200} className={inputClass} list="knowledge-categories"
+                onChange={event => setDraft({ ...draft, category: event.target.value })} />
+              <datalist id="knowledge-categories">
+                {categorySuggestions.map(category => <option key={category} value={category} label={tr(category)} />)}
+              </datalist>
+            </label>
           </div>
-          <div>
-            <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Category *")}</label>
-            <input
-              value={form.category}
-              maxLength={200}
-              onChange={e => set('category', e.target.value)}
-              list="kb-categories"
-              placeholder={tr("e.g. Network")}
-              className={inp(errors.category)}
-              disabled={busy}
-            />
-            <datalist id="kb-categories">
-              {CATEGORY_SUGGESTIONS.map(c => <option key={c} value={c} label={tr(c)} />)}
-            </datalist>
-            {errors.category && <p className="text-[10px] text-red-400 mt-1">{errors.category}</p>}
-          </div>
-          <div>
-            <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Content")}</label>
-            <textarea
-              value={form.content}
-              onChange={e => set('content', e.target.value)}
-              rows={12}
-              maxLength={100000}
-              placeholder={tr("# Main Title\n\n## Section\n\nWrite your article content here.\n\n- Bullet point\n- [ ] Checkbox item\n- [x] Completed item\n\n**bold text** and `inline code`")}
-              className={inp() + ' resize-none font-mono leading-relaxed'}
-              disabled={busy}
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Tags (comma-separated)")}</label>
-            <input value={form.tags} onChange={e => set('tags', e.target.value)} placeholder={tr("vpn, routing, setup")} maxLength={10099} className={inp()} disabled={busy} />
-          </div>
-        </div>
-        <div className="flex items-center justify-between px-6 py-4 border-t border-edge-subtle bg-navy-900/40">
-          <div className="flex items-center gap-3">
-            <button onClick={() => !busy && set('starred', !form.starred)} disabled={busy}
-              className={`flex items-center gap-1.5 text-xs transition-colors disabled:opacity-40 ${form.starred ? 'text-yellow-400' : 'text-ink-muted hover:text-ink-secondary'}`}>
-              <Star size={13} className={form.starred ? 'fill-yellow-400' : ''} />  {tr("Starred")} </button>
-            {initial && onDelete && (
-              confirmDelete ? (
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] text-ink-muted">{tr("Delete?")}</span>
-                  <button onClick={handleDelete} disabled={deleting} className="text-[11px] text-red-400 hover:text-red-300 font-medium disabled:opacity-50 flex items-center gap-1">
-                    {deleting && <Loader2 size={10} className="animate-spin" />}  {tr("Yes")} </button>
-                  <button onClick={() => setConfirmDelete(false)} disabled={deleting} className="text-[11px] text-ink-muted disabled:opacity-50">{tr("No")}</button>
-                </div>
-              ) : (
-                <button onClick={() => setConfirmDelete(true)} disabled={busy} className="flex items-center gap-1.5 text-xs text-ink-muted hover:text-red-400 transition-colors disabled:opacity-40">
-                  <Trash2 size={12} />  {tr("Delete")} </button>
-              )
-            )}
-          </div>
-          <div className="flex gap-2">
-            <button onClick={() => !busy && onClose()} disabled={busy} className="px-4 py-1.5 rounded-lg bg-navy-700 hover:bg-navy-600 text-ink-secondary text-xs border border-edge-default transition-colors disabled:opacity-40">{tr("Cancel")}</button>
-            <button onClick={submit} disabled={busy} className="px-4 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-400 text-white text-xs font-medium transition-all active:scale-95 disabled:opacity-60 flex items-center gap-1.5"
-              style={{ boxShadow: '0 1px 10px rgba(37,99,235,0.3)' }}>
-              {submitting && <Loader2 size={11} className="animate-spin" />}
-              {submitting ? tr("Saving…") : initial ? tr("Save Changes") : tr("Create Article")}
+          <MarkdownEditor disabled={busy} value={draft.content} onChange={content => setDraft(previous => ({ ...previous, content }))} />
+          <label className="block space-y-1 text-xs text-ink-muted">
+            <span>{tr('Tags (comma-separated)')}</span>
+            <input disabled={busy} value={draft.tags} maxLength={10099} className={inputClass}
+              onChange={event => setDraft({ ...draft, tags: event.target.value })} />
+          </label>
+        </form> : article && <div className="space-y-4 break-words">
+          {article.content ? <div>{renderMarkdown(article.content)}</div> : <p className="text-sm text-ink-muted">{tr('No article content.')}</p>}
+          {article.tags.length > 0 && <ArticleTags tags={article.tags} />}
+        </div>}
+      </div>
+      {(writable || error) && <footer className="space-y-3 border-t border-edge-subtle p-4 sm:px-6">
+        {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+        {writable && <div className="flex flex-wrap items-center justify-end gap-2">
+          {editing ? <>
+            <button type="button" disabled={busy} className={buttonClass} onClick={cancelEdit}>{tr('Cancel')}</button>
+            <button type="submit" form="knowledge-article-form" disabled={busy} className={primaryClass}>
+              {busy ? tr('Saving…') : article ? tr('Save Changes') : tr('Create Article')}
             </button>
-          </div>
-        </div>
-      </div>
+          </> : mode === 'delete' ? <>
+            <p className="mr-auto text-sm">{tr('Delete “{{name}}”?', { name: article?.title })}</p>
+            <button type="button" disabled={busy} className={buttonClass} onClick={() => { setError(''); setMode('view') }}>{tr('Cancel')}</button>
+            <button type="button" disabled={busy} className="rounded-lg bg-red-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+              onClick={() => { if (remove) void run(remove, tr('Failed to delete article')) }}>{busy ? tr('Deleting…') : tr('Delete')}</button>
+          </> : <>
+            <button type="button" className={buttonClass + ' text-red-400'} onClick={() => setMode('delete')}>{tr('Delete')}</button>
+            <button type="button" className={primaryClass} onClick={() => { onEditing?.(true); setMode('edit') }}>{tr('Edit')}</button>
+          </>}
+        </div>}
+      </footer>}
     </div>
-  )
+  </div>
 }
-
-// ─── Article List Item ────────────────────────────────────────────────────────
-
-function ArticleItem({ article, selected, onClick, commands }: { article: KnowledgeArticle; selected: boolean; onClick: () => void; commands?: React.ReactNode }) {
-  useLocale()
-  return (
-    <button {...contextItem('knowledge', article.id, article.title, { open: tr('Open details') })} onClick={onClick}
-      className={`w-full flex items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-navy-700/50 ${selected ? 'bg-navy-700/70 border-l-2 border-l-blue-500' : 'border-l-2 border-l-transparent'}`}>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-1.5 mb-0.5">
-          {article.starred && <Star size={10} className="text-yellow-400 fill-yellow-400 flex-shrink-0" />}
-          <p className="text-xs font-semibold text-ink-primary truncate"><RecordIndex index={article.sortIndex} />{article.title}</p>
-        </div>
-        <span className={`inline-block text-[9px] font-mono px-1.5 py-0.5 rounded border ${catCls(article.category)} mb-1`}>{article.category}</span>
-        <p className="text-[10px] text-ink-muted font-mono">{article.updatedAt}</p>
-      </div>
-      {commands}
-    </button>
-  )
-}
-
-// ─── KnowledgeBase ────────────────────────────────────────────────────────────
 
 export default function KnowledgeBase() {
   useLocale()
   const { knowledgeArticles, isLoading, addKnowledge, updateKnowledge, deleteKnowledge, toggleStarKnowledge, canWrite } = useApp()
+  const { selectedId, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
+  const menu = useContextActions()
   const [query, setQuery] = useState('')
-  const [catFilter, setCatFilter] = useState<string>('All')
-  const [starOnly, setStarOnly] = useState(false)
-  const { selectedId, mobileDetailOpen, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
-  const [modal, setModal] = useState<{ open: boolean; initial?: KnowledgeArticle }>({ open: false })
+  const [category, setCategory] = useState('')
+  const [starred, setStarred] = useState(false)
+  const [sort, setSort] = useState('manual')
+  const [creating, setCreating] = useState(false)
+  const [editId, setEditId] = useState<string | null>(null)
+  const lang = locale()
+  const categories = [...new Set(knowledgeArticles.map(article => article.category).filter(Boolean))]
+    .sort((left, right) => left.localeCompare(right, lang))
+  const term = query.trim().toLocaleLowerCase(lang)
+  const visible = knowledgeArticles.filter(article =>
+    (!starred || article.starred) && (!category || category === article.category) &&
+    [article.title, article.category, article.content, ...article.tags].some(field => field.toLocaleLowerCase(lang).includes(term)))
+  if (sort === 'title') visible.sort((left, right) => left.title.localeCompare(right.title, lang))
+  if (sort === 'updated') visible.sort((left, right) => (Date.parse(right.updatedAt) || 0) - (Date.parse(left.updatedAt) || 0))
 
-  const categories = ['All', ...Array.from(new Set(knowledgeArticles.map(a => a.category)))]
+  const selected = knowledgeArticles.find(article => article.id === (editId ?? selectedId))
+  const open = (id: string, edit = false) => { setEditId(edit ? id : null); openRecord(id) }
+  const remove = async (id: string) => { await deleteKnowledge(id); removeRecord(id) }
+  const createAllowed = canWrite('knowledge')
 
-  const filtered = knowledgeArticles.filter(a =>
-    (!starOnly || a.starred) &&
-    (catFilter === 'All' || a.category === catFilter) &&
-    (a.title.toLowerCase().includes(query.toLowerCase()) ||
-     a.content.toLowerCase().includes(query.toLowerCase()) ||
-     a.tags.some(t => t.toLowerCase().includes(query.toLowerCase())))
-  )
-
-  const selected =
-  knowledgeArticles.find(a => a.id === selectedId)
-  ?? knowledgeArticles[0]
-  ?? null
-
-  const handleSave = async (data: Omit<KnowledgeArticle, 'id' | 'updatedAt'>) => {
-    if (modal.initial) {
-      await updateKnowledge({ ...modal.initial, ...data })
-    } else {
-      const before = new Set(knowledgeArticles.map(a => a.id))
-      await addKnowledge(data)
-      void before
-    }
-    setModal({ open: false })
-  }
-
-  const handleDelete = async (id: string) => {
-    await deleteKnowledge(id)
-    removeRecord(id)
-    setModal({ open: false })
-  }
-
-  const selectArticle = (a: KnowledgeArticle) => {
-    openRecord(a.id)
-  }
-
-  if (isLoading) {
-    return (
-      <div className="p-6 flex items-center justify-center h-64">
-        <Loader2 size={20} className="animate-spin text-ink-muted" />
+  return <section className="space-y-5">
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 className="workspace-title text-ink-primary">{tr('Knowledge Base')}</h1>
+        <p className="mt-0.5 text-xs text-ink-muted">{knowledgeArticles.length} {tr('articles')}</p>
       </div>
-    )
-  }
-
-  return (
-    <div className="flex flex-col">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between mb-5 gap-3 flex-shrink-0">
-        <div>
-          <h1 className="workspace-title text-ink-primary">{tr("Knowledge Base")}</h1>
-          <p className="text-xs text-ink-muted mt-0.5">{knowledgeArticles.length}  {tr("articles")}</p>
-        </div>
-        <button onClick={() => setModal({ open: true })}
-          className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 active:scale-95 text-white text-sm font-medium transition-all flex-shrink-0"
-          style={{ boxShadow: '0 1px 12px rgba(37,99,235,0.3)' }}>
-          <Plus size={14} />  {tr("New Article")} </button>
-      </div>
-
-      {/* Two-panel */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-5 gap-4 min-h-0">
-        {/* List panel */}
-        <div className={`lg:col-span-2 bg-navy-800 border border-edge-subtle rounded-xl flex flex-col overflow-hidden ${mobileDetailOpen ? 'hidden lg:flex' : 'flex'}`}>
-          {/* Search */}
-          <div className="px-4 py-3 border-b border-edge-subtle space-y-2">
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1">
-                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none" />
-                <input value={query} onChange={e => setQuery(e.target.value)} placeholder={tr("Search articles…")}
-                  className="w-full pl-7 pr-3 py-1.5 rounded-lg bg-navy-700 border border-edge-default text-ink-primary text-xs placeholder:text-ink-muted focus:border-blue-500 focus:outline-none transition-colors" />
-              </div>
-              <button onClick={() => setStarOnly(!starOnly)}
-                className={`p-1.5 rounded-lg border transition-colors ${starOnly ? 'bg-yellow-400/10 border-yellow-400/40 text-yellow-400' : 'border-edge-default text-ink-muted hover:text-ink-primary bg-navy-700'}`}>
-                <Star size={13} className={starOnly ? 'fill-yellow-400' : ''} />
-              </button>
-            </div>
-            {/* Category filter pills */}
-            <div className="flex gap-1 overflow-x-auto pb-1 scrollbar-none">
-              {categories.map(c => (
-                <button key={c} onClick={() => setCatFilter(c)}
-                  className={`flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] border transition-colors ${
-                    catFilter === c
-                      ? c === 'All' ? 'bg-blue-500/15 border-blue-500/40 text-blue-400' : catCls(c)
-                      : 'border-edge-default text-ink-muted bg-navy-700'
-                  }`}>
-                  {c}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Article list */}
-          <div className="flex-1 overflow-y-auto divide-y divide-edge-subtle">
-            {filtered.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full gap-3 py-16">
-                <BookOpen size={24} className="text-ink-muted opacity-30" />
-                <p className="text-sm text-ink-muted">{tr("No articles found")}</p>
-                <button onClick={() => setModal({ open: true })} className="text-xs text-blue-400 hover:text-blue-300 transition-colors">{tr("+ New Article")}</button>
-              </div>
-            ) : (
-              filtered.map(a => (
-                <ArticleItem key={a.id} article={a} selected={selectedId === a.id} onClick={() => selectArticle(a)}
-                  commands={canWrite('knowledge', a.id) && <>
-                    <ContextCommand label={tr("Edit")} run={() => setModal({ open: true, initial: a })} />
-                    <ContextDelete name={a.title} run={() => handleDelete(a.id)} />
-                    <ContextCommand label={tr(a.starred ? "Unstar" : "Star")} run={() => { void toggleStarKnowledge(a.id).catch(() => {}) }} />
-                  </>} />
-              ))
-            )}
-          </div>
-        </div>
-
-        {/* Article detail */}
-        <div className={`lg:col-span-3 ${mobileDetailOpen ? 'flex flex-col' : 'hidden lg:flex flex-col'}`}>
-          {mobileDetailOpen && (
-            <button onClick={closeRecord}
-              className="lg:hidden flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 mb-3 transition-colors flex-shrink-0">
-              <ArrowLeft size={14} />  {tr("Back to articles")} </button>
-          )}
-          {selected ? (
-            <div className="bg-navy-800 border border-edge-subtle rounded-xl overflow-hidden flex flex-col flex-1">
-              {/* Article header */}
-              <div className="px-5 py-4 border-b border-edge-subtle flex items-start justify-between gap-3">
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-semibold text-ink-primary"><RecordIndex index={selected.sortIndex} />{selected.title}</p>
-                  <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                    <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${catCls(selected.category)}`}>{selected.category}</span>
-                    <span className="text-[10px] font-mono text-ink-muted">{tr("Updated")} {selected.updatedAt}</span>
-                  </div>
-                </div>
-                <div className="flex gap-1 flex-shrink-0">
-                  <button onClick={() => toggleStarKnowledge(selected.id)}
-                    className={`p-1.5 rounded-md transition-colors hover:bg-navy-700 ${selected.starred ? 'text-yellow-400' : 'text-ink-muted hover:text-yellow-400'}`}>
-                    <Star size={13} className={selected.starred ? 'fill-yellow-400' : ''} />
-                  </button>
-                  <button onClick={() => setModal({ open: true, initial: selected })}
-                    className="p-1.5 rounded-md hover:bg-navy-700 text-ink-muted hover:text-ink-primary transition-colors">
-                    <Edit2 size={13} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Article content */}
-              <div className="flex-1 overflow-y-auto px-5 py-5">
-                {selected.content ? (
-                  <div className="space-y-0.5">{renderMarkdown(selected.content)}</div>
-                ) : (
-                  <p className="text-xs text-ink-muted italic">{tr("No content yet. Click edit to add content.")}</p>
-                )}
-              </div>
-
-              {/* Tags */}
-              {selected.tags.length > 0 && (
-                <div className="px-5 py-3 border-t border-edge-subtle flex items-center gap-1.5 flex-wrap">
-                  <Tag size={11} className="text-ink-muted" />
-                  {selected.tags.map(t => (
-                    <span key={t} className="text-[10px] text-ink-muted px-1.5 py-0.5 rounded-full bg-navy-700 border border-edge-subtle">{t}</span>
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="bg-navy-800 border border-edge-subtle rounded-xl flex items-center justify-center flex-1 min-h-[200px]">
-              <div className="text-center">
-                <BookOpen size={28} className="text-ink-muted mx-auto mb-2 opacity-30" />
-                <p className="text-sm text-ink-muted">{tr("Select an article to read")}</p>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {modal.open && (
-        <ArticleModal
-          initial={modal.initial}
-          onClose={() => setModal({ open: false })}
-          onSave={handleSave}
-          onDelete={modal.initial ? () => handleDelete(modal.initial!.id) : undefined}
-        />
-      )}
+      {createAllowed && <button type="button" className={primaryClass} onClick={() => setCreating(true)}><Plus size={16} aria-hidden="true" />{tr('New Article')}</button>}
+    </header>
+    <div className="grid gap-2 sm:flex sm:flex-wrap">
+      <label className="relative min-w-0 flex-1 sm:min-w-48">
+        <span className="sr-only">{tr('Search articles…')}</span>
+        <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
+        <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={tr('Search articles…')} className={inputClass + ' pl-9'} />
+      </label>
+      <select aria-label={tr('Category')} className={inputClass + ' sm:w-auto'} value={category} onChange={event => setCategory(event.target.value)}>
+        <option value="">{tr('All categories')}</option>
+        {categories.map(value => <option key={value} value={value}>{value}</option>)}
+      </select>
+      <select aria-label={tr('Sort by')} className={inputClass + ' sm:w-auto'} value={sort} onChange={event => setSort(event.target.value)}>
+        <option value="manual">{tr('Custom order')}</option>
+        <option value="updated">{tr('Recently updated')}</option>
+        <option value="title">{tr('Title')}</option>
+      </select>
+      <button type="button" className={buttonClass + ' inline-flex items-center justify-center gap-2'}
+        aria-pressed={starred} onClick={() => setStarred(!starred)}>
+        <Star size={15} aria-hidden="true" className={starred ? 'fill-yellow-400 text-yellow-400' : 'text-ink-muted'} />{tr('Starred')}
+      </button>
     </div>
-  )
+    {isLoading ? <div role="status" className="flex justify-center py-16 text-ink-muted">
+      <Loader2 size={20} aria-hidden="true" className="animate-spin" /><span className="sr-only">{tr('Loading…')}</span>
+    </div> : visible.length === 0 ? <div className="rounded-2xl border border-dashed border-edge-default p-12 text-center text-sm text-ink-muted">
+      <BookOpen size={28} aria-hidden="true" className="mx-auto mb-3" />{tr('No articles found')}
+    </div> : <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {visible.map(article => {
+        const writable = canWrite('knowledge', article.id)
+        const starLabel = tr(article.starred ? 'Unstar' : 'Star')
+        const toggleStar = () => { void toggleStarKnowledge(article.id).catch(() => {}) }
+        const deleteArticle = () => {
+          if (window.confirm(tr('Delete “{{name}}”?', { name: article.title }))) void remove(article.id).catch(() => {})
+        }
+        const resource = { resource: 'knowledge', id: article.id, name: article.title }
+        return <li key={article.id} {...contextItem(resource.resource, resource.id, resource.name)}
+          tabIndex={-1} className="relative min-w-0 overflow-hidden rounded-2xl border border-edge-subtle border-t-4 border-t-blue-400/40 bg-navy-800 p-4 hover:border-blue-500/40">
+          <h2 className="mb-2 flex items-center gap-2 pr-8 text-sm font-semibold text-ink-primary">
+            {article.starred && <Star size={13} aria-label={tr('Starred')} className="shrink-0 fill-yellow-400 text-yellow-400" />}
+            <button type="button" onClick={() => open(article.id)} aria-haspopup="dialog" data-context-action={tr('Open details')}
+              className="line-clamp-2 min-w-0 break-words text-left after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-blue-400">
+              <RecordIndex index={article.sortIndex} />{article.title}
+            </button>
+          </h2>
+          {article.category && <p className="mb-3 inline-block max-w-full truncate rounded-md border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 text-xs text-ink-secondary">{article.category}</p>}
+          <div className="mb-3 min-h-10 space-y-1 overflow-hidden">
+            {article.content.trim() ? renderMarkdownCompact(article.content, 3) : <p className="text-xs text-ink-muted">{tr('No article content.')}</p>}
+          </div>
+          <div className="space-y-2 text-xs text-ink-muted">
+            {article.tags.length > 0 && <ArticleTags tags={article.tags.slice(0, 5)} />}
+            <ArticleDate value={article.updatedAt} />
+          </div>
+          <button type="button" className="absolute right-2 top-2 rounded-lg p-2 text-ink-muted hover:bg-navy-700"
+            aria-label={tr('Article actions')} aria-haspopup="menu" onClick={event => menu(event, [
+              { label: tr('Open details'), run: () => open(article.id) },
+              ...(writable ? [
+                { label: tr('Edit'), run: () => open(article.id, true) },
+                { label: starLabel, run: toggleStar },
+                { label: tr('Delete'), run: deleteArticle, danger: true },
+              ] : []),
+            ], [resource])}>
+            <Ellipsis size={17} aria-hidden="true" />
+          </button>
+          {writable && <>
+            <ContextCommand label={tr('Edit')} run={() => open(article.id, true)} />
+            <ContextCommand label={starLabel} run={toggleStar} />
+            <ContextDelete name={article.title} run={() => remove(article.id)} />
+          </>}
+        </li>
+      })}
+    </ul>}
+    {creating && createAllowed ? <ArticleDialog key="new" startEditing writable close={() => setCreating(false)}
+      save={async data => { await addKnowledge(data); setCreating(false) }} />
+      : selected && <ArticleDialog key={selected.id} article={selected} startEditing={editId === selected.id}
+        writable={canWrite('knowledge', selected.id)} close={() => { setEditId(null); if (selectedId === selected.id) closeRecord() }}
+        onEditing={editing => setEditId(editing ? selected.id : null)}
+        save={data => updateKnowledge({ ...selected, ...data })} remove={() => remove(selected.id)} />}
+  </section>
 }
-import { useWorkspaceRecord } from '../lib/workspaceHistory'

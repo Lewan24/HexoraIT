@@ -1,4 +1,11 @@
 {
+  "Article actions": "Operacje na artykule",
+  "Custom order": "Własna kolejność",
+  "Discard unsaved article changes?": "Odrzucić niezapisane zmiany w artykule?",
+  "Enter an article title.": "Podaj tytuł artykułu.",
+  "No article content.": "Brak treści artykułu.",
+  "Recently updated": "Ostatnio aktualizowane",
+  "Use up to 100 tags of up to 100 characters each.": "Użyj maksymalnie 100 tagów, każdy do 100 znaków.",
   "Network projects": "Projekty sieci",
   "Keep network designs and plans as JSON files for this organization.": "Przechowuj projekty i plany sieci tej organizacji w plikach JSON.",
   "Open Network Architect": "Otwórz Network Architect",
