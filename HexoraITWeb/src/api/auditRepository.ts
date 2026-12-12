@@ -12,7 +12,9 @@ export interface AuditMaterial extends AuditMaterialInput {
   versionId?: string
   version?: number
   size?: number
+  author?: string
 }
+export interface AuditVersion { id: string; number: number; size: number; createdAt: string; author?: string }
 export interface AuditPasswordInput { password: string; confirmation?: string; understandsLoss?: boolean }
 
 const path = (org: string, audit: string) => `/organizations/${org}/audit-history/${audit}/repository`
@@ -43,9 +45,11 @@ export const auditRepositoryApi = {
     http.request<void>(path(org, audit) + '/materials/' + id, json('DELETE', token)),
   verify: (org: string, audit: string, token: string, id: string) =>
     http.request<{ valid: boolean; sha256: string }>(path(org, audit) + '/materials/' + id + '/verify', json('POST', token)),
-  preview: (org: string, audit: string, token: string, id: string, signal: AbortSignal) =>
-    http.response(path(org, audit) + '/materials/' + id + '/preview', { headers: headers(token), signal }),
-  download: (org: string, audit: string, token: string, id: string, data: { mode: string; auditPassword: string }, signal: AbortSignal) =>
+  versions: (org: string, audit: string, token: string, id: string, signal: AbortSignal) =>
+    http.request<AuditVersion[]>(path(org, audit) + '/materials/' + id + '/versions', { headers: headers(token), signal }),
+  preview: (org: string, audit: string, token: string, id: string, versionId: string | undefined, signal: AbortSignal) =>
+    http.response(path(org, audit) + '/materials/' + id + '/preview' + qs({ versionId }), { headers: headers(token), signal }),
+  download: (org: string, audit: string, token: string, id: string, data: { mode: string; auditPassword: string; versionId?: string }, signal: AbortSignal) =>
     http.response(path(org, audit) + '/materials/' + id + '/download', { ...json('POST', token, data), signal }),
   zip: (org: string, audit: string, token: string, data: {
     auditPassword: string; accountPassword: string; plaintext: boolean; confirmPlaintext: boolean;

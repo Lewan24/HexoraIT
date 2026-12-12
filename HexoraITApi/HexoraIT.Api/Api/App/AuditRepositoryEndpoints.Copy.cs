@@ -15,7 +15,7 @@ internal static partial class AuditRepositoryEndpoints
         AuditObjectStore store, IOptions<AuditRepositoryOptions> options, CancellationToken token)
     {
         if (!await AuthorizedAsync(orgId, auditId, true, user, db, token)) return Results.Forbid();
-        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token);
+        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token, requireWrite: true);
         if (access is null) return Locked();
         var row = await CurrentKeyAsync(db, access, token);
         if (row is null) return Locked();

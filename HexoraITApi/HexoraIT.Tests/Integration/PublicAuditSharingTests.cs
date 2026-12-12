@@ -50,13 +50,14 @@ public sealed class PublicAuditSharingTests
         {
             var database = new NpgsqlConnectionStringBuilder(admin) { Database = databaseName, Pooling = false }.ConnectionString;
             using var original = new SecurityWebApplicationFactory();
-            using var factory = original.WithWebHostBuilder(builder =>
+            var sessionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+            void ConfigureReplica(IWebHostBuilder builder)
             {
                 builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["AuditRepository:RootPath"] = root,
                     ["AuditRepository:Redis"] = Environment.GetEnvironmentVariable("HEXORA_AUDIT_TEST_REDIS"),
-                    ["AuditRepository:SessionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+                    ["AuditRepository:SessionKey"] = sessionKey,
                     ["AuditRepository:UnlockAttemptsPerWindow"] = "20",
                     ["AuditSharing:Enabled"] = "true",
                     ["AuditSharing:RequestsPerIpPerMinute"] = "100",
@@ -72,9 +73,12 @@ public sealed class PublicAuditSharingTests
                     services.AddDbContext<AppDbContext>(options => options.UseNpgsql(database));
                     services.AddTransient<IStartupFilter, PeerFixture>();
                 });
-            });
+            }
+            using var factory = original.WithWebHostBuilder(ConfigureReplica);
+            using var replica = original.WithWebHostBuilder(ConfigureReplica);
             using var owner = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
             using var recipient = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+            using var secondRecipient = replica.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
             const string accountPassword = "test account password for sharing 90";
             const string auditPassword = "test audit password for sharing 33";
             const string linkPassword = "separately generated link passphrase 44";
@@ -132,8 +136,10 @@ public sealed class PublicAuditSharingTests
             var (opened, metadata) = await Post(recipient, publicPath + "/info", new { code });
             opened.Should().Be(HttpStatusCode.OK);
             metadata.GetProperty("publicTitle").GetString().Should().Be("Public title");
-            var wrong = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ =>
-                Post(recipient, publicPath + "/authenticate", new { code, password = "wrong link credential for tests" })));
+            secondRecipient.DefaultRequestHeaders.Add("X-Test-Peer", "192.0.2.90");
+            secondRecipient.DefaultRequestHeaders.Add("X-Forwarded-For", "198.51.100.27");
+            var wrong = await Task.WhenAll(Enumerable.Range(0, 3).Select(attempt =>
+                Post(attempt == 1 ? secondRecipient : recipient, publicPath + "/authenticate", new { code, password = "wrong link credential for tests" })));
             wrong.Should().AllSatisfy(attempt => attempt.Status.Should().Be(HttpStatusCode.Forbidden));
             (await Post(recipient, publicPath + "/authenticate", new { code, password = linkPassword })).Status.Should().Be(HttpStatusCode.Forbidden);
             var independentCode = secondLink.GetProperty("code").GetString()!;
@@ -154,7 +160,8 @@ public sealed class PublicAuditSharingTests
             var (accepted, session) = await Post(recipient, publicPath + "/authenticate", new { code, password = linkPassword });
             accepted.Should().Be(HttpStatusCode.OK);
             recipient.DefaultRequestHeaders.Add("X-Public-Audit-Session", session.GetProperty("token").GetString());
-            var (listed, list) = await Post(recipient, publicPath + "/materials", new { });
+            secondRecipient.DefaultRequestHeaders.Add("X-Public-Audit-Session", session.GetProperty("token").GetString());
+            var (listed, list) = await Post(secondRecipient, publicPath + "/materials", new { });
             listed.Should().Be(HttpStatusCode.OK);
             var entry = list.GetProperty("items").EnumerateArray().Should().ContainSingle().Which;
             entry.GetProperty("name").GetString().Should().Be("delegated.txt");
@@ -163,8 +170,8 @@ public sealed class PublicAuditSharingTests
             var preview = await recipient.GetAsync(publicPath + $"/materials/{entryId}/preview");
             preview.StatusCode.Should().Be(HttpStatusCode.OK);
             preview.Headers.CacheControl!.NoStore.Should().BeTrue();
-            var downloads = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ =>
-                recipient.GetAsync(publicPath + $"/materials/{entryId}/download")));
+            var downloads = await Task.WhenAll(recipient.GetAsync(publicPath + $"/materials/{entryId}/download"),
+                secondRecipient.GetAsync(publicPath + $"/materials/{entryId}/download"));
             downloads.Select(response => response.StatusCode).Should().BeEquivalentTo([HttpStatusCode.OK, HttpStatusCode.Forbidden]);
 
             const string replacement = "replacement personal link secret 51";
@@ -172,6 +179,7 @@ public sealed class PublicAuditSharingTests
                 new { action = "change-password", previousPassword = linkPassword, newPassword = replacement, accountPassword });
             changed.StatusCode.Should().Be(HttpStatusCode.OK);
             (await Post(recipient, publicPath + "/materials", new { })).Status.Should().Be(HttpStatusCode.Forbidden);
+            (await Post(secondRecipient, publicPath + "/materials", new { })).Status.Should().Be(HttpStatusCode.Forbidden);
             recipient.DefaultRequestHeaders.Remove("X-Public-Audit-Session");
             (await Post(recipient, publicPath + "/authenticate", new { code, password = linkPassword })).Status.Should().Be(HttpStatusCode.Forbidden);
             var (reopened, changedSession) = await Post(recipient, publicPath + "/authenticate", new { code, password = replacement });

@@ -735,6 +735,9 @@ namespace HexoraITApi.Migrations
                     b.Property<Guid>("AuditId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("CanWrite")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 

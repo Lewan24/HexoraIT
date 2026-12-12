@@ -46,6 +46,7 @@ internal static partial class AuditRepositoryEndpoints
         group.MapPost("/extend", ExtendAsync).Produces<AuditSessionResult>();
         group.MapPost("/lock", LockAsync);
         group.MapGet("/materials", ListAsync).Produces<AuditMaterialDto[]>();
+        group.MapGet("/materials/{materialId:guid}/versions", ListVersionsAsync).Produces<AuditVersionDto[]>();
         group.MapPost("/folders", CreateFolderAsync).Produces<AuditMaterialDto>();
         group.MapPut("/materials/{materialId:guid}", ChangeMaterialAsync).Produces<AuditMaterialDto>();
         group.MapDelete("/materials/{materialId:guid}", DeleteAsync);
@@ -84,6 +85,8 @@ internal static partial class AuditRepositoryEndpoints
         if (!await cache.PermitUnlockAsync(auditId, user.UserId)) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         if (await db.AuditKeys.AnyAsync(a => a.AuditId == auditId, token)) return Results.Conflict();
 
+        using var permit = AuditKeys.TryBeginDerivation();
+        if (permit is null) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         db.AuditKeys.Add(keys.Create(auditId, input.Password!));
         try { await db.SaveChangesAsync(token); }
         catch (DbUpdateException)
@@ -104,9 +107,15 @@ internal static partial class AuditRepositoryEndpoints
         var row = await db.AuditKeys.AsNoTracking().SingleOrDefaultAsync(a => a.AuditId == auditId, token);
         if (row is null) return Results.Conflict("Configure the audit repository first.");
 
+        using var permit = AuditKeys.TryBeginDerivation();
+        if (permit is null) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         var key = AuditKeys.Unlock(row, input.Password!);
         if (key is null) return Results.BadRequest("The audit password is incorrect.");
-        try { return Results.Ok(await sessions.OpenAsync(auditId, user.UserId, login, row.Generation, key, token)); }
+        try
+        {
+            var canWrite = await AuthorizedAsync(orgId, auditId, true, user, db, token);
+            return Results.Ok(await sessions.OpenAsync(auditId, user.UserId, login, row.Generation, key, canWrite, token));
+        }
         finally { CryptographicOperations.ZeroMemory(key); }
     }
 

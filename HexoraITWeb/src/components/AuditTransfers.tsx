@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
-import { auditRepositoryApi as api, type AuditMaterial } from '../api/auditRepository'
-import { tr, useLocale } from '../i18n'
+import { auditRepositoryApi as api, type AuditMaterial, type AuditVersion } from '../api/auditRepository'
+import { locale, tr, useLocale } from '../i18n'
 import { renderMarkdown } from '../lib/markdown'
 import { useDialogFocus } from '../lib/useDialogFocus'
 import { saveTransfer } from '../lib/browserDownload'
@@ -35,7 +35,7 @@ export function AuditPreview({ org, audit, token, item, close, failed, succeeded
   useEffect(() => {
     const controller = new AbortController()
     let url: string | undefined
-    api.preview(org, audit, token, item.id, controller.signal).then(async response => {
+    api.preview(org, audit, token, item.id, item.versionId, controller.signal).then(async response => {
       const mime = response.headers.get('Content-Type') ?? ''
       if (mime.startsWith('text/plain')) {
         const text = await response.text()
@@ -55,7 +55,7 @@ export function AuditPreview({ org, audit, token, item, close, failed, succeeded
       }
     })
     return () => { controller.abort(); if (url) URL.revokeObjectURL(url) }
-  }, [org, audit, token, item.id, succeeded, failed])
+  }, [org, audit, token, item.id, item.versionId, succeeded, failed])
 
   return <Dialog title={item.name} close={close}>
     {message && <p role="alert" className="text-sm text-red-400">{message}</p>}
@@ -92,7 +92,7 @@ export function AuditDownload({ org, audit, token, item, selection, allowPlainZi
       const mode = value('mode')
       const name = item ? item.name + (mode === 'encrypted' ? '.hxaudit' : '') : 'audit.zip'
       const written = await saveTransfer(name, () => item
-        ? api.download(org, audit, token, item.id, { mode, auditPassword }, controller.signal)
+        ? api.download(org, audit, token, item.id, { mode, auditPassword, versionId: item.versionId }, controller.signal)
         : api.zip(org, audit, token, { auditPassword, accountPassword: value('accountPassword'),
           plaintext: plain, confirmPlaintext: data.has('confirmPlaintext'), includeManifest: data.has('manifest'),
           wholeRepository: selection.length === 0, materialIds: selection }, controller.signal), controller.signal)
@@ -212,4 +212,43 @@ export function AuditChangePassword({ org, audit, token, failed, succeeded }: Om
       <button type="submit" className={action}>{tr(busy ? 'Saving…' : 'Change audit password')}</button>
     </fieldset>
   </form>
+}
+
+export function AuditVersions({ org, audit, token, item, close, failed, succeeded, select, canDownload }: TransferProps & {
+  item: AuditMaterial; select: (mode: 'preview' | 'download', item: AuditMaterial) => void; canDownload: boolean
+}) {
+  useLocale()
+  const [versions, setVersions] = useState<AuditVersion[]>()
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    api.versions(org, audit, token, item.id, controller.signal).then(result => {
+      if (!controller.signal.aborted) { setVersions(result); succeeded() }
+    }).catch(failure => {
+      if (!controller.signal.aborted) { setError(tr('Versions could not be loaded.')); failed(failure) }
+    })
+    return () => controller.abort()
+  }, [org, audit, token, item.id, succeeded, failed])
+
+  return <Dialog title={tr('File versions') + ' · ' + item.name} close={close}>
+    {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+    {!versions && !error && <p role="status" className="text-sm text-ink-muted">{tr('Loading…')}</p>}
+    {versions?.length === 0 && <p className="text-sm text-ink-muted">{tr('No versions found.')}</p>}
+    <ol className="divide-y divide-edge-subtle">
+      {versions?.map(version => {
+        const selected = { ...item, versionId: version.id, version: version.number, size: version.size }
+        return <li key={version.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">{tr('Version')} {version.number}</p>
+            <p className="text-xs text-ink-muted"><time dateTime={version.createdAt}>{new Date(version.createdAt).toLocaleString(locale())}</time>
+              {' · '}{version.size.toLocaleString(locale())} B {version.author && <> · {version.author}</>}</p>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" className={action} onClick={() => select('preview', selected)}>{tr('Preview')}</button>
+            {canDownload && <button type="button" className={action} onClick={() => select('download', selected)}>{tr('Download')}</button>}
+          </div>
+        </li>
+      })}
+    </ol>
+  </Dialog>
 }

@@ -153,7 +153,7 @@ internal sealed class AuditShares(AppDbContext db, AuditSessionCache cache, Audi
 
     internal static AuditUnlockSession CacheRow(AuditShareSession row) => new()
     {
-        Id = row.Id, AuditId = row.LinkId, Generation = row.Generation, AbsoluteExpiry = row.ExpiresAt,
+        Id = row.Id, AuditId = row.LinkId, Generation = row.Generation, ExpiresAt = row.ExpiresAt, AbsoluteExpiry = row.ExpiresAt,
     };
 
     public async Task RevokeSessionsAsync(Guid linkId, CancellationToken token)

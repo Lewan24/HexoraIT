@@ -176,6 +176,7 @@ export const incidentsApi = {
 
 export const knowledgeApi = {
   getAll: (organizationId: string) => http.getAllPages<KnowledgeArticle>(`/knowledge${qs({ organizationId })}`),
+  get: (id: string) => http.get<KnowledgeArticle>(`/knowledge/${id}`),
   create: (organizationId: string, data: Omit<KnowledgeArticle, 'id' | 'updatedAt'>) =>
     http.post<KnowledgeArticle>(`/knowledge${qs({ organizationId })}`, data),
   update: (id: string, data: Omit<KnowledgeArticle, 'id' | 'updatedAt'>) => http.put<void>(`/knowledge/${id}`, data),

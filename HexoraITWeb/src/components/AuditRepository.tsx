@@ -4,7 +4,7 @@ import { auditRepositoryApi as api, type AuditMaterial, type AuditMaterialInput,
 import { ApiError } from '../api/errors'
 import { locale, tr, useLocale } from '../i18n'
 import AuditPasswordFields from './AuditPasswordFields'
-import { AuditChangePassword, AuditDownload, AuditImport, AuditPreview } from './AuditTransfers'
+import { AuditChangePassword, AuditDownload, AuditImport, AuditPreview, AuditVersions } from './AuditTransfers'
 import AuditSharingAdmin from './AuditSharingAdmin'
 
 const action = 'inline-flex items-center gap-2 rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
@@ -153,7 +153,7 @@ function Materials({ org, audit, token, writable, canDownload, canExport, allowP
   const [verified, setVerified] = useState<{ valid: boolean; sha256: string; name: string }>()
   const [selection, setSelection] = useState<string[]>([])
   const [transfer, setTransfer] = useState<
-    { type: 'preview' | 'download'; item: AuditMaterial } | { type: 'zip'; ids: string[] } | { type: 'import' }
+    { type: 'preview' | 'download' | 'versions'; item: AuditMaterial } | { type: 'zip'; ids: string[] } | { type: 'import' }
   >()
   const upload = useRef<AbortController | null>(null)
   const parent = trail.at(-1)?.id ?? null
@@ -312,8 +312,11 @@ function Materials({ org, audit, token, writable, canDownload, canExport, allowP
             <Folder size={17} aria-hidden="true" className="shrink-0" />{item.name}
           </button> : <p className="flex items-center gap-2 break-all"><FileText size={17} aria-hidden="true" className="shrink-0" />{item.name}</p>}
           <p className="mt-1 break-words text-xs text-ink-muted">
-            <time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleString(locale())}</time>
+            {tr('Created')} <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString(locale())}</time>
+            {' · '}{tr('Updated')} <time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleString(locale())}</time>
+            {item.author && <> · {item.author}</>}
             {!item.isFolder && <> · {Number(item.size ?? 0).toLocaleString(locale())} B · {tr('Encrypted')}</>}
+            {!item.isFolder && <> · {tr(kinds.find(([kind]) => kind === item.kind)?.[1] ?? 'Other')}</>}
             {item.description && <> · {item.description}</>}
           </p>
         </div>
@@ -327,6 +330,8 @@ function Materials({ org, audit, token, writable, canDownload, canExport, allowP
             {tr('Select')}
           </label>}
           {!item.isFolder && <button type="button" className={action} onClick={() => setTransfer({ type: 'preview', item })}>{tr('Preview')}</button>}
+          {!item.isFolder && item.version && item.version > 1 && <button type="button" className={action}
+            onClick={() => setTransfer({ type: 'versions', item })}>{tr('File versions')}</button>}
           {canDownload && !item.isFolder && <button type="button" className={action} onClick={() => setTransfer({ type: 'download', item })}>{tr('Download')}</button>}
           {!item.isFolder && <button type="button" className={action} disabled={busy || !!progress}
             onClick={() => void run(async () => setVerified({ ...await api.verify(org, audit, token, item.id), name: item.name }))}>{tr('Verify integrity')}</button>}
@@ -342,6 +347,9 @@ function Materials({ org, audit, token, writable, canDownload, canExport, allowP
     </ul>
     {transfer?.type === 'preview' && <AuditPreview org={org} audit={audit} token={token} item={transfer.item}
       close={() => setTransfer(undefined)} succeeded={onActivity} failed={onError} />}
+    {transfer?.type === 'versions' && <AuditVersions org={org} audit={audit} token={token} item={transfer.item}
+      close={() => setTransfer(undefined)} succeeded={onActivity} failed={onError} canDownload={canDownload}
+      select={(type, item) => setTransfer({ type, item })} />}
     {(transfer?.type === 'zip' || transfer?.type === 'download') && <AuditDownload org={org} audit={audit} token={token}
       item={transfer.type === 'download' ? transfer.item : undefined} selection={transfer.type === 'zip' ? transfer.ids : []}
       allowPlainZip={allowPlainZip} close={() => setTransfer(undefined)} succeeded={onActivity} failed={onError} />}

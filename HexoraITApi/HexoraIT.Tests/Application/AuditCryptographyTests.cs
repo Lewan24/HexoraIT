@@ -1,11 +1,42 @@
 using System.Security.Cryptography;
 using FluentAssertions;
 using HexoraITApi.Application.AuditRepository;
+using System.Text;
 
 namespace HexoraIT.Tests.Application;
 
 public sealed class AuditCryptographyTests
 {
+    [Fact]
+    public async Task ContainerCreatedByIndependentNodeCryptoImplementationCanBeRead()
+    {
+        // Generated with Node.js crypto AES-256-GCM and PBKDF2, using the documented byte layout.
+        const string fixture =
+            "SFhBVUVYUFQBAAknwAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fEjRWeBI0VniQq83vEjRWeIdlQyGHZUMhCf7cuodlQyEAAAAAAAAANwECAwQFBgcICQoLDG+0qVaOOQ7osPQBEyNRgTEFnJh18jSw47Bg+NB6G1+BXDgQIM/4C1TB/bytTOy7SEhYQVVESVQAARI0VngSNFZ4kKvN7xI0VniHZUMhh2VDIQn+3LqHZUMhERITFBUWFxgAEAAAAAAAAAAAADcAAAA3AaYxzPmBtekp0miuNtU6ZQt2VTiqDEviNFDFESEwGdgQpmvNxi+5nrl9t2zo16SufNOPNmIWtyK/P1lZfvX3OlPSr0fkxPcB";
+        await using var container = new MemoryStream(Convert.FromBase64String(fixture));
+        using var header = await AuditExportContainer.ReadHeaderAsync(container, "independent fixture passphrase 87", 1024, default);
+        await using var result = new MemoryStream();
+        await AuditCryptography.DecryptAsync(container, result, header.Key, header.Version, header.KeyId, header.Size, default);
+        Encoding.UTF8.GetString(result.ToArray()).Should().Be("Independent Node.js AES-GCM fixture for an audit file.\n");
+    }
+
+    [Fact]
+    public async Task LargeObjectUsesBoundedReadsAndOnlyCiphertextIsWrittenToDisk()
+    {
+        const long size = 96L * 1024 * 1024 + 19;
+        var path = Path.GetTempFileName();
+        await using var target = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 65536,
+            FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+        await using var input = new BoundedInput(size);
+        var key = RandomNumberGenerator.GetBytes(32);
+        var version = Guid.NewGuid();
+        var keyId = Guid.NewGuid();
+        var hash = await AuditCryptography.EncryptAsync(input, target, key, version, keyId, size, default);
+        input.MaxRead.Should().Be(1024 * 1024);
+        target.Position = 0;
+        (await AuditCryptography.DecryptAsync(target, Stream.Null, key, version, keyId, size, default)).Should().Equal(hash);
+    }
+
     [Fact]
     public async Task PortableContainerRoundTripsWithThePasswordAndRejectsTamperedHeader()
     {
@@ -97,5 +128,30 @@ public sealed class AuditCryptographyTests
         Assert.ThrowsAny<CryptographicException>(() => AuditCryptography.Unprotect(wrongKey, wrapped, context));
         Assert.ThrowsAny<CryptographicException>(() => AuditCryptography.Unprotect(key, wrapped, AuditCryptography.Context(1, audit, Guid.NewGuid(), id)));
         AuditCryptography.Unprotect(key, wrapped, context).Should().Equal(data);
+    }
+
+    private sealed class BoundedInput(long remaining) : Stream
+    {
+        public int MaxRead { get; private set; }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            MaxRead = Math.Max(MaxRead, buffer.Length);
+            if (buffer.Length > 1024 * 1024) throw new InvalidOperationException("Requested an unbounded plaintext read.");
+            var read = (int)Math.Min(remaining, buffer.Length);
+            buffer.Span[..read].Fill(0x5C);
+            remaining -= read;
+            return ValueTask.FromResult(read);
+        }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

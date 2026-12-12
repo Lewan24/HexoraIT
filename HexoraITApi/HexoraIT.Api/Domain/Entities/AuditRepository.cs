@@ -50,6 +50,7 @@ public sealed class AuditUnlockSession
     public Guid UserId { get; set; }
     public Guid LoginId { get; set; }
     public Guid Generation { get; set; }
+    public bool CanWrite { get; set; }
     public byte[] TokenHash { get; set; } = [];
     public DateTime CreatedAt { get; set; }
     public DateTime LastUsedAt { get; set; }

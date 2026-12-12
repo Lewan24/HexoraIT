@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text;
 using FluentAssertions;
 using HexoraITApi.Application;
 using HexoraITApi.Domain.Entities;
@@ -110,12 +111,24 @@ public sealed class OrganizationAuditEndpointsTests
             (await client.PostAsync(initialPath, invalid)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
         (await client.GetFromJsonAsync<JsonElement>(endpoint)).GetProperty("items").GetArrayLength().Should().Be(0);
 
-        using (var initial = Form("in-progress", "Audit sample", "draft.json", json))
+        using (var initial = Form("in-progress", "Audit sample"))
             (await client.PostAsync(initialPath, initial)).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        using (var retry = Form("in-progress", "Audit sample", "draft.json", json))
+        using (var retry = Form("in-progress", "Audit sample"))
             (await client.PostAsync(initialPath, retry)).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        using (var update = Form("completed", null, "final.pdf", pdf))
+        using (var refused = Form("completed", null, "final.pdf", pdf))
+            (await client.PostAsync($"{endpoint}/{audit}/updates/{Guid.NewGuid()}", refused)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        using (var update = Form("completed"))
             (await client.PostAsync($"{endpoint}/{audit}/updates/{Guid.NewGuid()}", update)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var bytes = Encoding.UTF8.GetBytes(json);
+            db.OrganizationAuditAttachments.Add(new OrganizationAuditAttachment
+            {
+                UpdateId = initialUpdate, FileName = "draft.json", Content = bytes, Size = bytes.Length,
+            });
+            await db.SaveChangesAsync();
+        }
 
         ActAs(OrgRole.ReadOnly);
         var index = (await client.GetFromJsonAsync<JsonElement>(endpoint)).GetProperty("items");

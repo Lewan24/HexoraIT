@@ -1,4 +1,9 @@
 {
+  "Estimated password strength": "Szacowana siła hasła",
+  "Version": "Wersja",
+  "File versions": "Wersje pliku",
+  "No versions found.": "Brak wersji pliku.",
+  "Versions could not be loaded.": "Nie udało się wczytać wersji pliku.",
   "Views": "Wyświetlenia",
   "Audit created": "Utworzono audyt",
   "Audit updated": "Zaktualizowano audyt",

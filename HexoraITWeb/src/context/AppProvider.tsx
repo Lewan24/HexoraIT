@@ -580,7 +580,8 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
 
   const updateKnowledge = useCallback(async (a: KnowledgeArticle) => {
     await guarded(() => knowledgeApi.update(a.id, a), 'Failed to update article')
-    setData(d => ({ ...d, knowledgeArticles: d.knowledgeArticles.map(x => x.id === a.id ? a : x) }))
+    const saved = await knowledgeApi.get(a.id).catch(() => ({ ...a, updatedAt: new Date().toISOString() }))
+    setData(d => ({ ...d, knowledgeArticles: d.knowledgeArticles.map(x => x.id === a.id ? saved : x) }))
     toast(tr("Article \"{{value1}}\" updated", { value1: a.title }))
   }, [guarded, toast])
 

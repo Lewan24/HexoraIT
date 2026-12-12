@@ -47,6 +47,8 @@ internal sealed class AuditJournalRetention(IServiceScopeFactory scopes, IOption
             """, token);
         await db.AuditShareEvents.Where(e => e.CreatedAt < cutoff).ExecuteDeleteAsync(token);
         await db.AuditShareDaily.Where(e => e.Day < aggregateCutoff).ExecuteDeleteAsync(token);
+        await db.AuditShareBlocks.Where(b => !b.Permanent && b.WindowEndsAt < cutoff &&
+            (b.BlockedUntil == null || b.BlockedUntil < cutoff)).ExecuteDeleteAsync(token);
         await transaction.CommitAsync(token);
     }
 }

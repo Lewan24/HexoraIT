@@ -10,8 +10,11 @@ W aplikacji jest wbudowana **Instrukcja obsługi**. Jej źródło zawiera szczeg
 
 1. W organizacji wybierz **Przeprowadź audyt**, a potem **Nowy audyt**. Przed utworzeniem projektu możesz otworzyć **Rozpoznanie firmy**, sprawdzić wstępną kwalifikację w Polsce, zakres i wykonawcę audytu. Studio prowadzi od zakresu i wywiadu przez pytania, dowody i ustalenia do raportu. Do audytu podstawowego możesz dodać przeglądy tematyczne oraz moduły NIS2 i ISO. Konfigurator planu jest dostępny w **Narzędziach szczegółowych**.
 2. Eksportuj projekt jako JSON, jeśli chcesz zachować kopię lub kontynuować pracę w innej przeglądarce. Raport możesz zapisać jako PDF przez okno drukowania przeglądarki.
-3. W **Historii audytów** dodaj wspólny wpis z datą audytu. Każda aktualizacja zapisuje status, autora i czas dodania. Możesz dodać notatkę i maksymalnie dwa pliki JSON lub PDF do 10 MiB każdy. Projekty Studio są zapisywane w pamięci przeglądarki. Pliki do historii dodaje się ręcznie.
-4. W aktualizacji istniejącego audytu ustaw status **Archiwalny**, aby przenieść wpis z głównej listy do **Pokaż archiwalne**. W archiwum można odczytać przebieg i pobrać załączniki. Ustawienie innego statusu przywraca wpis do głównej listy.
+3. W **Historii audytów** wybierz **Dodaj audyt** i zapisz zakres, terminy oraz status. Jeśli instalacja ma włączone repozytorium, ustaw niezależne hasło audytu. Utrata tego hasła uniemożliwia odzyskanie plików. Projekty Studio przechowuje przeglądarka, więc wyeksportowany plik dodaj ręcznie.
+4. W przestrzeni audytu otwórz **Pliki i dokumentacja**. Odblokuj repozytorium hasłem. W starszym audycie zainicjalizuj zabezpieczenia przed dodaniem materiału. Możesz tworzyć foldery, przesyłać wiele plików, sprawdzać integralność i przeglądać zapisane wersje. Z tej zakładki pobierzesz również załączniki historyczne.
+5. Przy pobieraniu pojedynczego materiału wybierz zaszyfrowany kontener lub odszyfrowany plik. Eksport ZIP domyślnie używa AES-256 i hasła audytu. Nazwy plików i folderów w ZIP mogą być widoczne. Przy eksporcie potwierdź również hasło konta.
+6. W **Udostępnianiu publicznym** właściciel może wybrać aktualne wersje plików, ustawić hasło linku, termin, dozwolone operacje oraz IP. Przekaż hasło osobnym kanałem. Odwołanie linku blokuje kolejne operacje. Odbiorcy zachowują wcześniej pobrane kopie.
+7. W **Historii aktywności** sprawdź operacje, ich wyniki i integralność łańcucha. Zakończenie lub przeniesienie audytu do archiwum zachowuje jego dokumentację. Zmiana statusu zamkniętego audytu wymaga odpowiedniego uprawnienia.
 
 [Instrukcja CyberAudit Studio](../HexoraITWeb/public/audit-studio/README.md)
 

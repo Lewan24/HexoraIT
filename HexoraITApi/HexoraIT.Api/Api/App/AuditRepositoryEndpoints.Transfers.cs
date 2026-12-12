@@ -82,7 +82,7 @@ internal static partial class AuditRepositoryEndpoints
         AuditObjectStore store, AuditSessionCache cache, IOptions<AuditRepositoryOptions> options, CancellationToken token)
     {
         if (!await AuthorizedAsync(orgId, auditId, true, user, db, token)) return Results.Forbid();
-        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token);
+        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token, requireWrite: true);
         if (access is null) return Locked();
 
         var request = context.Request;
@@ -191,15 +191,20 @@ internal static partial class AuditRepositoryEndpoints
         if (!await AuthorizedAsync(orgId, auditId, true, user, db, token) ||
             !await user.HasPermissionAsync(orgId, "audit-security", true, auditId)) return Results.Forbid();
         if (!AuditKeys.ValidPassword(request.NewPassword) || request.NewPassword != request.Confirmation ||
-            request.NewPassword == request.AuditPassword) return Results.BadRequest("Choose and confirm a different audit password.");
-        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token);
+            request.NewPassword == request.AuditPassword || request.NewPassword == request.AccountPassword)
+            return Results.BadRequest("Choose and confirm a different audit password.");
+        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token, requireWrite: true);
         if (access is null) return Locked();
         var failure = await ConfirmAsync(auditId, user.UserId, request.AuditPassword, request.AccountPassword,
             access, db, cache, hasher, token);
         if (failure is not null) return failure;
         var row = await CurrentKeyAsync(db, access, token);
         if (row is null) return Locked();
-        keys.Wrap(row, request.NewPassword!, access.Key);
+        using (var permit = AuditKeys.TryBeginDerivation())
+        {
+            if (permit is null) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            keys.Wrap(row, request.NewPassword!, access.Key);
+        }
         row.Generation = Guid.NewGuid();
         if (!await CommitAsync(row, db, token)) return ConcurrentChange();
         var stale = db.AuditUnlockSessions.Where(s => s.AuditId == auditId && s.Generation != row.Generation);
@@ -216,6 +221,8 @@ internal static partial class AuditRepositoryEndpoints
         if (!AuditKeys.ValidPassword(password) || hasher is not null && accountPassword is not { Length: > 0 and <= 1024 })
             return Results.BadRequest("Enter the required passwords.");
         if (!await cache.PermitUnlockAsync(auditId, userId)) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        using var permit = AuditKeys.TryBeginDerivation();
+        if (permit is null) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
         if (hasher is not null)
         {
             var account = await db.Users.Where(u => u.Id == userId).Select(u => new { u.PasswordHash, u.PasswordSalt }).SingleAsync(token);

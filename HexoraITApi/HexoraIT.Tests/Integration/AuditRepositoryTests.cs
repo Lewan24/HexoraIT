@@ -83,6 +83,9 @@ public sealed class AuditRepositoryTests
             (await UploadAsync(versionId)).StatusCode.Should().Be(HttpStatusCode.OK);
             var list = await client.GetFromJsonAsync<JsonElement>(path + "/materials?search=evidence");
             list.GetArrayLength().Should().Be(2);
+            var versions = await client.GetFromJsonAsync<JsonElement>(path + $"/materials/{fileId}/versions");
+            versions.EnumerateArray().Select(v => v.GetProperty("number").GetInt32()).Should().Equal(2, 1);
+            versions[1].GetProperty("id").GetGuid().Should().Be(versionId);
 
             var verified = await client.PostAsync(path + $"/materials/{fileId}/verify", null);
             (await verified.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("valid").GetBoolean().Should().BeTrue();
@@ -147,6 +150,12 @@ public sealed class AuditRepositoryTests
             (await decrypted.Content.ReadAsByteArrayAsync()).Should().Equal(plain);
 
             const string newPassword = "a newly selected audit password for tests";
+            var rejectedPasswordChange = await client.PostAsJsonAsync(path + "/change-password", new
+            {
+                auditPassword = password, accountPassword = "wrong account confirmation", newPassword, confirmation = newPassword,
+            });
+            rejectedPasswordChange.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await client.GetAsync(path + "/materials")).StatusCode.Should().Be(HttpStatusCode.OK);
             var changed = await client.PostAsJsonAsync(path + "/change-password", new
             {
                 auditPassword = password, accountPassword, newPassword, confirmation = newPassword,
@@ -157,6 +166,15 @@ public sealed class AuditRepositoryTests
             client.DefaultRequestHeaders.Remove("X-Audit-Session");
             client.DefaultRequestHeaders.Add("X-Audit-Session", await AuthenticateAsync(newPassword));
             (await client.GetAsync(path + "/materials")).StatusCode.Should().Be(HttpStatusCode.OK);
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                await db.AuditUnlockSessions.Where(s => s.AuditId == audit.Id)
+                    .ExecuteUpdateAsync(set => set.SetProperty(s => s.ExpiresAt, DateTime.UtcNow.AddMinutes(-1)));
+            }
+            (await client.GetAsync(path + "/materials")).StatusCode.Should().Be((HttpStatusCode)423);
+            client.DefaultRequestHeaders.Remove("X-Audit-Session");
+            client.DefaultRequestHeaders.Add("X-Audit-Session", await AuthenticateAsync(newPassword));
             (await client.PostAsync("/api/auth/logout", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
             (await client.GetAsync(path + "/materials")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 

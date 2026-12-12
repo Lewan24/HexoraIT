@@ -59,6 +59,8 @@ Compose ufa adresowi frontendu. Dla dodatkowego proxy, np. Nginx Proxy Manager, 
 
 Migracja `AddOrganizationAuditWorkspace` dodaje metadane cyklu życia i odtwarza bieżący status oraz daty z istniejących aktualizacji. Zachowuje identyfikatory, historię i załączniki. Nowy widok pobiera je z zakładki „Pliki i dokumentacja”. Załączniki historyczne pozostają w PostgreSQL, więc nadal obowiązuje dotychczasowa ochrona kopii tej bazy.
 
+Dawny endpoint aktualizacji audytu przyjmuje pola tekstowe. Nowe załączniki dodawaj przez szyfrowane repozytorium. Dotychczas zapisane materiały możesz skopiować do repozytorium po jego skonfigurowaniu. Kopiowanie pozostawia oryginalny wpis historyczny.
+
 Przed aktualizacją przetestuj migrację na kopii i porównaj liczbę audytów, aktualizacji i załączników. Otwórz przykładowy wpis z archiwum oraz pobierz istniejący załącznik. Wycofanie zmiany schematu usuwałoby nowe metadane. W razie problemu wstrzymaj zapisy i wybierz naprawę do przodu albo przywrócenie skoordynowanej kopii sprzed aktualizacji.
 
 Role niestandardowe mają osobne uprawnienie „Zamykanie i przywracanie audytów”. Nadaj je użytkownikom, którzy mają zamykać, archiwizować, anulować i ponownie edytować zamknięte audyty. Nadal muszą mieć prawo do zapisu audytu.
@@ -66,6 +68,8 @@ Role niestandardowe mają osobne uprawnienie „Zamykanie i przywracanie audytó
 ### Szyfrowane repozytoria audytów
 
 Ustaw na wszystkich instancjach API `AuditRepository__Redis` i `AuditRepository__SessionKey`. Użyj dedykowanego Redis w prywatnej sieci, z TLS i uwierzytelnianiem. Wyłącz AOF, RDB i kopie tego serwera. Dostarcz 32 losowe bajty w Base64 jako krótkotrwały klucz sesji, z mechanizmu zarządzania sekretami. Zmiana klucza wymaga ponownego odblokowania. Używaj wspólnego PostgreSQL i wspólnego wolumenu obiektów na wszystkich instancjach.
+
+W dostarczonym Compose parametry te pobierają wartości `HEXORAIT_AUDIT_REDIS` i `HEXORAIT_AUDIT_SESSION_KEY`. Globalny przełącznik `AuditSharing__Enabled` pobiera wartość `HEXORAIT_AUDIT_SHARING_ENABLED`. Pozostałe parametry API ustaw przez lokalne nadpisanie Compose.
 
 Domyślna ścieżka szyfrogramów to podkatalog `audit-objects` w magazynie plików. `AuditRepository__RootPath` może wskazywać oddzielny wolumen poza katalogiem publicznym. Uwzględnij ten wolumen i bazę w skoordynowanej kopii. Klucz sesyjny i Redis służą wyłącznie do odblokowań trwających w chwili awarii. Dane audytu wymagają hasła także po odtworzeniu kopii. Utrata hasła uniemożliwia odszyfrowanie.
 
@@ -77,6 +81,7 @@ Domyślna ścieżka szyfrogramów to podkatalog `audit-objects` w magazynie plik
 | `AuditRepository__MaxFileBytes` | 512 MiB na wersję |
 | `AuditRepository__MaxRepositoryBytes` | 10 GiB na audyt, łącznie z poprzednimi wersjami |
 | `AuditRepository__MaxItems` | 5000 plików i folderów w audycie |
+| `AuditRepository__MaxVersionsPerFile` | 100 wersji na plik |
 | `AuditRepository__ConcurrentTransfers` | 4 kosztowne transfery na instancję |
 | `AuditRepository__ConcurrentExports` | 2 eksporty ZIP na instancję |
 | `AuditRepository__AllowPlainZip` | Wyłączone |

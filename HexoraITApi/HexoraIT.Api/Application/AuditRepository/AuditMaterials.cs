@@ -9,7 +9,8 @@ namespace HexoraITApi.Application.AuditRepository;
 
 internal sealed record MaterialMetadata(string Name, string Description, string Kind);
 internal sealed record AuditMaterialDto(Guid Id, Guid? ParentId, bool IsFolder, string Name, string Description, string Kind,
-    DateTime CreatedAt, DateTime UpdatedAt, Guid CreatedBy, Guid? VersionId, int? Version, long? Size);
+    DateTime CreatedAt, DateTime UpdatedAt, Guid CreatedBy, Guid? VersionId, int? Version, long? Size, string? Author = null);
+internal sealed record AuditVersionDto(Guid Id, int Number, long Size, DateTime CreatedAt, string? Author);
 
 internal sealed class AuditMaterials(AppDbContext db, AuditObjectStore store)
 {

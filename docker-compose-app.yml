@@ -35,6 +35,9 @@ services:
       # you can create a volume and bind to it to store documents somewhere like on another server or something
       FileStorage__RootPath: /app/storage
       FileStorage__DataProtectionKeysPath: /app/data-protection-keys
+      AuditRepository__Redis: ${HEXORAIT_AUDIT_REDIS:-}
+      AuditRepository__SessionKey: ${HEXORAIT_AUDIT_SESSION_KEY:-}
+      AuditSharing__Enabled: ${HEXORAIT_AUDIT_SHARING_ENABLED:-false}
 
       # Optional bootstrap. The password is required only when this email is set
       # and the account does not exist yet; remove it after the first startup.

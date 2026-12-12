@@ -55,7 +55,12 @@ public static partial class OrganizationAuditEndpoints
         ApplyDetails(audit, input, now);
         audit.Updates.Add(await NewUpdateAsync(audit, Guid.NewGuid(), "", now, user, db, token));
         db.OrganizationAudits.Add(audit);
-        if (cache.Configured) db.AuditKeys.Add(keys.Create(audit.Id, input.AuditPassword!));
+        if (cache.Configured)
+        {
+            using var permit = AuditKeys.TryBeginDerivation();
+            if (permit is null) return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            db.AuditKeys.Add(keys.Create(audit.Id, input.AuditPassword!));
+        }
         try { await db.SaveChangesAsync(token); }
         catch (DbUpdateException)
         {

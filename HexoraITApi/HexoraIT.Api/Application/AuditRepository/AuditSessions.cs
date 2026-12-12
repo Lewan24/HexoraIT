@@ -21,8 +21,12 @@ internal sealed class AuditKeyLease(AuditUnlockSession session, byte[] key) : ID
 internal sealed class AuditSessionCache(IOptions<AuditRepositoryOptions> options) : IAsyncDisposable
 {
     private readonly Lazy<Task<ConnectionMultiplexer>> connection = new(() =>
-        ConnectionMultiplexer.ConnectAsync(options.Value.Redis ??
-            throw new InvalidOperationException("Audit session cache is unconfigured.")));
+    {
+        var config = ConfigurationOptions.Parse(options.Value.Redis ??
+            throw new InvalidOperationException("Audit session cache is unconfigured."));
+        config.AbortOnConnectFail = false;
+        return ConnectionMultiplexer.ConnectAsync(config);
+    });
 
     public bool Configured
     {
@@ -44,7 +48,7 @@ internal sealed class AuditSessionCache(IOptions<AuditRepositoryOptions> options
             var protectedKey = AuditCryptography.Protect(wrappingKey, key,
                 AuditCryptography.Context(4, row.AuditId, row.Id, row.Generation));
             var db = (await connection.Value).GetDatabase();
-            await db.StringSetAsync(CacheKey(row.Id), protectedKey, row.AbsoluteExpiry - DateTime.UtcNow);
+            await db.StringSetAsync(CacheKey(row.Id), protectedKey, row.ExpiresAt - DateTime.UtcNow);
         }
         finally { CryptographicOperations.ZeroMemory(wrappingKey); }
     }
@@ -69,6 +73,12 @@ internal sealed class AuditSessionCache(IOptions<AuditRepositoryOptions> options
         if (!Configured) return;
         try { await (await connection.Value).GetDatabase().KeyDeleteAsync(CacheKey(id)); }
         catch (RedisException) { /* PostgreSQL already invalidated the session; cache entries expire independently. */ }
+    }
+
+    public async Task ExtendExpiryAsync(Guid id, DateTime expires)
+    {
+        var redis = (await connection.Value).GetDatabase();
+        await redis.KeyExpireAsync(CacheKey(id), expires, ExpireWhen.GreaterThanCurrentExpiry);
     }
 
     public async Task<bool> PermitUnlockAsync(Guid auditId, Guid userId)
@@ -103,7 +113,7 @@ internal sealed class AuditSessions(AppDbContext db, AuditSessionCache cache, IO
         Guid.TryParse(context.User.FindFirst(JwtRegisteredClaimNames.Jti)?.Value, out login);
 
     public async Task<AuditSessionResult> OpenAsync(Guid auditId, Guid user, Guid login, Guid generation,
-        byte[] key, CancellationToken token)
+        byte[] key, bool canWrite, CancellationToken token)
     {
         var now = DateTime.UtcNow;
         var secret = NewToken();
@@ -111,6 +121,7 @@ internal sealed class AuditSessions(AppDbContext db, AuditSessionCache cache, IO
         var entry = new AuditUnlockSession
         {
             Id = Guid.NewGuid(), AuditId = auditId, UserId = user, LoginId = login, Generation = generation,
+            CanWrite = canWrite,
             TokenHash = secret.Hash, CreatedAt = now, LastUsedAt = now, AbsoluteExpiry = absolute,
             ExpiresAt = NextExpiry(now, absolute),
         };
@@ -121,7 +132,7 @@ internal sealed class AuditSessions(AppDbContext db, AuditSessionCache cache, IO
         return new(secret.Token, entry.ExpiresAt, absolute);
     }
 
-    public async Task<AuditKeyLease?> ReadAsync(Guid auditId, Guid user, HttpContext context, CancellationToken token)
+    public async Task<AuditKeyLease?> ReadAsync(Guid auditId, Guid user, HttpContext context, CancellationToken token, bool requireWrite = false)
     {
         if (!cache.Configured || !TryLogin(context, out var login) ||
             !TryTokenHash(context.Request.Headers["X-Audit-Session"].ToString(), out var hash)) return null;
@@ -129,6 +140,7 @@ internal sealed class AuditSessions(AppDbContext db, AuditSessionCache cache, IO
         var now = DateTime.UtcNow;
         var row = await db.AuditUnlockSessions.AsNoTracking().SingleOrDefaultAsync(s =>
             s.AuditId == auditId && s.UserId == user && s.LoginId == login && s.TokenHash == hash &&
+            (!requireWrite || s.CanWrite) &&
             s.ExpiresAt > now && s.AbsoluteExpiry > now && db.AuditKeys.Any(a => a.AuditId == auditId && a.Generation == s.Generation) &&
             !db.AuditRevokedLogins.Any(r => r.Id == login), token);
         if (row is null) return null;
@@ -146,15 +158,18 @@ internal sealed class AuditSessions(AppDbContext db, AuditSessionCache cache, IO
             s.ExpiresAt > now && s.AbsoluteExpiry > now && !db.AuditRevokedLogins.Any(r => r.Id == s.LoginId))
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.TokenHash, secret.Hash)
                 .SetProperty(s => s.LastUsedAt, now).SetProperty(s => s.ExpiresAt, next), token);
-        return changed == 1 ? new(secret.Token, next, row.AbsoluteExpiry) : null;
+        if (changed != 1) return null;
+        await cache.ExtendExpiryAsync(row.Id, next);
+        return new(secret.Token, next, row.AbsoluteExpiry);
     }
 
     public async Task TouchAsync(AuditUnlockSession row, CancellationToken token)
     {
         var now = DateTime.UtcNow;
         var next = NextExpiry(now, row.AbsoluteExpiry);
-        await db.AuditUnlockSessions.Where(s => s.Id == row.Id && s.TokenHash == row.TokenHash && s.ExpiresAt > now && s.ExpiresAt < next)
+        var changed = await db.AuditUnlockSessions.Where(s => s.Id == row.Id && s.TokenHash == row.TokenHash && s.ExpiresAt > now && s.ExpiresAt < next)
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.LastUsedAt, now).SetProperty(s => s.ExpiresAt, next), token);
+        if (changed == 1) await cache.ExtendExpiryAsync(row.Id, next);
     }
 
     public async Task LockAsync(Guid auditId, Guid user, Guid login, CancellationToken token)

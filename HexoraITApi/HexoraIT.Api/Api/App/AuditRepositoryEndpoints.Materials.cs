@@ -34,10 +34,11 @@ internal static partial class AuditRepositoryEndpoints
         {
             Material = m,
             Latest = m.Versions.OrderByDescending(v => v.Number).FirstOrDefault(),
+            Author = db.Users.Where(u => u.Id == m.CreatedBy).Select(u => u.DisplayName).FirstOrDefault(),
         }).ToListAsync(token);
         var term = search?.Trim();
         var rows = entries.Select(entry => AuditMaterials.ToDto(entry.Material,
-            AuditMaterials.ReadMetadata(entry.Material, row, access.Key), entry.Latest));
+            AuditMaterials.ReadMetadata(entry.Material, row, access.Key), entry.Latest) with { Author = entry.Author });
         if (!string.IsNullOrEmpty(term))
             rows = rows.Where(m => m.Name.Contains(term, StringComparison.OrdinalIgnoreCase) || m.Description.Contains(term, StringComparison.OrdinalIgnoreCase));
         var ordered = rows.OrderByDescending(m => m.IsFolder);
@@ -47,12 +48,28 @@ internal static partial class AuditRepositoryEndpoints
         return Results.Ok(result.ToArray());
     }
 
+    private static async Task<IResult> ListVersionsAsync(Guid orgId, Guid auditId, Guid materialId, ICurrentUserContext user,
+        HttpContext context, AppDbContext db, AuditSessions sessions, AuditMaterials materials, CancellationToken token)
+    {
+        if (!await AuthorizedAsync(orgId, auditId, false, user, db, token)) return Results.Forbid();
+        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token);
+        if (access is null) return Locked();
+        if (!await materials.Entries(auditId).AnyAsync(m => m.Id == materialId && !m.IsFolder, token))
+            return Results.NotFound();
+        var versions = await materials.Versions(auditId, materialId).AsNoTracking()
+            .OrderByDescending(v => v.Number).Take(1000)
+            .Select(v => new AuditVersionDto(v.Id, v.Number, v.Size, v.CreatedAt,
+                db.Users.Where(u => u.Id == v.CreatedBy).Select(u => u.DisplayName).FirstOrDefault())).ToArrayAsync(token);
+        await sessions.TouchAsync(access.Session, token);
+        return Results.Ok(versions);
+    }
+
     private static async Task<IResult> CreateFolderAsync(Guid orgId, Guid auditId, MaterialInput input,
         ICurrentUserContext user, HttpContext context, AppDbContext db, AuditSessions sessions, AuditMaterials materials,
         IOptions<AuditRepositoryOptions> options, CancellationToken token)
     {
         if (!await AuthorizedAsync(orgId, auditId, true, user, db, token)) return Results.Forbid();
-        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token);
+        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token, requireWrite: true);
         if (access is null) return Locked();
         var row = await CurrentKeyAsync(db, access, token);
         if (row is null) return Locked();
@@ -77,7 +94,7 @@ internal static partial class AuditRepositoryEndpoints
         CancellationToken token)
     {
         if (!await AuthorizedAsync(orgId, auditId, true, user, db, token)) return Results.Forbid();
-        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token);
+        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token, requireWrite: true);
         if (access is null) return Locked();
         var row = await CurrentKeyAsync(db, access, token);
         if (row is null) return Locked();
@@ -106,7 +123,7 @@ internal static partial class AuditRepositoryEndpoints
         IOptions<AuditRepositoryOptions> options, CancellationToken token)
     {
         if (!await AuthorizedAsync(orgId, auditId, true, user, db, token)) return Results.Forbid();
-        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token);
+        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token, requireWrite: true);
         if (access is null) return Locked();
         var row = await CurrentKeyAsync(db, access, token);
         if (row is null) return Locked();
@@ -130,6 +147,8 @@ internal static partial class AuditRepositoryEndpoints
         {
             if (item.IsFolder) return Results.Conflict("A folder with this name already exists.");
             previous = await materials.Versions(auditId, item.Id).OrderByDescending(v => v.Number).FirstOrDefaultAsync(token);
+            if (previous?.Number >= Math.Clamp(options.Value.MaxVersionsPerFile, 1, 1000))
+                return Results.Conflict("The audit file version limit was reached.");
             if (previous is null || details.ExpectedVersion != previous.Id)
                 return Results.Conflict(new { Message = "Confirm creation of a new version.", CurrentVersion = previous?.Id });
         }
@@ -170,7 +189,7 @@ internal static partial class AuditRepositoryEndpoints
         CancellationToken token)
     {
         if (!await AuthorizedAsync(orgId, auditId, true, user, db, token)) return Results.Forbid();
-        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token);
+        using var access = await sessions.ReadAsync(auditId, user.UserId, context, token, requireWrite: true);
         if (access is null) return Locked();
         var row = await CurrentKeyAsync(db, access, token);
         if (row is null) return Locked();

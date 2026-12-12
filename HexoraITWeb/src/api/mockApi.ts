@@ -803,8 +803,9 @@ async function request<T>(
         const status = rawBody.get('status')
         const files = rawBody.getAll('files')
         if ((status !== 'planned' && status !== 'in-progress' && status !== 'paused' && status !== 'completed' &&
-          status !== 'archived' && status !== 'cancelled') || note.length > 4000 || files.length > 2)
-          throw new ApiError(400, 'Invalid audit status, note or attachment count.')
+          status !== 'archived' && status !== 'cancelled') || note.length > 4000)
+          throw new ApiError(400, 'Invalid audit status or note.')
+        if (files.length > 0) throw new ApiError(400, 'Use the encrypted audit repository for new attachments.')
         if (rawBody.has('revision') && (!audit || rawBody.get('revision') !== details(audit).revision))
           throw new ApiError(409, 'The audit changed. Reload it and retry.')
         if (rawBody.has('title') && status === 'archived') throw new ApiError(400, 'Archive an existing audit.')
@@ -812,23 +813,10 @@ async function request<T>(
         if (!audit && (!title || title.length > 160 || !/^\d{4}-\d{2}-\d{2}$/.test(auditDate)))
           throw new ApiError(400, 'Enter a valid audit title and date.')
         if (audit && title) throw new ApiError(409, 'Audit already exists.')
-        const attachments = []
-        for (const file of files) {
-          if (!(file instanceof File) || !/\.(pdf|json)$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024)
-            throw new ApiError(400, 'Attach a non-empty JSON or PDF file up to 10 MB.')
-          if (/\.json$/i.test(file.name)) {
-            try { JSON.parse(await file.text()) } catch { throw new ApiError(400, 'The JSON attachment is invalid.') }
-          } else if ((await file.slice(0, 5).text()) !== '%PDF-') {
-            throw new ApiError(400, 'The PDF attachment is invalid.')
-          }
-          const attachmentId = id()
-          state.fileContents[attachmentId] = await dataUrl(file)
-          attachments.push({ id: attachmentId, fileName: file.name, size: file.size })
-        }
         const entry = audit ?? { id: auditId, organizationId: orgId, title, auditDate, status, updates: [] }
         if (!audit) (state.organizationAudits ??= []).push(entry)
         Object.assign(entry, { status, revision: id(), updatedAt: now() })
-        entry.updates.unshift({ id: itemId, authorId: user.id, author: user.displayName, createdAt: now(), status, note, attachments })
+        entry.updates.unshift({ id: itemId, authorId: user.id, author: user.displayName, createdAt: now(), status, note, attachments: [] })
         writeState(state)
         return undefined as T
       }

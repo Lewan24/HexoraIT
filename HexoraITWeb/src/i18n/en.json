@@ -1,4 +1,9 @@
 {
+  "Estimated password strength": "Estimated password strength",
+  "Version": "Version",
+  "File versions": "File versions",
+  "No versions found.": "No versions found.",
+  "Versions could not be loaded.": "Versions could not be loaded.",
   "Views": "Views",
   "Audit created": "Audit created",
   "Audit updated": "Audit updated",

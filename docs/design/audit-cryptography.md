@@ -22,7 +22,7 @@ SHA-256 jest liczony przed zaszyfrowaniem każdego chunka i zapisany razem z wer
 
 ## Sesje i odtwarzanie
 
-PostgreSQL przechowuje hash losowego tokena, identyfikator audytu, użytkownika i sesji logowania oraz datę ważności. Redis przechowuje tylko tymczasowo zaszyfrowany AMK. Operacje sprawdzają członkostwo i bieżące uprawnienia. Zablokowanie lub wylogowanie unieważniają dostęp w PostgreSQL przed sprzątaniem wpisów Redis. Ponowne odblokowanie wymaga hasła. Kopia bazy i magazynu szyfrogramów umożliwia odtworzenie po awarii, gdy użytkownik nadal zna hasło.
+PostgreSQL przechowuje hash losowego tokena, identyfikator audytu, użytkownika i sesji logowania, zakres zapisu oraz datę ważności. Redis przechowuje tylko tymczasowo zaszyfrowany AMK i stosuje wygaśnięcie zgodne z oknem nieaktywności. Operacje sprawdzają członkostwo i bieżące uprawnienia. Zablokowanie lub wylogowanie unieważniają dostęp w PostgreSQL przed sprzątaniem wpisów Redis. Ponowne odblokowanie wymaga hasła. Kopia bazy i magazynu szyfrogramów umożliwia odtworzenie po awarii, gdy użytkownik nadal zna hasło.
 
 Początkowy przegląd wdrożeniowy powinien objąć poprawność kontraktu kryptograficznego, obsługę błędów zapisu, topologię proxy, konfigurację Redis bez trwałości oraz zachowanie aplikacji przy odtwarzaniu kopii. Szczegóły ustawień znajdują się w [instrukcji wdrożenia](../deployment.md#szyfrowane-repozytoria-audytów).
 

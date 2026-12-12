@@ -1,11 +1,12 @@
 using System.Globalization;
-using System.Text.Json;
 using HexoraITApi.Application;
 using HexoraITApi.Application.AuditRepository;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Net.Http.Headers;
 using Microsoft.EntityFrameworkCore;
 
 namespace HexoraITApi.Api.App;
@@ -16,9 +17,7 @@ public static partial class OrganizationAuditEndpoints
     private const string Lifecycle = "audit-lifecycle";
     private const string ArchivedStatus = "archived";
     private const int PageSize = 25;
-    private const int MaxFileBytes = 10 * 1024 * 1024;
-    private const int MaxFiles = 2;
-    private const int MaxRequestBytes = MaxFiles * MaxFileBytes + 64 * 1024;
+    private const int MaxRequestBytes = 64 * 1024;
 
     public static void MapOrganizationAuditEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -97,21 +96,19 @@ public static partial class OrganizationAuditEndpoints
         var audit = await db.OrganizationAudits.SingleOrDefaultAsync(a => a.Id == auditId && a.OrganizationId == organizationId, token);
         if (await WasSavedAsync()) return Results.NoContent();
 
-        IFormCollection form;
-        try { form = await request.ReadFormAsync(token); }
-        catch (InvalidDataException) { return Results.BadRequest("Invalid audit update form."); }
+        Dictionary<string, string> form;
+        try { form = await ReadLegacyFieldsAsync(request, token); }
+        catch (InvalidDataException error) { return Results.BadRequest(error.Message); }
 
-        var title = form["title"].ToString().Trim();
-        var note = form["note"].ToString().Trim();
-        var status = form["status"].ToString();
+        var title = (form.GetValueOrDefault("title") ?? "").Trim();
+        var note = (form.GetValueOrDefault("note") ?? "").Trim();
+        var status = form.GetValueOrDefault("status");
         if (status is not ("planned" or "in-progress" or "paused" or "completed" or ArchivedStatus or "cancelled") ||
-            note.Length > 4000 || form.Files.Count > MaxFiles)
-            return Results.BadRequest("Invalid audit status, note or attachment count.");
+            note.Length > 4000)
+            return Results.BadRequest("Invalid audit status or note.");
         if (form.TryGetValue("revision", out var version) &&
             (!Guid.TryParse(version, out var expectedRevision) || audit?.Revision != expectedRevision))
             return Results.Conflict("The audit changed. Reload it and retry.");
-        if ((cache.Configured || audit?.CreatedById is not null) && form.Files.Count > 0)
-            return Results.BadRequest("Use the audit repository for new attachments.");
         if (cache.Configured && form.ContainsKey("title")) return Results.BadRequest("Use the audit workspace to create an audit.");
         if ((IsClosed(status) || audit is not null && IsClosed(audit.Status)) &&
             !await user.HasPermissionAsync(organizationId, Lifecycle, true, auditId)) return Results.Forbid();
@@ -119,7 +116,7 @@ public static partial class OrganizationAuditEndpoints
         if (form.ContainsKey("title"))
         {
             if (status == ArchivedStatus) return Results.BadRequest("Archive an existing audit.");
-            if (title.Length is < 1 or > 160 || !DateOnly.TryParseExact(form["auditDate"], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var auditDate))
+            if (title.Length is < 1 or > 160 || !DateOnly.TryParseExact(form.GetValueOrDefault("auditDate"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var auditDate))
                 return Results.BadRequest("Enter a valid audit title and date.");
             if (audit is not null) return Results.Conflict();
             audit = new OrganizationAudit { Id = auditId, OrganizationId = organizationId, Title = title, AuditDate = auditDate };
@@ -137,14 +134,6 @@ public static partial class OrganizationAuditEndpoints
         audit.CreatedAt ??= now;
         var update = await NewUpdateAsync(audit, updateId, note, now, user, db, token);
 
-        try
-        {
-            foreach (var file in form.Files)
-                update.Attachments.Add(await ReadAttachmentAsync(file, token));
-        }
-        catch (InvalidDataException error) { return Results.BadRequest(error.Message); }
-        catch (JsonException) { return Results.BadRequest("The JSON attachment is invalid."); }
-
         db.OrganizationAuditUpdates.Add(update);
         try { await db.SaveChangesAsync(token); }
         catch (DbUpdateConcurrencyException) { if (!await WasSavedAsync()) return Results.Conflict("The audit changed. Reload it and retry."); }
@@ -159,26 +148,38 @@ public static partial class OrganizationAuditEndpoints
             u.Id == updateId && u.AuditId == auditId && u.Audit.OrganizationId == organizationId && u.AuthorId == user.UserId, token);
     }
 
-    private static async Task<OrganizationAuditAttachment> ReadAttachmentAsync(IFormFile file, CancellationToken token)
+    private static async Task<Dictionary<string, string>> ReadLegacyFieldsAsync(HttpRequest request, CancellationToken token)
     {
-        var name = FileUploadSecurity.NormalizeFileName(file.FileName);
-        var extension = Path.GetExtension(name).ToLowerInvariant();
-        if (extension is not (".pdf" or ".json") || file.Length is <= 0 or > MaxFileBytes)
-            throw new InvalidDataException("Attach a non-empty JSON or PDF file up to 10 MB.");
-
-        var content = new byte[(int)file.Length];
-        await using var stream = file.OpenReadStream();
-        await stream.ReadExactlyAsync(content, token);
-        if (extension == ".pdf" && !content.AsSpan().StartsWith("%PDF-"u8))
-            throw new InvalidDataException("The PDF attachment is invalid.");
-        if (extension == ".json")
+        if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var type))
+            throw new InvalidDataException("Invalid audit update form.");
+        if (type.MediaType.Equals("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
         {
-            var json = content.AsMemory();
-            if (json.Span.StartsWith(new byte[] { 0xEF, 0xBB, 0xBF })) json = json[3..];
-            using var document = JsonDocument.Parse(json);
+            var form = await request.ReadFormAsync(token);
+            return form.ToDictionary(field => field.Key, field => field.Value.ToString(), StringComparer.OrdinalIgnoreCase);
         }
+        var boundary = HeaderUtilities.RemoveQuotes(type.Boundary).Value;
+        if (boundary is null || boundary.Length is 0 or > 128)
+            throw new InvalidDataException("Invalid audit update form.");
 
-        return new OrganizationAuditAttachment { FileName = name, Content = content, Size = content.Length };
+        var reader = new MultipartReader(boundary, request.Body)
+        {
+            BodyLengthLimit = 20000, HeadersLengthLimit = 4096, HeadersCountLimit = 8,
+        };
+        var fields = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        while (await reader.ReadNextSectionAsync(token) is { } section)
+        {
+            if (!ContentDispositionHeaderValue.TryParse(section.ContentDisposition, out var disposition) ||
+                !disposition.DispositionType.Equals("form-data", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Invalid audit update form.");
+            if (disposition.FileName.HasValue || disposition.FileNameStar.HasValue)
+                throw new InvalidDataException("Use the encrypted audit repository for new attachments.");
+            var name = HeaderUtilities.RemoveQuotes(disposition.Name).Value;
+            if (name is null || fields.Count >= 8 || fields.ContainsKey(name))
+                throw new InvalidDataException("Invalid audit update form.");
+            using var field = new StreamReader(section.Body);
+            fields.Add(name, await field.ReadToEndAsync(token));
+        }
+        return fields;
     }
 
     private static async Task<IResult> DownloadAsync(Guid organizationId, Guid auditId, Guid attachmentId,

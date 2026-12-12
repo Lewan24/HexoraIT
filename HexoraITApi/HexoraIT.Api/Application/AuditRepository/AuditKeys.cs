@@ -6,6 +6,9 @@ namespace HexoraITApi.Application.AuditRepository;
 
 internal sealed class AuditKeys(IOptions<AuditRepositoryOptions> options)
 {
+    private static readonly SemaphoreSlim Derivations = new(4);
+    internal static IDisposable? TryBeginDerivation() => Derivations.Wait(0) ? new DerivationPermit() : null;
+
     internal static bool ValidPassword(string? password) =>
         password is { Length: >= 16 and <= 1024 } && !string.IsNullOrWhiteSpace(password);
 
@@ -43,4 +46,9 @@ internal sealed class AuditKeys(IOptions<AuditRepositoryOptions> options)
     }
 
     private static byte[] Context(AuditKey row) => AuditCryptography.Context(1, row.AuditId, row.AuditId, row.KeyId);
+
+    private sealed class DerivationPermit : IDisposable
+    {
+        public void Dispose() => Derivations.Release();
+    }
 }
