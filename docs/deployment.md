@@ -63,6 +63,24 @@ Przed aktualizacją przetestuj migrację na kopii i porównaj liczbę audytów, 
 
 Role niestandardowe mają osobne uprawnienie „Zamykanie i przywracanie audytów”. Nadaj je użytkownikom, którzy mają zamykać, archiwizować, anulować i ponownie edytować zamknięte audyty. Nadal muszą mieć prawo do zapisu audytu.
 
+### Szyfrowane repozytoria audytów
+
+Ustaw na wszystkich instancjach API `AuditRepository__Redis` i `AuditRepository__SessionKey`. Użyj dedykowanego Redis w prywatnej sieci, z TLS i uwierzytelnianiem. Wyłącz AOF, RDB i kopie tego serwera. Dostarcz 32 losowe bajty w Base64 jako krótkotrwały klucz sesji, z mechanizmu zarządzania sekretami. Zmiana klucza wymaga ponownego odblokowania. Używaj wspólnego PostgreSQL i wspólnego wolumenu obiektów na wszystkich instancjach.
+
+Domyślna ścieżka szyfrogramów to podkatalog `audit-objects` w magazynie plików. `AuditRepository__RootPath` może wskazywać oddzielny wolumen poza katalogiem publicznym. Uwzględnij ten wolumen i bazę w skoordynowanej kopii. Klucz sesyjny i Redis służą wyłącznie do odblokowań trwających w chwili awarii. Dane audytu wymagają hasła także po odtworzeniu kopii. Utrata hasła uniemożliwia odszyfrowanie.
+
+| Zmienna | Wartość domyślna |
+| --- | --- |
+| `AuditRepository__IdleMinutes` | 15 minut nieaktywności |
+| `AuditRepository__MaxMinutes` | 60 minut od odblokowania |
+| `AuditRepository__KdfIterations` | 600 000 iteracji PBKDF2-HMAC-SHA-256 |
+| `AuditRepository__MaxFileBytes` | 512 MiB na wersję |
+| `AuditRepository__MaxRepositoryBytes` | 10 GiB na audyt, łącznie z poprzednimi wersjami |
+| `AuditRepository__MaxItems` | 5000 plików i folderów w audycie |
+| `AuditRepository__ConcurrentTransfers` | 4 kosztowne transfery na instancję |
+
+Przy włączonym repozytorium nowy audyt wymaga hasła przy tworzeniu. Starszy audyt wymaga inicjalizacji przed dodaniem materiału. Uprawnienie „Pliki audytu” jest odrębne od dostępu do historii audytu. Sprawdź na kopii lokalnej odblokowanie, rotację tokenu, przejście żądania między instancjami API, odmowę po wylogowaniu i brak jawnych plików w katalogach tymczasowych proxy oraz aplikacji. W razie użycia dodatkowego proxy wyłącz buforowanie treści żądań ścieżki repozytorium.
+
 ### Klucze sejfu haseł
 
 Data Protection rotuje klucze automatycznie. Zachowuj cały zestaw plików, także wygasłe klucze. Po zmianie kontenera, katalogu projektu Compose albo nazwy stosu sprawdź, czy API nadal używa tego samego fizycznego wolumenu i bazy. Polecenie poniżej pokazuje źródło i punkt montowania każdego wolumenu, bez wypisywania sekretów.

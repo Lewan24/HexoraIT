@@ -1,0 +1,51 @@
+import { http, qs } from './http'
+
+export interface RepositoryState { available: boolean; initialized: boolean; usedBytes?: number; itemCount?: number }
+export interface RepositorySession { token: string; expiresAt: string; absoluteExpiry: string }
+export interface AuditMaterialInput { name: string; description?: string; kind?: string; parentId?: string | null; expectedVersion?: string }
+export interface AuditMaterial extends AuditMaterialInput {
+  id: string
+  isFolder: boolean
+  createdBy: string
+  createdAt: string
+  updatedAt: string
+  versionId?: string
+  version?: number
+  size?: number
+}
+export interface AuditPasswordInput { password: string; confirmation?: string; understandsLoss?: boolean }
+
+const path = (org: string, audit: string) => `/organizations/${org}/audit-history/${audit}/repository`
+const headers = (token: string) => ({ 'X-Audit-Session': token })
+const json = (method: string, token: string, value?: unknown) => ({
+  method, headers: headers(token), body: value === undefined ? undefined : JSON.stringify(value),
+})
+
+export const auditRepositoryApi = {
+  state: (org: string, audit: string) => http.get<RepositoryState>(path(org, audit) + '/state'),
+  initialize: (org: string, audit: string, data: AuditPasswordInput) => http.post<void>(path(org, audit) + '/initialize', data),
+  unlock: (org: string, audit: string, data: AuditPasswordInput) => http.post<RepositorySession>(path(org, audit) + '/unlock', data),
+  extend: (org: string, audit: string, token: string) => http.request<RepositorySession>(path(org, audit) + '/extend', json('POST', token)),
+  lock: (org: string, audit: string, token: string) => http.request<void>(path(org, audit) + '/lock', json('POST', token)),
+  list: (org: string, audit: string, token: string, parent: string | null, search: string, sort: string, signal: AbortSignal) =>
+    http.request<AuditMaterial[]>(path(org, audit) + '/materials' + qs({ parent, search, sort }), { headers: headers(token), signal }),
+  folders: (org: string, audit: string, token: string) =>
+    http.request<AuditMaterial[]>(path(org, audit) + '/materials?folders=true', { headers: headers(token) }),
+  folder: (org: string, audit: string, token: string, value: AuditMaterialInput) =>
+    http.request<AuditMaterial>(path(org, audit) + '/folders', json('POST', token, value)),
+  update: (org: string, audit: string, token: string, id: string, value: AuditMaterialInput) =>
+    http.request<AuditMaterial>(path(org, audit) + '/materials/' + id, json('PUT', token, value)),
+  copy: (org: string, audit: string, token: string, id: string, value: AuditMaterialInput) =>
+    http.request<AuditMaterial>(path(org, audit) + '/materials/' + id + '/copy', json('POST', token, value)),
+  remove: (org: string, audit: string, token: string, id: string) =>
+    http.request<void>(path(org, audit) + '/materials/' + id, json('DELETE', token)),
+  verify: (org: string, audit: string, token: string, id: string) =>
+    http.request<{ valid: boolean; sha256: string }>(path(org, audit) + '/materials/' + id + '/verify', json('POST', token)),
+  upload: (org: string, audit: string, token: string, file: File, value: AuditMaterialInput, signal: AbortSignal) => {
+    const bytes = new TextEncoder().encode(JSON.stringify(value))
+    const encoded = btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    return http.request<AuditMaterial>(path(org, audit) + '/upload', {
+      method: 'POST', headers: { ...headers(token), 'Content-Type': 'application/octet-stream', 'X-Audit-Material': encoded }, body: file, signal,
+    })
+  },
+}

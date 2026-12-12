@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using HexoraITApi.Application;
+using HexoraITApi.Application.AuditRepository;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
@@ -42,7 +43,7 @@ public static partial class OrganizationAuditEndpoints
     }
 
     private static async Task<IResult> ListAsync(Guid organizationId, int? page, bool? archived,
-        ICurrentUserContext user, AppDbContext db, CancellationToken token)
+        ICurrentUserContext user, AppDbContext db, AuditSessionCache cache, CancellationToken token)
     {
         if (!await AllowedAsync(organizationId, false, user, db, token)) return Results.Forbid();
         if (page is < 1 or > 10000) return Results.BadRequest("Invalid page.");
@@ -63,7 +64,7 @@ public static partial class OrganizationAuditEndpoints
             .Skip(((page ?? 1) - 1) * PageSize).Take(PageSize + 1)
             .Select(a => new { a.Id, a.Title, a.AuditDate, a.Status, a.Number, a.AuditedOrganization })
             .ToListAsync(token);
-        return Results.Ok(new { Items = audits.Take(PageSize), More = audits.Count > PageSize });
+        return Results.Ok(new { Items = audits.Take(PageSize), More = audits.Count > PageSize, RepositoryAvailable = cache.Configured });
     }
 
     private static async Task<IResult> UpdatesAsync(Guid organizationId, Guid auditId, int? page, ICurrentUserContext user, AppDbContext db, CancellationToken token)
@@ -87,7 +88,7 @@ public static partial class OrganizationAuditEndpoints
     }
 
     private static async Task<IResult> AppendAsync(Guid organizationId, Guid auditId, Guid updateId, HttpRequest request,
-        ICurrentUserContext user, AppDbContext db, CancellationToken token)
+        ICurrentUserContext user, AppDbContext db, AuditSessionCache cache, CancellationToken token)
     {
         if (!await AllowedAsync(organizationId, true, user, db, token, auditId)) return Results.Forbid();
         if (auditId == Guid.Empty || updateId == Guid.Empty || !request.HasFormContentType)
@@ -109,7 +110,9 @@ public static partial class OrganizationAuditEndpoints
         if (form.TryGetValue("revision", out var version) &&
             (!Guid.TryParse(version, out var expectedRevision) || audit?.Revision != expectedRevision))
             return Results.Conflict("The audit changed. Reload it and retry.");
-        if (audit?.CreatedById is not null && form.Files.Count > 0) return Results.BadRequest("Use the audit repository for new attachments.");
+        if ((cache.Configured || audit?.CreatedById is not null) && form.Files.Count > 0)
+            return Results.BadRequest("Use the audit repository for new attachments.");
+        if (cache.Configured && form.ContainsKey("title")) return Results.BadRequest("Use the audit workspace to create an audit.");
         if ((IsClosed(status) || audit is not null && IsClosed(audit.Status)) &&
             !await user.HasPermissionAsync(organizationId, Lifecycle, true, auditId)) return Results.Forbid();
 

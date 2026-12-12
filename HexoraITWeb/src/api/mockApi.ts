@@ -729,6 +729,8 @@ async function request<T>(
     const tail = orgMatch[2] ?? ""
     const org = state.organizations.find((item) => item.id === orgId)
     if (!org) throw new ApiError(404, "Organization not found.")
+    if (tail.endsWith('/repository/state') && tail.startsWith('audit-history/'))
+      return { available: false, initialized: false } as T
     if (tail === 'audit-history' || tail.startsWith('audit-history/')) {
       if (org.isArchived || state.deletedOrganizationIds.includes(orgId) ||
           (org.hiddenModules as string[] | undefined)?.includes('audit-history') ||
@@ -908,7 +910,7 @@ async function request<T>(
     if (tail.startsWith("documentation/")) {
       const member = state.memberships.find(m => m.organizationId === orgId && m.userId === user.id)
       if (!member || !["Owner", "Admin"].includes(member.role) || member.customRoleId || user.systemRole === "Client") throw new ApiError(403, "Access forbidden.")
-      const keys = [...RESOURCES.filter(key => !["dashboard", "settings", "data-transfer", "audit-history", "audit-lifecycle"].includes(key)), "private-notes"]
+      const keys = [...RESOURCES.filter(key => !["dashboard", "settings", "data-transfer", "audit-history", "audit-lifecycle", "audit-files"].includes(key)), "private-notes"]
       const records = (key: string): Entity[] => {
         if (key === "private-notes" || key === "diagram") return []
         const resource = key === "networks" ? "subnets" : key === "warranty" ? "warranties" : key

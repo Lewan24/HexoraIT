@@ -1,7 +1,11 @@
 using System.Security.Claims;
 using HexoraITApi.Api;
 using HexoraITApi.Application;
+using HexoraITApi.Application.AuditRepository;
 using HexoraITApi.Domain.Dtos;
+using HexoraITApi.Domain.Entities;
+using HexoraITApi.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 
 namespace HexoraITApi.Api.Auth;
 
@@ -49,6 +53,8 @@ public static class AuthEndpoints
             .Produces(StatusCodes.Status401Unauthorized)
             .Produces(StatusCodes.Status403Forbidden);
 
+        group.MapPost("/logout", LogoutAsync).RequireAuthorization().Produces(StatusCodes.Status204NoContent);
+
         group.MapGet("/me", GetCurrentUserAsync)
             .RequireAuthorization()
             .Produces<UserDto>()
@@ -69,6 +75,22 @@ public static class AuthEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         return endpoints;
+    }
+
+    private static async Task<IResult> LogoutAsync(HttpContext context, AppDbContext db, AuditSessionCache cache, CancellationToken token)
+    {
+        if (!AuditSessions.TryLogin(context, out var loginId)) return Results.NoContent();
+        db.AuditRevokedLogins.Add(new AuditRevokedLogin { Id = loginId, ExpiresAt = DateTime.UtcNow.AddHours(9) });
+        try { await db.SaveChangesAsync(token); }
+        catch (DbUpdateException)
+        {
+            if (!await db.AuditRevokedLogins.AnyAsync(r => r.Id == loginId, token)) throw;
+        }
+        var sessions = db.AuditUnlockSessions.Where(s => s.LoginId == loginId);
+        var ids = await sessions.Select(s => s.Id).ToListAsync(token);
+        await sessions.ExecuteDeleteAsync(token);
+        foreach (var id in ids) await cache.DeleteAsync(id);
+        return Results.NoContent();
     }
 
     private static async Task<IResult> RegisterAsync(

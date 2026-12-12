@@ -22,7 +22,12 @@ export interface AuditDetails extends OrganizationAudit {
   updatedAt: string | null
   revision: string
 }
-export type AuditInput = Omit<AuditDetails, 'id' | 'createdAt' | 'updatedAt' | 'revision'> & { revision?: string }
+export type AuditInput = Omit<AuditDetails, 'id' | 'createdAt' | 'updatedAt' | 'revision'> & {
+  revision?: string
+  auditPassword?: string
+  passwordConfirmation?: string
+  understandsPasswordLoss?: boolean
+}
 export interface AuditAttachment { id: string; fileName: string; size: number }
 export interface AuditUpdate {
   id: string
@@ -37,7 +42,7 @@ interface Page<T> { items: T[]; more: boolean }
 const path = (orgId: string) => `/organizations/${orgId}/audit-history`
 export const organizationAuditsApi = {
   list: (orgId: string, page: number, archived = false) =>
-    http.get<Page<OrganizationAudit>>(`${path(orgId)}?page=${page}&archived=${archived}`),
+    http.get<Page<OrganizationAudit> & { repositoryAvailable?: boolean }>(`${path(orgId)}?page=${page}&archived=${archived}`),
   details: (orgId: string, id: string) => http.get<AuditDetails>(`${path(orgId)}/${id}`),
   create: (orgId: string, id: string, data: AuditInput) => http.post<AuditDetails>(`${path(orgId)}/${id}`, data),
   update: (orgId: string, id: string, data: AuditInput) => http.put<AuditDetails>(`${path(orgId)}/${id}`, data),

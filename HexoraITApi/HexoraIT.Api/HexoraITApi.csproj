@@ -8,6 +8,10 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <InternalsVisibleTo Include="HexoraIT.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.10" />
         <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.10" />
         <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.10" />
@@ -25,6 +29,7 @@
         <PackageReference Include="Riok.Mapperly" Version="4.3.1" PrivateAssets="all" />
         <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
         <PackageReference Include="SharpZipLib" Version="1.4.2" />
+        <PackageReference Include="StackExchange.Redis" Version="2.8.58" />
         <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
         <PackageReference Include="PDFsharp-MigraDoc" Version="6.2.4" />
         <PackageReference Include="Swashbuckle.AspNetCore" Version="10.2.3" />

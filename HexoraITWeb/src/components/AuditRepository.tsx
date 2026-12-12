@@ -1,0 +1,297 @@
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { FileText, Folder, Lock, Unlock, Upload } from 'lucide-react'
+import { auditRepositoryApi as api, type AuditMaterial, type AuditMaterialInput, type RepositorySession, type RepositoryState } from '../api/auditRepository'
+import { ApiError } from '../api/errors'
+import { locale, tr, useLocale } from '../i18n'
+import AuditPasswordFields from './AuditPasswordFields'
+
+const action = 'inline-flex items-center gap-2 rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50'
+const field = 'rounded-lg border border-edge-default bg-navy-900 px-3 py-2 text-sm text-ink-primary'
+const panel = 'space-y-3 rounded-xl border border-edge-subtle bg-navy-800 p-4'
+const kinds = [
+  ['evidence', 'Evidence'], ['technical', 'Technical documentation'], ['screenshot', 'Screenshots'],
+  ['report', 'Reports and protocols'], ['auditee', 'Auditee documents'], ['authorization', 'Authorizations'],
+  ['configuration', 'Configuration exports'], ['scan', 'Scan and test results'], ['other', 'Other'],
+] as const
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : tr('Request failed')
+
+export default function AuditRepository({ org, audit, writable }: { org: string; audit: string; writable: boolean }) {
+  useLocale()
+  const [state, setState] = useState<RepositoryState>()
+  const [session, setSession] = useState<RepositorySession>()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [now, setNow] = useState(Date.now)
+  const [retry, setRetry] = useState(0)
+  const idleWindow = useRef(0)
+
+  useEffect(() => {
+    let alive = true
+    api.state(org, audit).then(value => { if (alive) setState(value) })
+      .catch(failure => { if (alive) setError(errorMessage(failure)) })
+    return () => { alive = false }
+  }, [org, audit, retry])
+
+  const reset = useCallback((message = '') => { setSession(undefined); setError(message) }, [])
+  const onFailure = useCallback((failure: unknown) => {
+    if (failure instanceof ApiError && [401, 403, 423].includes(failure.status)) reset(tr('The audit repository is locked.'))
+    else setError(errorMessage(failure))
+  }, [reset])
+  const active = useCallback(() => setSession(previous => previous && ({
+    ...previous, expiresAt: new Date(Math.min(Date.now() + idleWindow.current, Date.parse(previous.absoluteExpiry))).toISOString(),
+  })), [])
+
+  useEffect(() => {
+    if (!session) return
+    const id = window.setInterval(() => {
+      const current = Date.now()
+      setNow(current)
+      if (current >= Date.parse(session.expiresAt)) reset(tr('The audit session has expired.'))
+    }, 1000)
+    return () => window.clearInterval(id)
+  }, [session, reset])
+
+  const unlock = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (busy) return
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const password = String(data.get('auditPassword') ?? '')
+    const setup = !state?.initialized
+    setBusy(true)
+    setError('')
+    try {
+      if (setup) {
+        await api.initialize(org, audit, { password, confirmation: String(data.get('passwordConfirmation') ?? ''),
+          understandsLoss: data.has('understandsPasswordLoss') })
+        setState(previous => previous && { ...previous, initialized: true })
+      }
+      const result = await api.unlock(org, audit, { password })
+      idleWindow.current = Math.max(1000, Date.parse(result.expiresAt) - Date.now())
+      setNow(Date.now())
+      setSession(result)
+    } catch (failure) { onFailure(failure) }
+    finally { form.reset(); setBusy(false) }
+  }
+  const lock = async () => {
+    if (!session) return
+    setBusy(true)
+    try { await api.lock(org, audit, session.token); reset() }
+    catch (failure) { onFailure(failure) }
+    finally { setBusy(false) }
+  }
+  const extend = async () => {
+    if (!session || busy) return
+    setBusy(true)
+    setError('')
+    try { setSession(await api.extend(org, audit, session.token)); setNow(Date.now()) }
+    catch (failure) { onFailure(failure) }
+    finally { setBusy(false) }
+  }
+  const seconds = session ? Math.max(0, Math.ceil((Date.parse(session.expiresAt) - now) / 1000)) : 0
+  return <section className={panel} aria-label={tr('Audit repository')}>
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="inline-flex items-center gap-2 font-semibold">{session ? <Unlock size={17} aria-hidden="true" /> : <Lock size={17} aria-hidden="true" />}{tr('Audit repository')}</h2>
+      {session && <div className="flex flex-wrap items-center gap-2">
+        <time className="text-sm text-ink-muted" aria-label={tr('Time remaining')}>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}</time>
+        <button type="button" className={action} disabled={busy} onClick={() => void extend()}>{tr('Extend session')}</button>
+        <button type="button" className={action} disabled={busy} onClick={() => void lock()}>{tr('Lock repository')}</button>
+      </div>}
+    </header>
+    {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
+    {!state && (error ? <button type="button" className={action} onClick={() => { setError(''); setRetry(value => value + 1) }}>{tr('Retry')}</button>
+      : <p role="status" className="text-sm text-ink-muted">{tr('Loading…')}</p>)}
+    {state && !state.available && <p className="text-sm text-ink-muted">{tr('The encrypted repository is unavailable in this installation.')}</p>}
+    {state?.available && !session && (state.initialized || writable
+      ? <form onSubmit={event => void unlock(event)} className="max-w-lg space-y-3" aria-busy={busy}>
+        <AuditPasswordFields key={String(state.initialized)} setup={!state.initialized} disabled={busy} />
+        <button type="submit" className={action} disabled={busy}>{tr(state.initialized ? 'Unlock repository' : 'Set up repository')}</button>
+      </form>
+      : <p className="text-sm text-ink-muted">{tr('An authorized editor must set up this repository.')}</p>)}
+    {session && <Materials org={org} audit={audit} token={session.token} writable={writable}
+      onActivity={active} onError={onFailure} clearError={() => setError('')} />}
+  </section>
+}
+
+function Materials({ org, audit, token, writable, onActivity, onError, clearError }: {
+  org: string; audit: string; token: string; writable: boolean
+  onActivity: () => void; onError: (failure: unknown) => void; clearError: () => void
+}) {
+  const [items, setItems] = useState<AuditMaterial[]>()
+  const [trail, setTrail] = useState<AuditMaterial[]>([])
+  const [query, setQuery] = useState('')
+  const [search, setSearch] = useState('')
+  const [sort, setSort] = useState('name')
+  const [kind, setKind] = useState('other')
+  const [refresh, setRefresh] = useState(0)
+  const [operation, setOperation] = useState<{ type: 'folder' | 'change' | 'copy'; item?: AuditMaterial; folders: AuditMaterial[] }>()
+  const [progress, setProgress] = useState<{ done: number; total: number }>()
+  const [busy, setBusy] = useState(false)
+  const [verified, setVerified] = useState<{ valid: boolean; sha256: string; name: string }>()
+  const upload = useRef<AbortController | null>(null)
+  const parent = trail.at(-1)?.id ?? null
+
+  useEffect(() => {
+    const controller = new AbortController()
+    api.list(org, audit, token, parent, search, sort, controller.signal).then(result => {
+      if (!controller.signal.aborted) { setItems(result); onActivity() }
+    }).catch(error => { if (!controller.signal.aborted) onError(error) })
+    return () => controller.abort()
+  }, [org, audit, token, parent, search, sort, refresh, onActivity, onError])
+  useEffect(() => () => upload.current?.abort(), [])
+
+  const reload = () => setRefresh(previous => previous + 1)
+  const run = async (action: () => Promise<void>) => {
+    if (busy || upload.current) return
+    setBusy(true)
+    clearError()
+    try { await action(); onActivity() }
+    catch (failure) { onError(failure) }
+    finally { setBusy(false) }
+  }
+
+  const importFiles = async (files: File[]) => {
+    if (!files.length || busy || upload.current) return
+    clearError()
+    const controller = new AbortController()
+    upload.current = controller
+    setProgress({ done: 0, total: files.length })
+    try {
+      for (const [index, file] of files.entries()) {
+        if (controller.signal.aborted) break
+        const data = { parentId: parent, name: file.name, kind }
+        try { await api.upload(org, audit, token, file, data, controller.signal) }
+        catch (failure) {
+          const details = failure instanceof ApiError && failure.status === 409
+            ? failure.details as { currentVersion?: string } | undefined : undefined
+          if (!details?.currentVersion) throw failure
+          if (window.confirm(tr('Create a new version of “{{name}}”?', { name: file.name })))
+            await api.upload(org, audit, token, file, { ...data, expectedVersion: details.currentVersion }, controller.signal)
+        }
+        setProgress({ done: index + 1, total: files.length })
+        onActivity()
+      }
+    } catch (failure) { if (!controller.signal.aborted) onError(failure) }
+    finally { upload.current = null; setProgress(undefined); reload() }
+  }
+
+  const openFolder = (item: AuditMaterial) => {
+    setItems(undefined)
+    setTrail(t => search ? [item] : [...t, item])
+    setSearch('')
+    setQuery('')
+  }
+  const begin = (type: 'change' | 'copy', item: AuditMaterial) => void run(async () => {
+    const folders = await api.folders(org, audit, token)
+    setOperation({ type, item, folders })
+  })
+  const save = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!operation) return
+    const form = new FormData(event.currentTarget)
+    const value: AuditMaterialInput = {
+      name: String(form.get('name') ?? ''), description: String(form.get('description') ?? ''),
+      kind: String(form.get('kind') ?? 'other'), parentId: String(form.get('parentId') ?? parent ?? '') || null,
+    }
+    void run(async () => {
+      if (operation.type === 'folder') await api.folder(org, audit, token, value)
+      else if (operation.type === 'copy') await api.copy(org, audit, token, operation.item!.id, value)
+      else await api.update(org, audit, token, operation.item!.id, value)
+      setOperation(undefined)
+      reload()
+    })
+  }
+  return <div className="space-y-3"
+    onDragOver={event => { if (writable && event.dataTransfer.types.includes('Files')) event.preventDefault() }}
+    onDrop={event => { if (writable) { event.preventDefault(); void importFiles([...event.dataTransfer.files]) } }}>
+    <nav aria-label={tr('Folder path')} className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+      <button type="button" className={action} onClick={() => { setTrail([]); setSearch(''); setQuery('') }}>{tr('Repository root')}</button>
+      {trail.map((folder, index) => <button key={folder.id} type="button" className={action}
+        aria-current={index === trail.length - 1 ? 'page' : undefined}
+        onClick={() => { setTrail(trail.slice(0, index + 1)); setSearch(''); setQuery('') }}>{folder.name}</button>)}
+    </nav>
+    <div className="flex flex-wrap gap-2">
+      <form className="flex min-w-0 flex-1 flex-wrap gap-2" onSubmit={event => { event.preventDefault(); setSearch(query.trim()) }}>
+        <input type="search" value={query} onChange={event => { setQuery(event.target.value); if (!event.target.value) setSearch('') }}
+          aria-label={tr('Search materials')} placeholder={tr('Search materials')} maxLength={200} className={field + ' min-w-0 flex-1'} />
+        <button type="submit" className={action}>{tr('Search')}</button>
+      </form>
+      <select aria-label={tr('Sort by')} className={field} value={sort} onChange={event => setSort(event.target.value)}>
+        <option value="name">{tr('Name')}</option><option value="recent">{tr('Recently updated')}</option>
+      </select>
+    </div>
+    {writable && <div className="flex flex-wrap items-center gap-2">
+      <button type="button" className={action} disabled={busy || !!progress} onClick={() => setOperation({ type: 'folder', folders: [] })}>
+        <Folder size={16} aria-hidden="true" />{tr('New folder')}
+      </button>
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        {tr('Material type')}
+        <select value={kind} onChange={event => setKind(event.target.value)} className={field}>
+          {kinds.map(([id, label]) => <option key={id} value={id}>{tr(label)}</option>)}
+        </select>
+      </label>
+      <label className={action + ' cursor-pointer focus-within:outline-2 focus-within:outline-blue-400'}>
+        <Upload size={16} aria-hidden="true" />{tr('Upload files')}
+        <input type="file" multiple className="sr-only" disabled={busy || !!progress}
+          onChange={event => { void importFiles(Array.from(event.target.files ?? [])); event.target.value = '' }} />
+      </label>
+    </div>}
+    {progress && <div className="flex flex-wrap items-center gap-2" role="status">
+      <progress max={progress.total} value={progress.done} aria-label={tr('Upload progress')} />
+      <span className="text-sm">{progress.done} / {progress.total}</span>
+      <button type="button" className={action} onClick={() => upload.current?.abort()}>{tr('Cancel')}</button>
+    </div>}
+    {operation && <form className={panel} key={operation.type + (operation.item?.id ?? '')} onSubmit={save}>
+      <fieldset disabled={busy || !!progress} className="flex flex-wrap items-end gap-2">
+        <legend className="mb-2 text-sm font-semibold">{tr(operation.type === 'folder' ? 'New folder' : operation.type === 'copy' ? 'Copy material' : 'Edit material')}</legend>
+        <label className="grid gap-1 text-sm">{tr('Name')}<input className={field} name="name" required maxLength={240} defaultValue={operation.item?.name} /></label>
+        {operation.type !== 'copy' && <label className="grid gap-1 text-sm">{tr('Description')}
+          <input className={field} name="description" maxLength={4000} defaultValue={operation.item?.description} />
+        </label>}
+        {operation.type !== 'folder' && <label className="grid gap-1 text-sm">{tr('Destination folder')}
+          <select className={field} name="parentId" defaultValue={operation.item?.parentId ?? ''}>
+            <option value="">{tr('Repository root')}</option>
+            {operation.folders.filter(folder => folder.id !== operation.item?.id).map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+          </select>
+        </label>}
+        {operation.type === 'change' && !operation.item?.isFolder && <label className="grid gap-1 text-sm">{tr('Material type')}
+          <select className={field} name="kind" defaultValue={operation.item?.kind}>
+            {kinds.map(([id, label]) => <option key={id} value={id}>{tr(label)}</option>)}
+          </select>
+        </label>}
+        <button type="button" onClick={() => setOperation(undefined)} className={action}>{tr('Cancel')}</button>
+        <button type="submit" className={action}>{tr('Save')}</button>
+      </fieldset>
+    </form>}
+    {verified && <p role="status" className="break-all text-sm text-ink-muted">
+      {verified.name} · {tr(verified.valid ? 'Integrity verified.' : 'Integrity check failed.')} · SHA-256 {verified.sha256}
+    </p>}
+    {!items && <p role="status" className="text-sm text-ink-muted">{tr('Loading…')}</p>}
+    {items?.length === 0 && <p className="text-sm text-ink-muted">{tr('No materials found.')}</p>}
+    <ul className="divide-y divide-edge-subtle">
+      {items?.map(item => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+        <div className="min-w-0">
+          {item.isFolder ? <button type="button" className="flex items-center gap-2 break-all text-left text-blue-400" onClick={() => openFolder(item)}>
+            <Folder size={17} aria-hidden="true" className="shrink-0" />{item.name}
+          </button> : <p className="flex items-center gap-2 break-all"><FileText size={17} aria-hidden="true" className="shrink-0" />{item.name}</p>}
+          <p className="mt-1 break-words text-xs text-ink-muted">
+            <time dateTime={item.updatedAt}>{new Date(item.updatedAt).toLocaleString(locale())}</time>
+            {!item.isFolder && <> · {Number(item.size ?? 0).toLocaleString(locale())} B · {tr('Encrypted')}</>}
+            {item.description && <> · {item.description}</>}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {!item.isFolder && <button type="button" className={action} disabled={busy || !!progress}
+            onClick={() => void run(async () => setVerified({ ...await api.verify(org, audit, token, item.id), name: item.name }))}>{tr('Verify integrity')}</button>}
+          {writable && <>
+            <button type="button" className={action} disabled={busy || !!progress} onClick={() => begin('change', item)}>{tr('Edit')}</button>
+            <button type="button" className={action} disabled={busy || !!progress} onClick={() => begin('copy', item)}>{tr('Copy')}</button>
+            <button type="button" className={action} disabled={busy || !!progress} onClick={() => {
+              if (window.confirm(tr('Delete “{{name}}”?', { name: item.name }))) void run(async () => { await api.remove(org, audit, token, item.id); reload() })
+            }}>{tr('Delete')}</button>
+          </>}
+        </div>
+      </li>)}
+    </ul>
+  </div>
+}

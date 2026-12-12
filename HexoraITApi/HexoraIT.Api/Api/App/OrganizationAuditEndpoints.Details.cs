@@ -1,4 +1,5 @@
 using HexoraITApi.Domain.Dtos;
+using HexoraITApi.Application.AuditRepository;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,7 @@ public static partial class OrganizationAuditEndpoints
     }
 
     private static async Task<IResult> CreateAsync(Guid organizationId, Guid auditId, SaveOrganizationAuditDto input,
-        ICurrentUserContext user, AppDbContext db, CancellationToken token)
+        ICurrentUserContext user, AppDbContext db, AuditKeys keys, AuditSessionCache cache, CancellationToken token)
     {
         if (!await AllowedAsync(organizationId, true, user, db, token)) return Results.Forbid();
         if (auditId == Guid.Empty || !Valid(input) || IsClosed(input.Status!))
@@ -32,6 +33,20 @@ public static partial class OrganizationAuditEndpoints
             return Results.Ok(ToDetails(existing));
         }
 
+        if (cache.Configured && (!AuditKeys.ValidPassword(input.AuditPassword) ||
+            input.AuditPassword != input.PasswordConfirmation || !input.UnderstandsPasswordLoss))
+            return Results.BadRequest("Confirm an audit password of 16 to 1024 characters and acknowledge password loss.");
+        if (input.AuditPassword is not null && !cache.Configured)
+            return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+        if (cache.Configured)
+        {
+            try
+            {
+                if (!await cache.PermitUnlockAsync(organizationId, user.UserId))
+                    return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+            catch (StackExchange.Redis.RedisException) { return Results.StatusCode(StatusCodes.Status503ServiceUnavailable); }
+        }
         var now = DateTime.UtcNow;
         var audit = new OrganizationAudit
         {
@@ -40,6 +55,7 @@ public static partial class OrganizationAuditEndpoints
         ApplyDetails(audit, input, now);
         audit.Updates.Add(await NewUpdateAsync(audit, Guid.NewGuid(), "", now, user, db, token));
         db.OrganizationAudits.Add(audit);
+        if (cache.Configured) db.AuditKeys.Add(keys.Create(audit.Id, input.AuditPassword!));
         try { await db.SaveChangesAsync(token); }
         catch (DbUpdateException)
         {

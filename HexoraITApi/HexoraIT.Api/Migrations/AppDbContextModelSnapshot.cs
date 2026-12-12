@@ -229,6 +229,192 @@ namespace HexoraITApi.Migrations
                     b.ToTable("AuditEvents");
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditKey", b =>
+                {
+                    b.Property<Guid>("AuditId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Generation")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ItemCount")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Iterations")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("KeyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Salt")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<long>("UsedBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("WrappedKey")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("AuditId");
+
+                    b.ToTable("AuditKeys");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditMaterial", b =>
+                {
+                    b.Property<Guid>("AuditId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsFolder")
+                        .HasColumnType("boolean");
+
+                    b.Property<byte[]>("Metadata")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<byte[]>("NameIndex")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("AuditId", "Id");
+
+                    b.HasIndex("AuditId", "NameIndex")
+                        .IsUnique();
+
+                    b.HasIndex("AuditId", "ParentId");
+
+                    b.ToTable("AuditMaterials");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditMaterialVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuditId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("KeyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<byte[]>("Sha256")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint");
+
+                    b.Property<byte[]>("WrappedKey")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuditId", "MaterialId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("AuditMaterialVersions");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditRevokedLogin", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.ToTable("AuditRevokedLogins");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditUnlockSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AbsoluteExpiry")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("AuditId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("Generation")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("LoginId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AuditId");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("LoginId", "AuditId");
+
+                    b.ToTable("AuditUnlockSessions");
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.ClientPermission", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2214,6 +2400,51 @@ namespace HexoraITApi.Migrations
                     b.Navigation("Organization");
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditKey", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.OrganizationAudit", "Audit")
+                        .WithOne()
+                        .HasForeignKey("HexoraITApi.Domain.Entities.AuditKey", "AuditId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Audit");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditMaterial", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.AuditKey", null)
+                        .WithMany()
+                        .HasForeignKey("AuditId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HexoraITApi.Domain.Entities.AuditMaterial", null)
+                        .WithMany()
+                        .HasForeignKey("AuditId", "ParentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditMaterialVersion", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.AuditMaterial", "Material")
+                        .WithMany("Versions")
+                        .HasForeignKey("AuditId", "MaterialId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Material");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditUnlockSession", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.AuditKey", null)
+                        .WithMany()
+                        .HasForeignKey("AuditId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.ClientPermission", b =>
                 {
                     b.HasOne("HexoraITApi.Domain.Entities.UserOrganization", null)
@@ -2667,6 +2898,11 @@ namespace HexoraITApi.Migrations
                     b.Navigation("Organization");
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditMaterial", b =>
+                {
+                    b.Navigation("Versions");
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.OperationRecord", b =>

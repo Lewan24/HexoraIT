@@ -112,6 +112,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<OrganizationRole> OrganizationRoles => Set<OrganizationRole>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<OrganizationAudit> OrganizationAudits => Set<OrganizationAudit>();
+    public DbSet<AuditKey> AuditKeys => Set<AuditKey>();
+    public DbSet<AuditMaterial> AuditMaterials => Set<AuditMaterial>();
+    public DbSet<AuditMaterialVersion> AuditMaterialVersions => Set<AuditMaterialVersion>();
+    public DbSet<AuditUnlockSession> AuditUnlockSessions => Set<AuditUnlockSession>();
+    public DbSet<AuditRevokedLogin> AuditRevokedLogins => Set<AuditRevokedLogin>();
     public DbSet<OrganizationAuditUpdate> OrganizationAuditUpdates => Set<OrganizationAuditUpdate>();
     public DbSet<OrganizationAuditAttachment> OrganizationAuditAttachments => Set<OrganizationAuditAttachment>();
     public DbSet<Organization> Organizations => Set<Organization>();
@@ -139,6 +144,35 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     protected override void OnModelCreating(ModelBuilder b)
     {
         base.OnModelCreating(b);
+        b.Entity<AuditKey>(e =>
+        {
+            e.HasKey(a => a.AuditId);
+            e.HasOne(a => a.Audit).WithOne().HasForeignKey<AuditKey>(a => a.AuditId);
+            e.Property(a => a.Revision).IsConcurrencyToken();
+        });
+        b.Entity<AuditMaterial>(e =>
+        {
+            e.HasKey(a => new { a.AuditId, a.Id });
+            e.HasOne<AuditKey>().WithMany().HasForeignKey(a => a.AuditId);
+            e.HasOne<AuditMaterial>().WithMany().HasForeignKey(a => new { a.AuditId, a.ParentId }).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(a => new { a.AuditId, a.NameIndex }).IsUnique();
+            e.HasIndex(a => new { a.AuditId, a.ParentId });
+        });
+        b.Entity<AuditMaterialVersion>(e =>
+        {
+            e.HasOne(a => a.Material).WithMany(a => a.Versions)
+                .HasForeignKey(a => new { a.AuditId, a.MaterialId });
+            e.HasIndex(a => new { a.AuditId, a.MaterialId, a.Number }).IsUnique();
+        });
+        b.Entity<AuditUnlockSession>(e =>
+        {
+            e.HasOne<AuditKey>().WithMany().HasForeignKey(a => a.AuditId);
+            e.Property(a => a.TokenHash).IsConcurrencyToken();
+            e.HasIndex(a => a.TokenHash).IsUnique();
+            e.HasIndex(a => new { a.LoginId, a.AuditId });
+            e.HasIndex(a => a.ExpiresAt);
+        });
+        b.Entity<AuditRevokedLogin>().HasIndex(a => a.ExpiresAt);
         b.Entity<OrganizationAudit>(e =>
         {
             e.HasOne<Organization>().WithMany().HasForeignKey(a => a.OrganizationId);

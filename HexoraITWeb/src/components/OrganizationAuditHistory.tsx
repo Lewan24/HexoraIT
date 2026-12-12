@@ -5,6 +5,8 @@ import { locale, tr, useLocale } from '../i18n'
 import { useApp } from '../context/useApp'
 import { updateWorkspaceParams, useWorkspaceLocation } from '../lib/workspaceHistory'
 import { organizationAuditsApi, type AuditAttachment, type AuditDetails, type AuditInput, type AuditStatus, type AuditUpdate, type OrganizationAudit } from '../api/organizationAudits'
+import AuditPasswordFields from './AuditPasswordFields'
+import AuditRepository from './AuditRepository'
 
 const statuses: Record<AuditStatus, string> = {
   planned: 'Audit planned',
@@ -34,7 +36,7 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
   const [revision, setRevision] = useState(0)
   const selected = searchParams.get('audit')
   const [creating, setCreating] = useState(false)
-  const [result, setResult] = useState<{ page: number; archived: boolean; revision: number; items?: OrganizationAudit[]; more?: boolean; error?: string }>()
+  const [result, setResult] = useState<{ page: number; archived: boolean; revision: number; items?: OrganizationAudit[]; more?: boolean; repositoryAvailable?: boolean; error?: string }>()
   useEffect(() => {
     let active = true
     organizationAuditsApi.list(orgId, page, archived).then(data => {
@@ -61,11 +63,11 @@ function AuditHistory({ orgId, orgName, writable, onStudio }: { orgId: string; o
         <button className={button} disabled={creating} onClick={() => {
           updateWorkspaceParams({ archive: archived ? null : '1', page: null, audit: null })
         }}><Archive size={16} />{tr(archived ? 'Back to audit history' : 'Show archived audits')}</button>
-        {writable && !archived && <button className={button} onClick={() => setCreating(true)} disabled={creating}><Plus size={16} />{tr('Add audit')}</button>}
+        {writable && !archived && <button className={button} onClick={() => setCreating(true)} disabled={creating || !current?.items}><Plus size={16} />{tr('Add audit')}</button>}
       </div>
     </header>
 
-    {creating && writable && <AuditDetailsForm orgId={orgId} lifecycle={false} onCancel={() => setCreating(false)} onSaved={audit => {
+    {creating && writable && <AuditDetailsForm orgId={orgId} lifecycle={false} setupRepository={current?.repositoryAvailable} onCancel={() => setCreating(false)} onSaved={audit => {
       setCreating(false)
       setRevision(value => value + 1)
       updateWorkspaceParams({ page: null, audit: audit.id })
@@ -180,7 +182,7 @@ const auditDescriptions = [['scope', 'Scope'], ['description', 'Description'], [
 function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
   orgId: string; auditId: string; onBack: () => void; onChanged: () => void
 }) {
-  const { canWrite } = useApp()
+  const { canRead, canWrite } = useApp()
   const [section, setSection] = useState<'overview' | 'activity' | 'files'>('overview')
   const [audit, setAudit] = useState<AuditDetails>()
   const [error, setError] = useState('')
@@ -238,6 +240,10 @@ function AuditWorkspace({ orgId, auditId, onBack, onChanged }: {
             {auditDescriptions.map(([key, label]) => audit[key] && <AuditField key={key} label={label} wide>{audit[key]}</AuditField>)}
           </dl>
         </div>)}
+      {canRead('audit-files', auditId) && <div hidden={section !== 'files'}>
+        <AuditRepository org={orgId} audit={auditId} writable={canWrite('audit-files', auditId) &&
+          (!closeStatuses.includes(audit.status) || lifecycle)} />
+      </div>}
       {section !== 'overview' && <AuditTimeline key={section} orgId={orgId} audit={audit} filesOnly={section === 'files'} writable={writable}
         onSaved={() => { setReload(count => count + 1); onChanged() }} />}
     </>}
@@ -251,8 +257,9 @@ function AuditField({ label, wide, children }: { label: string; wide?: boolean; 
   </div>
 }
 
-function AuditDetailsForm({ orgId, audit, lifecycle, onSaved, onCancel }: {
-  orgId: string; audit?: AuditDetails; lifecycle: boolean; onSaved: (audit: AuditDetails) => void; onCancel: () => void
+function AuditDetailsForm({ orgId, audit, lifecycle, setupRepository, onSaved, onCancel }: {
+  orgId: string; audit?: AuditDetails; lifecycle: boolean; setupRepository?: boolean
+  onSaved: (audit: AuditDetails) => void; onCancel: () => void
 }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -269,6 +276,11 @@ function AuditDetailsForm({ orgId, audit, lifecycle, onSaved, onCancel }: {
       scope: field('scope'), description: field('description'), responsiblePerson: field('responsiblePerson'),
       notes: field('notes'), startedOn: field('startedOn') || null, plannedCompletionOn: field('plannedCompletionOn') || null,
       completedOn: field('completedOn') || null, revision: audit?.revision,
+      ...(setupRepository && {
+        auditPassword: String(form.get('auditPassword') ?? ''),
+        passwordConfirmation: String(form.get('passwordConfirmation') ?? ''),
+        understandsPasswordLoss: form.has('understandsPasswordLoss'),
+      }),
     }
     pending.current = true
     setBusy(true)
@@ -300,6 +312,7 @@ function AuditDetailsForm({ orgId, audit, lifecycle, onSaved, onCancel }: {
       {auditDescriptions.map(([key, label]) => <label key={key} className="block text-sm text-ink-muted">{tr(label)}
         <textarea className={input} name={key} defaultValue={audit?.[key]} maxLength={4000} rows={3} />
       </label>)}
+      {setupRepository && <AuditPasswordFields setup disabled={busy} />}
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       <div className="flex gap-2">
         <button className={button} type="button" onClick={onCancel}>{tr('Cancel')}</button>

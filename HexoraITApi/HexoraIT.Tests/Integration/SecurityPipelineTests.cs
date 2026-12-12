@@ -233,7 +233,7 @@ public sealed class SecurityPipelineTests
                 !endpoint.RoutePattern.RawText.Contains("/clients") && !endpoint.RoutePattern.RawText.Contains("/role-resources") &&
                 !endpoint.RoutePattern.RawText.EndsWith("/role", StringComparison.Ordinal))
             .ToList();
-        endpoints.Should().HaveCount(37);
+        endpoints.Should().HaveCount(49);
         endpoints.Should().AllSatisfy(endpoint => endpoint.Metadata.GetMetadata<IAuthorizeData>().Should().NotBeNull());
     }
 
@@ -317,7 +317,7 @@ public sealed class SecurityPipelineTests
             .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith("/api/auth", StringComparison.Ordinal) == true)
             .ToList();
 
-        routes.Should().HaveCount(9);
+        routes.Should().HaveCount(10);
         routes.Select(endpoint => endpoint.RoutePattern.RawText).Distinct().Should().BeEquivalentTo(
             "/api/auth/register",
             "/api/auth/confirm-email",
@@ -325,6 +325,7 @@ public sealed class SecurityPipelineTests
             "/api/auth/reset-password",
             "/api/auth/login",
             "/api/auth/switch-org",
+            "/api/auth/logout",
             "/api/auth/me",
             "/api/auth/change-password");
         routes.Single(endpoint => endpoint.RoutePattern.RawText == "/api/auth/register")
@@ -336,7 +337,7 @@ public sealed class SecurityPipelineTests
         routes.Where(endpoint => endpoint.RoutePattern.RawText is "/api/auth/confirm-email" or "/api/auth/forgot-password" or "/api/auth/reset-password")
             .Should().AllSatisfy(endpoint => endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName.Should().Be("authentication"));
         routes.Where(endpoint => endpoint.RoutePattern.RawText is
-                "/api/auth/me" or "/api/auth/switch-org" or "/api/auth/change-password")
+                "/api/auth/me" or "/api/auth/switch-org" or "/api/auth/change-password" or "/api/auth/logout")
             .Should().AllSatisfy(endpoint =>
                 endpoint.Metadata.GetMetadata<IAuthorizeData>().Should().NotBeNull());
     }
