@@ -26,7 +26,7 @@ export default function PermissionGate({ view, children }: { view: View; childre
   if (view === 'reports' && isClient) return children
   if (view === 'private-notes') return children
   if (view === 'audit-studio' && canRead('audit-history', MODULE_ID)) return children
-  const resource = view === 'diagram' ? 'files' : view === 'asset-detail' ? 'assets' : ['organization-customization', 'organization-documentation'].includes(view) ? 'settings' : view
+  const resource = view === 'audits' ? 'audit-history' : view === 'diagram' ? 'files' : view === 'asset-detail' ? 'assets' : ['organization-customization', 'organization-documentation'].includes(view) ? 'settings' : view
   if ((view === 'diagram' && hiddenModules.includes('diagram')) || !canRead(resource, resource === 'audit-history' ? MODULE_ID : undefined)) {
     return (
       <div role="alert" className="p-8 flex flex-col items-center gap-3 text-center text-ink-secondary">

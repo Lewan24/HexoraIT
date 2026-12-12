@@ -8,25 +8,49 @@ services:
     environment:
       POSTGRES_DB: HexoraITApp
       POSTGRES_USER: HexoraIT
-      POSTGRES_PASSWORD: HexoraIT
+      POSTGRES_PASSWORD: ${HEXORAIT_DB_PASSWORD:?Set HEXORAIT_DB_PASSWORD}
 
     ports:
-      - "5432:5432"
+      - "${HEXORAIT_DB_BIND_IP:-127.0.0.1}:${HEXORAIT_DB_PORT:-5432}:5432"
 
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  audit-redis:
+    image: redis:7-alpine
+    user: redis
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${HEXORAIT_REDIS_PASSWORD:?Set HEXORAIT_REDIS_PASSWORD}
+    command: ["sh", "-ec", "exec redis-server --save '' --appendonly no --requirepass \"$$REDIS_PASSWORD\""]
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
   adminer:
-    image: adminer
+    image: adminer:5
     container_name: adminer
 
     restart: unless-stopped
 
     ports:
-      - "8082:8080"
+      - "${HEXORAIT_ADMINER_BIND_IP:-127.0.0.1}:${HEXORAIT_ADMINER_PORT:-8082}:8080"
+
+    environment:
+      ADMINER_DEFAULT_SERVER: db
 
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
 volumes:
   postgres-data:

@@ -5,5 +5,6 @@
 - [API](api/overview.md) zawiera listę metod i tras, zasady uwierzytelniania oraz odnośnik do aktualnego OpenAPI.
 - [Przewodnik użytkownika](user-guide.md) obejmuje organizacje, dokumentację, audyty i przenoszenie danych.
 - [Rozwój](development.md) opisuje strukturę projektu, testy i aktualizowanie kontraktu API.
+- [Moduł audytów](design/analysis.md) obejmuje analizę architektury i zagrożeń. [Kryptografia audytów](design/audit-cryptography.md) opisuje formaty plików, klucze i odtwarzanie. [Odbiór wydania](design/audit-acceptance.md) zawiera procedurę weryfikacji migracji oraz granice wdrożenia.
 
 Wcześniejsze plany wdrożeniowe, wyniki testów i raporty audytu bezpieczeństwa są dostępne w historii Git. Stan dokumentacji sprzed uporządkowania można odczytać poleceniem `git ls-tree -r --name-only 7df33ea docs`.

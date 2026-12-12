@@ -18,6 +18,10 @@ public sealed class LargeArchiveFactAttribute : FactAttribute
     }
 }
 
+[CollectionDefinition("Large archive", DisableParallelization = true)]
+public sealed class LargeArchiveCollection;
+
+[Collection("Large archive")]
 public sealed class LargeArchiveTests
 {
     [LargeArchiveFact]

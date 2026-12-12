@@ -22,7 +22,7 @@ export default function AuditStudio({ onBack, onHistory }: { onBack: () => void;
       {currentOrg && canRead('audit-history', MODULE_ID) && <div className="flex min-w-0 items-center gap-3">
         <span className="hidden truncate text-sm text-ink-muted sm:inline" title={currentOrg.name}>{currentOrg.name}</span>
         <button type="button" onClick={onHistory} className="min-h-9 shrink-0 rounded-md px-2 text-sm text-blue-400 hover:bg-navy-700 focus-visible:outline-2 focus-visible:outline-blue-400">
-          {tr('Audit history')}
+          {tr('Audit workspaces')}
         </button>
       </div>}
     </header>

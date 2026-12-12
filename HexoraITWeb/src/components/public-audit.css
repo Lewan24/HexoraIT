@@ -1,0 +1,185 @@
+:root {
+  color-scheme: dark;
+  --audit-background: #0b1220;
+  --audit-panel: #142033;
+  --audit-field: #101a2b;
+  --audit-border: #34445c;
+  --audit-text: #f0f5ff;
+  --audit-muted: #aebdd4;
+  --audit-accent: #9ebdff;
+  --audit-primary: #235db9;
+  --audit-alert: #ffb4bc;
+  --audit-control-hover: #22334c;
+  --audit-icon-background: #213551;
+  --audit-hero: #172a46;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --audit-background: #edf2f9;
+  --audit-panel: #fff;
+  --audit-field: #f6f8fc;
+  --audit-border: #cad7e7;
+  --audit-text: #142339;
+  --audit-muted: #455b79;
+  --audit-accent: #1d58a8;
+  --audit-alert: #a71c35;
+  --audit-control-hover: #ebf2fc;
+  --audit-icon-background: #e6effc;
+  --audit-hero: #e4edfc;
+}
+
+body { margin: 0; }
+.public-audit {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: clamp(.85rem, 3vw, 2.5rem);
+  background: radial-gradient(ellipse at 12% 0, var(--audit-hero), transparent 55%), var(--audit-background);
+  color: var(--audit-text);
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+.public-audit * { box-sizing: border-box; }
+.public-audit-shell { width: min(100%, 38rem); margin: clamp(.25rem, 4vh, 3rem) auto; }
+.public-audit[data-signed-in="true"] .public-audit-shell { width: min(100%, 68rem); }
+.public-audit-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; min-height: 2.75rem; }
+.public-audit-brand { display: flex; align-items: center; gap: .55rem; font-weight: 750; letter-spacing: -.025em; }
+.public-audit-brand svg { color: var(--audit-accent); }
+.public-audit-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(.8rem, 3vw, 1.5rem);
+  padding: clamp(1rem, 4vw, 2rem);
+  border: 1px solid var(--audit-border);
+  border-radius: 1.4rem;
+  background: linear-gradient(120deg, var(--audit-hero), var(--audit-panel) 75%);
+}
+.public-audit-mark, .public-audit-file-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: .85rem;
+  background: var(--audit-icon-background);
+  color: var(--audit-accent);
+}
+.public-audit-mark { width: clamp(2.5rem, 6vw, 3.4rem); height: clamp(2.5rem, 6vw, 3.4rem); }
+.public-audit-heading h1 {
+  margin: 0;
+  font-size: clamp(1.48rem, 5vw, 2.65rem);
+  line-height: 1.12;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+.public-audit-description { max-width: 62ch; margin: .7rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--audit-muted); }
+.public-audit-expiry, .public-audit-muted { color: var(--audit-muted); font-size: .85rem; }
+.public-audit-expiry { display: flex; align-items: center; gap: .45rem; margin: .8rem 0 0; }
+.public-audit-expiry svg { flex: none; }
+
+.public-audit-card { background: var(--audit-panel); border: 1px solid var(--audit-border); border-radius: 1.4rem; }
+.public-audit-login { margin-top: 1rem; padding: clamp(1rem, 4vw, 1.65rem); }
+.public-audit-login > p, .public-audit-form p { margin: 0; }
+.public-audit-form { display: grid; gap: 1rem; }
+.public-audit-confidential { display: flex; align-items: flex-start; gap: .55rem; color: var(--audit-muted); }
+.public-audit-confidential svg { flex: none; margin-top: .18rem; color: var(--audit-accent); }
+.public-audit label { display: grid; min-width: 0; gap: .4rem; font-weight: 600; }
+.public-audit :where(button, input):where(:not(.audit-icon-button, .audit-actions-popover button)) {
+  min-height: 2.75rem;
+  border: 1px solid var(--audit-border);
+  border-radius: .75rem;
+  font: inherit;
+  color: inherit;
+  background: var(--audit-field);
+  padding: .5rem .75rem;
+}
+.public-audit button { cursor: pointer; }
+.public-audit button:disabled { opacity: .6; cursor: default; }
+.public-audit :is(button, input):focus-visible { outline: 2px solid var(--audit-accent); outline-offset: -2px; }
+.public-audit button.public-audit-primary { background: var(--audit-primary); color: #fff; border-color: transparent; font-weight: 650; }
+.public-audit button.public-audit-primary:hover:not(:disabled) { filter: brightness(1.17); }
+.public-audit [role="alert"] { color: var(--audit-alert); }
+.public-audit-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.public-audit-icon-label { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; }
+
+.public-audit-files { margin-top: 1rem; padding: clamp(.8rem, 3.8vw, 1.65rem); }
+.public-audit-files-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .85rem; }
+.public-audit-files-top h2 { margin: 0; font-size: clamp(1.12rem, 3vw, 1.4rem); letter-spacing: -.02em; }
+.public-audit-files-top p { margin: .15rem 0 0; font-size: .85rem; color: var(--audit-muted); }
+.public-audit-path { display: flex; flex-wrap: wrap; align-items: center; gap: .1rem; margin: 1rem 0 .45rem; }
+.public-audit button.public-audit-item, .public-audit-path button {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-width: 0;
+  text-align: start;
+}
+.public-audit .public-audit-path button { border-color: transparent; background: transparent; padding-inline: .35rem; color: var(--audit-muted); font-size: .85rem; }
+.public-audit-path button span { overflow-wrap: anywhere; }
+.public-audit-path button svg { flex: none; }
+.public-audit .public-audit-path button:is(:hover, [aria-current]) { color: var(--audit-accent); }
+
+.public-audit-search {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: .25rem;
+  align-items: center;
+  border: 1px solid var(--audit-border);
+  border-radius: .85rem;
+  background: var(--audit-field);
+  padding: .15rem .25rem .15rem .65rem;
+  color: var(--audit-muted);
+}
+.public-audit-search :is(input, button) { min-width: 0; }
+.public-audit .public-audit-search input { border-color: transparent; color: var(--audit-text); }
+.public-audit .public-audit-search button { border-color: transparent; font-size: .86rem; }
+.public-audit .public-audit-search button:hover { color: var(--audit-accent); }
+.public-audit-search button svg { display: none; }
+
+.public-audit-items { margin: .95rem 0 0; padding: 0; list-style: none; }
+.public-audit-items li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .25rem;
+  padding: .28rem;
+  border-bottom: 1px solid var(--audit-border);
+}
+.public-audit-items li:last-child { border-bottom-color: transparent; }
+.public-audit button.public-audit-item {
+  width: 100%;
+  min-height: 3.55rem;
+  padding: .35rem .4rem;
+  gap: .75rem;
+  border-color: transparent;
+  background: transparent;
+}
+.public-audit .public-audit-item:hover { background: var(--audit-control-hover); }
+.public-audit-file-mark { width: 2.65rem; height: 2.65rem; }
+.public-audit-file-mark:not([data-folder="true"]) { color: var(--audit-muted); background: var(--audit-field); }
+.public-audit-file-label { display: grid; min-width: 0; gap: .1rem; overflow-wrap: anywhere; }
+.public-audit-file-label strong { font-size: .96rem; font-weight: 650; }
+.public-audit-file-label small { font-size: .78rem; color: var(--audit-muted); }
+.public-audit-item-arrow { flex: none; margin-inline-start: auto; color: var(--audit-muted); }
+.public-audit-empty {
+  display: grid;
+  justify-items: center;
+  gap: .6rem;
+  margin: 1rem 0 0;
+  padding: 1.5rem .85rem;
+  color: var(--audit-muted);
+  text-align: center;
+  border: 1px dashed var(--audit-border);
+  border-radius: .8rem;
+}
+.public-audit-empty p { margin: 0; }
+.public-audit-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: 1rem; }
+.public-audit-download { margin-bottom: 1rem; }
+.public-audit-preview iframe { width: 100%; height: 66dvh; border: 0; }
+.public-audit-preview pre { margin: 0; padding: .85rem; background: var(--audit-field); border-radius: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (max-width: 430px) {
+  .public-audit-files-top button { width: 100%; }
+  .public-audit button.public-audit-item { gap: .5rem; }
+  .public-audit-file-mark { width: 2.25rem; height: 2.25rem; }
+  .public-audit-search button svg { display: block; }
+  .public-audit-search button span { display: none; }
+}

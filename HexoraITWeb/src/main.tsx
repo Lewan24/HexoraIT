@@ -1,8 +1,11 @@
 import ReactDOM from 'react-dom/client'
-import App from './App'
-import './index.css'
 import { initTheme } from './lib/theme'
 
 initTheme()
 
-ReactDOM.createRoot(document.getElementById('root')!).render(<App />)
+const root = ReactDOM.createRoot(document.getElementById('root')!)
+if (window.location.pathname === '/share') {
+  void import('./components/PublicAuditPortal').then(({ default: Portal }) => root.render(<Portal />))
+} else {
+  void Promise.all([import('./App'), import('./index.css')]).then(([{ default: App }]) => root.render(<App />))
+}

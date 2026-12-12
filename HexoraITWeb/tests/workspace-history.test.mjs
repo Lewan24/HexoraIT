@@ -8,6 +8,7 @@ test('workspace URLs resolve all modules, preserve the Studio path and use a saf
     assert.equal(readWorkspaceView(new URL(`https://test.local/hexora/?view=${view}`), '/hexora/audyt', 'home'), view)
   }
   assert.equal(readWorkspaceView(new URL('https://test.local/hexora/audyt/?org=example'), '/hexora/audyt', 'home'), 'audit-studio')
+  assert.equal(readWorkspaceView(new URL('https://test.local/hexora/?view=audit-history&org=example&audit=sample'), '/hexora/audyt', 'home'), 'audits')
   assert.equal(readWorkspaceView(new URL('https://test.local/hexora/?view=unknown'), '/hexora/audyt', 'reports'), 'reports')
 })
 

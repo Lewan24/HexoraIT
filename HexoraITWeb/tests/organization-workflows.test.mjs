@@ -64,7 +64,7 @@ test('copy preserves literal quotes without revealing; reveal requires a separat
   assert.equal(h.states[0].value, secret)
 })
 
-test('login and password can use the copy command when the Clipboard API is unavailable', async () => {
+test('login and password use a focusable field inside the open modal when the Clipboard API is unavailable', async () => {
   const secret = ' pąssword '
   const copied = []
   const h = harness('PasswordVault.tsx', 'PasswordDetail', { canWrite: () => true, revealPassword: async () => secret }, true)
@@ -73,7 +73,11 @@ test('login and password can use the copy command when the Clipboard API is unav
   h.context.HTMLElement = class {}
   h.context.document = {
     createElement: () => ({ style: {}, select() {}, setSelectionRange() {}, remove() { attachedField = null } }),
-    body: { append: field => { attachedField = field } },
+    querySelectorAll: selector => {
+      assert.equal(selector, 'dialog:modal')
+      return [{ append: field => { attachedField = field } }]
+    },
+    body: { append: () => { throw Error('Body is inert while the details dialog is open') } },
     execCommand(command) {
       assert.equal(command, 'copy')
       copied.push(attachedField.value)

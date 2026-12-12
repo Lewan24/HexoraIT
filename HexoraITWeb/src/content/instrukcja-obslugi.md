@@ -2,14 +2,16 @@
 
 Przewodnik dla nowych użytkowników, administratorów systemu i opiekunów organizacji.
 
-Instrukcja opisuje stan projektu z 15 września 2026 r. Powstała na podstawie kodu interfejsu, zasad dostępu po stronie serwera i zrzutów ekranów w repozytorium. Nie jest protokołem testów działającego wdrożenia. Nazwy przycisków podano dla polskiej wersji językowej; ilustracje przedstawiają wcześniejszy interfejs angielski.
+Nazwy zakładek i przycisków podano dla polskiej wersji interfejsu. Dostępne funkcje zależą od Twojej roli i ustawień instalacji.
 
 ## Spis treści
 
 1. [Użytkownik — codzienna praca](#1-użytkownik--codzienna-praca)
 2. [Administrator systemu — zarządzanie kontami](#2-administrator-systemu--zarządzanie-kontami)
 3. [Opiekun organizacji — organizacje, osoby i uprawnienia](#3-opiekun-organizacji--organizacje-osoby-i-uprawnienia)
-4. [Najczęstsze pytania](#4-najczęstsze-pytania)
+4. [Operacje i zmiany IT](#4-operacje-i-zmiany-it)
+5. [Przestrzeń audytów](#5-przestrzeń-audytów)
+6. [Najczęstsze pytania](#6-najczęstsze-pytania)
 
 ## 1. Użytkownik — codzienna praca
 
@@ -25,7 +27,9 @@ To, co widzisz i możesz zmieniać, zależy od uprawnień w wybranej organizacji
 2. Zaloguj się adresem e-mail i hasłem do swojego konta.
 3. Sprawdź nazwę aktualnej organizacji w lewym panelu. Kliknij ją, aby wybrać inną dostępną organizację.
 4. Wybierz zakładkę z menu po lewej stronie. Na małym ekranie rozwiń menu przyciskiem w nagłówku.
-5. Skorzystaj z wyszukiwarki w górnym pasku, aby znaleźć dostępne dane; wpisz co najmniej dwa znaki.
+5. Skorzystaj z wyszukiwarki w górnym pasku, aby znaleźć dostępne dane. Wpisz co najmniej dwa znaki.
+6. Otwórz **Menu ustawień** ikoną zębatki w górnym pasku. Znajdziesz tam **Ustawienia**, a zależnie od roli również **Dostosuj organizację**, **Dokumentację PDF organizacji** i **Panel administratora**.
+7. **Instrukcję obsługi** otworzysz ikoną książki w górnym pasku. Na małym ekranie jest w bocznym menu.
 
 W **Ustawienia → Wygląd** zmienisz język i motyw. W **Ustawienia → Profil** możesz zmienić swoją nazwę, a w **Ustawienia → Bezpieczeństwo** — hasło, podając obecne i nowe hasło. Nowe hasło musi mieć co najmniej 15 znaków. Przycisk wylogowania znajduje się przy danych użytkownika i w górnym pasku.
 
@@ -49,7 +53,8 @@ W **Ustawienia → Wygląd** zmienisz język i motyw. W **Ustawienia → Profil*
 | Baza wiedzy | Wspólne procedury, instrukcje i artykuły. |
 | Prywatne notatki | Własne notatki użytkownika w kontekście organizacji. |
 | Kontakty | Dane osób i firm związanych z infrastrukturą. |
-| Ustawienia | Profil, wygląd, bezpieczeństwo oraz funkcje organizacji dostępne dla Twojej roli. |
+| Przestrzeń audytów | Bieżące i zarchiwizowane audyty, wpisy, pliki i linki do materiałów. |
+| Przeprowadź audyt | CyberAudit Studio do przygotowania i przeprowadzenia audytu. |
 
 Nie wszystkie pozycje muszą być widoczne na Twoim koncie. Brak przycisku dodawania albo nieaktywny przycisk edycji może oznaczać dostęp tylko do odczytu.
 
@@ -80,7 +85,7 @@ Pole „Właściciel” w formularzu urządzenia opisuje osobę odpowiedzialną 
 
 1. Otwórz **Baza wiedzy**. Użyj wyszukiwarki lub filtra kategorii i wybierz artykuł, aby przeczytać jego treść.
 2. Aby dodać własny artykuł, kliknij **Nowy artykuł**.
-3. Wpisz tytuł `Problemy z drukarką — pierwsze kroki` i kategorię `Wsparcie`. Oba pola są wymagane.
+3. Wpisz tytuł `Problemy z drukarką — pierwsze kroki`. Możesz przypisać kategorię, np. `Wsparcie`.
 4. Wpisz treść, np.:
 
    ```markdown
@@ -93,9 +98,13 @@ Pole „Właściciel” w formularzu urządzenia opisuje osobę odpowiedzialną 
    ```
 
 5. Opcjonalnie dodaj tagi oddzielone przecinkami, np. `drukarka, wsparcie`.
-6. Kliknij **Utwórz artykuł**. Późniejsze poprawki zapisuj przez edycję artykułu i **Zapisz zmiany**.
+6. Kliknij **Utwórz artykuł**. Aby zmienić istniejący wpis, otwórz kafelek, wybierz **Edytuj**, wprowadź poprawki i kliknij **Zapisz zmiany**.
 
 **Efekt:** instrukcja będzie dostępna osobom mającym uprawnienia do tego artykułu. Edytor obsługuje m.in. nagłówki, listy i pogrubienia w składni Markdown, jak w przykładzie powyżej.
+
+### Kopiowanie danych z sejfu haseł
+
+W **Hasła** otwórz kafelek. W szczegółach przy loginie i haśle znajdują się osobne przyciski kopiowania. **Kopiuj hasło** umieszcza wartość w schowku bez odsłaniania jej na ekranie. Ikona oka służy do jawnego podglądu. Te same akcje znajdziesz w menu kafelka. Po skopiowaniu wklej dane do zaufanej aplikacji.
 
 ### Osobna ścieżka dla klienta
 
@@ -125,7 +134,7 @@ Rola administratora systemu sama nie przyznaje członkostwa ani dostępu do doku
 
 ### Utworzenie konta pracownika
 
-1. Otwórz **Panel administratora** w bocznym menu.
+1. Kliknij zębatkę w górnym pasku i wybierz **Panel administratora**.
 2. Kliknij **Dodaj użytkownika**.
 3. Wpisz nazwę wyświetlaną, adres e-mail i hasło o długości co najmniej 15 znaków.
 4. Wybierz rolę systemową **Użytkownik**. Wybierz **Administrator** tylko dla osoby, która ma zarządzać kontami całej aplikacji.
@@ -289,13 +298,37 @@ W aktywnej organizacji wybierz **Operacje i zmiany IT**. **Dokument podstawowy**
 2. **Zapisz szkic** pozwala wrócić do niepełnego formularza. Zapisuj przed zmianą organizacji lub przejściem do innego modułu.
 3. Po uzupełnieniu wymaganych widocznych pól zapisz szkic i wyślij wpis. Zmiany przechodzą proces zatwierdzania, wykonania, weryfikacji i zamknięcia; drobne wpisy operacyjne mają prostszy proces.
 4. Decyzje, wyniki wykonania i ewentualne wyjątki zapisuj osobnymi akcjami procesu. Domyślnie zgody udziela niezależny administrator, a zmiana wysokiego ryzyka wymaga rozdzielenia wnioskodawcy i wykonawcy.
-5. Po wysłaniu dostępny jest **Eksport PDF**. Właściciel/administrator może też wybrać zapisane dokumenty podstawowe i zaawansowane w **Dokumentacja PDF → Operacje i zmiany IT**, także szkice oznaczone statusem. Zapisz zmiany przed generowaniem raportu. Historia aktywności i wersji znajduje się pod formularzem, a w szczegółach zasobu dostępne są **Powiązane zmiany**.
+5. Po wysłaniu dostępny jest **Eksport PDF**. Właściciel lub administrator może też otworzyć zębatkę i wybrać **Dokumentacja PDF organizacji → Operacje i zmiany IT**. Raport może obejmować zapisane dokumenty podstawowe, zaawansowane i szkice. Zapisz zmiany przed generowaniem PDF. Historia aktywności i wersji znajduje się pod formularzem, a w szczegółach zasobu są **Powiązane zmiany**.
 
 Administrator może klonować szablony do organizacji, importować/eksportować JSON, publikować nowe wersje i ustalać ich dostępność. Istniejące dokumenty zachowują pierwotną wersję. **Polityka operacji organizacji** określa zasady zgód, wyjątki, retencję i dane kryteriów zgłoszeń. Aplikacja nie wyznacza prawnego obowiązku zgłoszenia i nie usuwa dowodów automatycznie.
 
 Pola ograniczone są pomijane w odpowiedziach, PDF i historii dla osób bez uprawnień administratora. Sekrety przechowuj w module **Hasła** i podawaj wyłącznie odnośnik. Obecny eksport organizacji do ZIP nie obejmuje operacji — kopia bezpieczeństwa musi obejmować całą bazę danych.
 
-## 5. Najczęstsze pytania
+## 5. Przestrzeń audytów
+
+### Studio a przestrzeń audytu
+
+**Przeprowadź audyt** otwiera CyberAudit Studio do planowania, wywiadu, zbierania ustaleń i przygotowania raportu. Projekty Studio są zapisywane w przeglądarce. Wyeksportuj projekt do JSON, jeśli chcesz go przenieść lub dołączyć do repozytorium. PDF raportu Studio uzyskasz przez drukowanie w przeglądarce.
+
+**Przestrzeń audytów** gromadzi dokumentację organizacji podczas audytu i po jego zakończeniu. Wybierz **Dodaj audyt** albo otwórz istniejący kafelek. Dane i status edytujesz przez menu `⋯` przy tytule. Zakończenie lub archiwizacja zachowuje dokumentację. Ponowne otwarcie lub edycja zamkniętego audytu wymaga odpowiednich uprawnień.
+
+### Wpisy, pliki i historia aktywności
+
+1. W **Przebieg audytu** dodawaj wpisy zespołu. Kliknij wpis, aby przeczytać pełną treść.
+2. W **Pliki i dokumentacja** odblokuj repozytorium hasłem audytu. W starszym audycie bez zabezpieczonego repozytorium najpierw je skonfiguruj. Hasło audytu jest odrębne od hasła logowania. Utrata hasła audytu uniemożliwia odzyskanie jego plików.
+3. Prześlij plik lub utwórz folder z menu `⋯`. Kliknięcie nazwy pliku otwiera podgląd. Przenoszenie, pobieranie, wersje i weryfikacja integralności są w menu pliku. Eksport ZIP znajdziesz w menu listy plików. Menu obok licznika czasu służy do przedłużenia lub zablokowania sesji.
+4. W **Historii aktywności** sprawdź wynik operacji i otwórz szczegóły zdarzenia. Weryfikacja łańcucha zdarzeń znajduje się w menu nagłówka dziennika.
+
+Przy eksporcie ZIP potwierdź także hasło konta. Domyślny ZIP używa AES-256 i hasła audytu. Nazwy plików i folderów w archiwum mogą być widoczne.
+
+### Udostępnianie dokumentacji odbiorcy
+
+1. Otwórz **Udostępnianie publiczne** i odblokuj repozytorium. Wybierz **Nowy link publiczny**, wskaż pliki i foldery, uprawnienia i termin ważności.
+2. Ustaw osobne hasło linku. Potwierdź operację hasłem konta i audytu. Opcjonalnie ogranicz liczbę pobrań lub adresy IP.
+3. Z menu linku skopiuj URL i przekaż hasło innym kanałem. Odbiorca otwiera portal, wpisuje hasło linku i widzi wyłącznie udostępnione materiały.
+4. W menu linku zmienisz jego ustawienia, sprawdzisz statystyki i blokady IP albo odwołasz link. Odwołanie blokuje dalsze działania odbiorcy. Wcześniej pobrane kopie pozostają u odbiorcy.
+
+## 6. Najczęstsze pytania
 
 | Sytuacja | Co sprawdzić lub zrobić |
 | --- | --- |
@@ -305,7 +338,6 @@ Pola ograniczone są pomijane w odpowiedziach, PDF i historii dla osób bez upra
 | Nie mogę usunąć roli | Przypisz inną rolę wszystkim korzystającym z niej osobom. |
 | Skopiowana rola nie daje identycznego dostępu | Kopia obejmuje moduły. Sprawdź lokalne reguły elementów oraz przypisanie roli w organizacji docelowej. |
 | Klient widzi tylko zgłaszanie problemów i ustawienia | To prawidłowy stan początkowy. Opiekun musi udostępnić dokumentację w Uprawnieniach klienta. |
-| Nie pamiętam hasła | Skontaktuj się z administratorem systemu, który ustawi nowe hasło. |
-| Funkcja jest oznaczona „Wkrótce” | Nie jest jeszcze dostępna. Dotyczy to m.in. 2FA, dziennika audytu i listy dozwolonych IP w ustawieniach bezpieczeństwa. |
-
-Preferencje powiadomień nie są jeszcze trwale zapisywane. Kolor akcentu, gęstość widoku i opcja czcionki danych w ustawieniach wyglądu dotyczą bieżącej sesji. Eksport danych i wylogowanie ze wszystkich urządzeń w sekcji O aplikacji są obecnie niedostępne.
+| Nie pamiętam hasła logowania | Użyj odzyskiwania hasła, jeśli w instalacji działa poczta, lub skontaktuj się z administratorem systemu. |
+| Nie pamiętam hasła audytu | Hasło audytu jest potrzebne do odszyfrowania jego plików. Zmiana hasła do konta go nie zastępuje. |
+| Repozytorium audytu wymaga Redis i klucza sesji | Administrator instalacji musi skonfigurować oba ustawienia w kontenerze API. Samo hasło audytu i sam działający Redis nie wystarczą. |
