@@ -15,7 +15,7 @@ x-frontend-ip: &frontend_ip 172.30.61.3
 services:
   frontend:
     <<: *service_defaults
-    image: 'CHANGE_ME_WEB_IMAGE'
+    image: 'lewan24/hexorait-web:latest'
     environment:
       HEXORAIT_API_BASE_URL: /api
       HEXORAIT_APP_MODE: http
@@ -35,7 +35,7 @@ services:
 
   api:
     <<: *service_defaults
-    image: 'CHANGE_ME_API_IMAGE'
+    image: 'lewan24/hexorait-api:latest'
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_HTTP_PORTS: "8080"

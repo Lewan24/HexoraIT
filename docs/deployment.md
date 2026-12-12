@@ -19,7 +19,7 @@ Vite domyślnie łączy się z `https://localhost:7121/api`. Uruchom API z profi
 Użyj [`compose-production.yml`](../compose-production.yml) w środowisku **Docker Standalone**. Jeden stack uruchamia PostgreSQL, Adminera, ulotny Redis, API i frontend. Plik zawiera ustawienia kontenerów i sam tworzy sieci oraz wolumeny. Portainer pobiera gotowe obrazy, a istniejący Nginx Proxy Manager obsługuje domenę i HTTPS.
 
 1. Skieruj publiczną domenę na istniejące proxy. Ustal prywatny adres hosta Docker, pod którym proxy osiąga frontend, oraz dokładny adres źródłowy proxy widoczny w logach frontendu. Stack publikuje port HTTP frontendu pod wskazanym adresem. Porty 80 i 443 pozostają do dyspozycji proxy.
-2. Udostępnij hostowi Portainera zgodne obrazy API i frontendu z tej samej wersji źródeł. Jeśli wersja jest już opublikowana, użyj jej tagów. Jeśli budujesz dla hosta Linux x86-64, poniższy przykład publikuje obrazy pod jednym tagiem do rejestru projektu. Użyj rejestru i konta, do których masz prawo publikacji. Dla hosta ARM64 podstaw `linux/arm64` lub zbuduj oba warianty platformy.
+2. Stack domyślnie pobiera `lewan24/hexorait-api:latest` i `lewan24/hexorait-web:latest`. Upewnij się, że oba tagi wskazują obrazy z właściwej wersji źródeł. Jeśli potrzebujesz osobnego wydania dla hosta Linux x86-64, poniższy przykład publikuje oba obrazy pod jednym tagiem. Użyj rejestru i konta, do których masz prawo publikacji. Dla hosta ARM64 podstaw `linux/arm64` lub zbuduj oba warianty platformy.
 
    ```powershell
    $release = 'audit-stack-20261212'
@@ -33,10 +33,10 @@ Użyj [`compose-production.yml`](../compose-production.yml) w środowisku **Dock
 
    ```powershell
    pwsh -File tools/New-ProductionCompose.ps1 -Domain it.example.com -AdminEmail admin@example.com `
-     -FrontendBindIp 192.168.1.20 -ProxyIp 192.168.1.10 -ApiImage $apiImage -WebImage $webImage
+     -FrontendBindIp 192.168.1.20 -ProxyIp 192.168.1.10
    ```
 
-   Skrypt zapisuje `.artifacts/compose-production.ready.yml` z nowymi sekretami w treści YAML. `-FrontendPort` pozwala zmienić domyślny port 8080. Możesz również ręcznie podstawić wartości `CHANGE_ME_` w kopii szablonu. Użyj losowego hasła PostgreSQL i Redis, losowego klucza JWT oraz 32 losowych bajtów w Base64 dla sesji audytu. Wpisz to samo hasło PostgreSQL w usłudze bazy i w połączeniu API oraz to samo hasło Redis w obu usługach. Zachowaj gotowy YAML w miejscu dostępnym tylko dla administratorów.
+   Skrypt zapisuje `.artifacts/compose-production.ready.yml` z nowymi sekretami w treści YAML. Aby użyć własnego wydania z poprzedniego kroku, dodaj `-ApiImage $apiImage -WebImage $webImage`. `-FrontendPort` pozwala zmienić domyślny port 8080. Możesz również ręcznie podstawić wartości `CHANGE_ME_` w kopii szablonu. Użyj losowego hasła PostgreSQL i Redis, losowego klucza JWT oraz 32 losowych bajtów w Base64 dla sesji audytu. Wpisz to samo hasło PostgreSQL w usłudze bazy i w połączeniu API oraz to samo hasło Redis w obu usługach. Zachowaj gotowy YAML w miejscu dostępnym tylko dla administratorów.
 4. W Portainerze wybierz **Stacks → Add stack → Web editor**, wklej treść gotowego pliku i wdroż stack. Wszystkie wartości aplikacji przyjmuje bezpośrednio YAML. Przy prywatnym rejestrze środowisko Portainera potrzebuje dostępu do pobrania obrazów.
 5. Skonfiguruj [proxy według README](../README.md#reverse-proxy-dla-hexorait). Otwórz adres HTTPS, zaloguj się adresem i hasłem początkowym z sekcji API, zmień hasło konta i wyczyść `AppSettings__InitialAdminPassword` w edytorze stacka. Do potwierdzeń e-mail, resetu hasła i powiadomień skonfiguruj SMTP w panelu administracyjnym.
 

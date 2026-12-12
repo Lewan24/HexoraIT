@@ -16,13 +16,11 @@ param(
     [ValidateRange(1, 65535)]
     [int]$FrontendPort = 8080,
 
-    [Parameter(Mandatory)]
     [ValidatePattern('^[A-Za-z0-9._:/@-]+$')]
-    [string]$ApiImage,
+    [string]$ApiImage = 'lewan24/hexorait-api:latest',
 
-    [Parameter(Mandatory)]
     [ValidatePattern('^[A-Za-z0-9._:/@-]+$')]
-    [string]$WebImage,
+    [string]$WebImage = 'lewan24/hexorait-web:latest',
 
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml$')]
     [string]$OutputName = 'compose-production.ready.yml'
@@ -61,11 +59,11 @@ $replacements = [ordered]@{
     'CHANGE_ME_JWT_KEY'           = New-HexSecret
     'CHANGE_ME_ADMIN_PASSWORD'    = New-HexSecret
     'CHANGE_ME_AUDIT_SESSION_KEY' = [Convert]::ToBase64String([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-    'CHANGE_ME_API_IMAGE'         = $ApiImage
-    'CHANGE_ME_WEB_IMAGE'         = $WebImage
 }
 
 $content = Get-Content -LiteralPath (Join-Path $repository 'compose-production.yml') -Raw
+$content = $content.Replace("image: 'lewan24/hexorait-api:latest'", "image: '$ApiImage'").
+    Replace("image: 'lewan24/hexorait-web:latest'", "image: '$WebImage'")
 foreach ($key in $replacements.Keys) {
     $content = $content.Replace($key, $replacements[$key])
 }
