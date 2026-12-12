@@ -1,5 +1,11 @@
 # Wdrożenie i utrzymanie HexoraIT
 
+## Lokalna instancja z włączonym modułem audytu
+
+Na Windows uruchom z katalogu repozytorium `pwsh -File tools/start-audit-local.ps1`. Otwórz `http://127.0.0.1:8080` i zaloguj się danymi z pliku `.artifacts/hexorait-audit-local.env`. Plik jest ignorowany przez Git i zawiera losowo wygenerowane sekrety lokalnej instancji. Parametr `-Port` pozwala wybrać inny wolny port.
+
+Stos buduje API oraz frontend z bieżących źródeł i tworzy osobny PostgreSQL oraz ulotny Redis. Pliki audytowe i publiczny portal są aktywne. Publikowany port nasłuchuje tylko na interfejsie lokalnym. Uruchomienie skryptu ponownie wykorzystuje utworzone wolumeny. Ten wariant służy do sprawdzania funkcji i ma odrębną konfigurację od wdrożenia produkcyjnego.
+
 Instrukcja [uruchomienia bezpośrednio ze źródeł](../README.md#uruchomienie-lokalne) jest w README projektu. Poniższe polecenia wykonuj z katalogu głównego repozytorium.
 
 ## Docker Compose
@@ -70,6 +76,8 @@ Role niestandardowe mają osobne uprawnienie „Zamykanie i przywracanie audytó
 Ustaw na wszystkich instancjach API `AuditRepository__Redis` i `AuditRepository__SessionKey`. Użyj dedykowanego Redis w prywatnej sieci, z TLS i uwierzytelnianiem. Wyłącz AOF, RDB i kopie tego serwera. Dostarcz 32 losowe bajty w Base64 jako krótkotrwały klucz sesji, z mechanizmu zarządzania sekretami. Zmiana klucza wymaga ponownego odblokowania. Używaj wspólnego PostgreSQL i wspólnego wolumenu obiektów na wszystkich instancjach.
 
 W dostarczonym Compose parametry te pobierają wartości `HEXORAIT_AUDIT_REDIS` i `HEXORAIT_AUDIT_SESSION_KEY`. Globalny przełącznik `AuditSharing__Enabled` pobiera wartość `HEXORAIT_AUDIT_SHARING_ENABLED`. Pozostałe parametry API ustaw przez lokalne nadpisanie Compose.
+
+Jeśli ekran plików zgłasza brak konfiguracji, sprawdź obecność obu wartości w środowisku **kontenera API**. Po ich ustawieniu odtwórz kontener API. Komunikat o połączeniu z magazynem sesji wskazuje na niedostępny Redis lub niepoprawne uwierzytelnienie. Tryb demonstracyjny używa pamięci przeglądarki. Do obsługi plików ustaw `HEXORAIT_APP_MODE=http` i użyj aktualnych obrazów API i frontendu.
 
 Domyślna ścieżka szyfrogramów to podkatalog `audit-objects` w magazynie plików. `AuditRepository__RootPath` może wskazywać oddzielny wolumen poza katalogiem publicznym. Uwzględnij ten wolumen i bazę w skoordynowanej kopii. Klucz sesyjny i Redis służą wyłącznie do odblokowań trwających w chwili awarii. Dane audytu wymagają hasła także po odtworzeniu kopii. Utrata hasła uniemożliwia odszyfrowanie.
 

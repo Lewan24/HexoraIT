@@ -68,9 +68,11 @@ internal static partial class AuditRepositoryEndpoints
         if (!await AuthorizedAsync(orgId, auditId, false, user, db, token)) return Results.Forbid();
         var key = await db.AuditKeys.AsNoTracking().Where(a => a.AuditId == auditId)
             .Select(a => new { a.UsedBytes, a.ItemCount }).SingleOrDefaultAsync(token);
+        var availability = await cache.AvailabilityAsync(token);
         return Results.Ok(new
         {
-            Available = cache.Configured, Initialized = key is not null, UsedBytes = key?.UsedBytes, ItemCount = key?.ItemCount,
+            Available = availability == "ready", Availability = availability, Initialized = key is not null,
+            UsedBytes = key?.UsedBytes, ItemCount = key?.ItemCount,
             AllowPlainZip = options.Value.AllowPlainZip && await user.HasPermissionAsync(orgId, "audit-export-plain", true, auditId),
         });
     }

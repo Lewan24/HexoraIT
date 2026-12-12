@@ -730,7 +730,7 @@ async function request<T>(
     const org = state.organizations.find((item) => item.id === orgId)
     if (!org) throw new ApiError(404, "Organization not found.")
     if (tail.endsWith('/repository/state') && tail.startsWith('audit-history/'))
-      return { available: false, initialized: false } as T
+      return { available: false, availability: 'demo', initialized: false } as T
     if (tail.endsWith('/repository/shares') && tail.startsWith('audit-history/'))
       return { available: false, links: [], defaultLifetimeDays: 7, canCreate: false } as T
     if (tail.endsWith('/activity') && tail.startsWith('audit-history/'))

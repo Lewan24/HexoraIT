@@ -41,13 +41,15 @@ export default function AuditRepository({ org, audit, writable, mode, canDownloa
   const [now, setNow] = useState(Date.now)
   const [retry, setRetry] = useState(0)
   const idleWindow = useRef(0)
+  const visible = mode !== 'hidden'
 
   useEffect(() => {
+    if (!visible) return
     let alive = true
     api.state(org, audit).then(value => { if (alive) setState(value) })
       .catch(failure => { if (alive) setError(errorMessage(failure)) })
     return () => { alive = false }
-  }, [org, audit, retry])
+  }, [org, audit, retry, visible])
 
   const reset = useCallback((message = '') => { setSession(undefined); setError(message) }, [])
   const onFailure = useCallback((failure: unknown) => {
@@ -118,7 +120,15 @@ export default function AuditRepository({ org, audit, writable, mode, canDownloa
     {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
     {!state && (error ? <button type="button" className={action} onClick={() => { setError(''); setRetry(value => value + 1) }}>{tr('Retry')}</button>
       : <p role="status" className="text-sm text-ink-muted">{tr('Loading…')}</p>)}
-    {state && !state.available && <p className="text-sm text-ink-muted">{tr('The encrypted repository is unavailable in this installation.')}</p>}
+    {state && !state.available && <div className="space-y-2" role="status">
+      <p className="text-sm text-ink-muted">{tr(
+        state.availability === 'demo' ? 'Encrypted audit files require a connection to the HexoraIT API.'
+          : state.availability === 'session-store-unavailable' ? 'The API cannot connect to the audit session store. Check Redis and try again.'
+            : 'Ask the administrator to configure Redis and the audit session key for this instance.',
+      )}</p>
+      {state.availability !== 'demo' && <button type="button" className={action}
+        onClick={() => { setError(''); setState(undefined); setRetry(value => value + 1) }}>{tr('Retry')}</button>}
+    </div>}
     {state?.available && !session && (state.initialized || writable
       ? <form onSubmit={event => void unlock(event)} className="max-w-lg space-y-3" aria-busy={busy}>
         <AuditPasswordFields key={String(state.initialized)} setup={!state.initialized} disabled={busy} />

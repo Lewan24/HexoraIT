@@ -64,6 +64,10 @@ public sealed class AuditRepositoryTests
             var password = "test audit passphrase with enough characters";
             var initialize = await client.PostAsJsonAsync(path + "/initialize", new { password, confirmation = password, understandsLoss = true });
             initialize.StatusCode.Should().Be(HttpStatusCode.NoContent);
+            var state = await client.GetFromJsonAsync<JsonElement>(path + "/state");
+            state.GetProperty("available").GetBoolean().Should().BeTrue();
+            state.GetProperty("availability").GetString().Should().Be("ready");
+            state.GetProperty("initialized").GetBoolean().Should().BeTrue();
             (await client.GetAsync(path + "/materials")).StatusCode.Should().Be((HttpStatusCode)423);
             (await client.PostAsJsonAsync(path + "/unlock", new { password = "a wrong audit passphrase" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 

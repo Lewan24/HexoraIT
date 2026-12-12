@@ -40,6 +40,25 @@ internal sealed class AuditSessionCache(IOptions<AuditRepositoryOptions> options
         }
     }
 
+    public async Task<string> AvailabilityAsync(CancellationToken token)
+    {
+        if (!Configured) return "configuration-required";
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(3));
+            var redis = await connection.Value.WaitAsync(timeout.Token);
+            await redis.GetDatabase().PingAsync().WaitAsync(timeout.Token);
+            return "ready";
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return "session-store-unavailable";
+        }
+        catch (RedisException) { return "session-store-unavailable"; }
+        catch (ArgumentException) { return "configuration-required"; }
+    }
+
     public async Task StoreAsync(AuditUnlockSession row, byte[] key)
     {
         var wrappingKey = Convert.FromBase64String(options.Value.SessionKey!);

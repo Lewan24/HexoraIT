@@ -1,6 +1,13 @@
 import { http, qs } from './http'
 
-export interface RepositoryState { available: boolean; initialized: boolean; usedBytes?: number; itemCount?: number; allowPlainZip?: boolean }
+export interface RepositoryState {
+  available: boolean
+  availability?: 'ready' | 'configuration-required' | 'session-store-unavailable' | 'demo'
+  initialized: boolean
+  usedBytes?: number
+  itemCount?: number
+  allowPlainZip?: boolean
+}
 export interface RepositorySession { token: string; expiresAt: string; absoluteExpiry: string }
 export interface AuditMaterialInput { name: string; description?: string; kind?: string; parentId?: string | null; expectedVersion?: string }
 export interface AuditMaterial extends AuditMaterialInput {

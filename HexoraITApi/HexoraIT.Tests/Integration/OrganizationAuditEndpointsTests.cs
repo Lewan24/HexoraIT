@@ -51,6 +51,9 @@ public sealed class OrganizationAuditEndpointsTests
         record!.Status.Should().Be("paused");
         record.Number.Should().Be("IT-42");
         record.CreatedAt.Should().NotBeNull();
+        var repository = await client.GetFromJsonAsync<JsonElement>(path + "/repository/state");
+        repository.GetProperty("available").GetBoolean().Should().BeFalse();
+        repository.GetProperty("availability").GetString().Should().Be("configuration-required");
         var revision = record.Revision;
         (await client.GetAsync($"/api/organizations/{other.Id}/audit-history/{audit}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
 

@@ -1,4 +1,7 @@
 {
+  "Encrypted audit files require a connection to the HexoraIT API.": "Encrypted audit files require a connection to the HexoraIT API.",
+  "The API cannot connect to the audit session store. Check Redis and try again.": "The API cannot connect to the audit session store. Check Redis and try again.",
+  "Ask the administrator to configure Redis and the audit session key for this instance.": "Ask the administrator to configure Redis and the audit session key for this instance.",
   "Estimated password strength": "Estimated password strength",
   "Version": "Version",
   "File versions": "File versions",
