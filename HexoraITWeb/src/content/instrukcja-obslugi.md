@@ -37,7 +37,7 @@ W **Ustawienia → Wygląd** zmienisz język i motyw. W **Ustawienia → Profil*
 
 | Zakładka | Do czego służy |
 | --- | --- |
-| Pulpit | Przegląd danych organizacji i konfigurowalne widżety. |
+| Pulpit | Incydenty, zadania, terminy na najbliższe 30 dni, audyty do realizacji, operacje i zmiany IT, plany, ulubione kontakty i ostatnia aktywność. W trybie dostosowania można przeciągać lub ukrywać kafelki. Układ zapisuje się osobno dla użytkownika w każdej organizacji. |
 | Zasoby | Ewidencja komputerów, serwerów, drukarek i pozostałych urządzeń. |
 | Sieci | Dokumentacja sieci, podsieci i adresów IP. |
 | Licencje | Informacje o licencjach oprogramowania i ich terminach. |

@@ -10,6 +10,7 @@ import {
   ChevronLeft, ChevronRight, Star, X, Printer, Phone, Loader2, Camera, Video,
 } from 'lucide-react'
 import { compareRecordOrder } from '../lib/recordOrder'
+import { useWorkspaceCreate } from '../lib/workspaceHistory'
 import { useApp } from '../context/useApp'
 import type { Asset, AssetType, AssetStatus } from '../api/types'
 import type { View } from '../App'
@@ -104,7 +105,7 @@ export default function AssetInventory({ navigate }: Props) {
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [page, setPage] = useState(1)
-  const [addOpen, setAddOpen] = useState(false)
+  const { createOpen, openCreate, closeCreate } = useWorkspaceCreate()
   const [editAsset, setEditAsset] = useState<Asset | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Asset | null>(null)
   const [bulkDeleting, setBulkDeleting] = useState(false)
@@ -185,7 +186,7 @@ export default function AssetInventory({ navigate }: Props) {
           <p className="text-xs text-ink-muted mt-0.5 font-mono">{assets.length}  {tr("assets ·")} <span className="text-green-400">{onlineCount}  {tr("online")}</span> · {assets.filter(a => a.status === 'offline').length}  {tr("offline")}</p>
         </div>
         <button
-          onClick={() => setAddOpen(true)}
+          onClick={openCreate}
           disabled={!canWrite('assets')}
           className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 active:scale-95 text-white text-sm font-medium transition-all"
           style={{ boxShadow: '0 1px 12px rgba(37,99,235,0.3)' }}
@@ -363,10 +364,10 @@ export default function AssetInventory({ navigate }: Props) {
       </div>
 
       {/* Modals */}
-      {addOpen && (
+      {createOpen && canWrite('assets') && (
         <AssetForm
-          onSave={async data => { await addAsset(data); setAddOpen(false) }}
-          onClose={() => setAddOpen(false)}
+          onSave={async data => { await addAsset(data); closeCreate() }}
+          onClose={closeCreate}
         />
       )}
       {editAsset && (

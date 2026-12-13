@@ -38,6 +38,8 @@ public static class OperationEndpoints
         group.MapGet("/records", async (Guid organizationId, string? search, string? status, string? risk, string? type, Guid? assetId,
             Guid? requester, Guid? implementer, string? category, DateTime? from, DateTime? to, string? sort, int? page, int? pageSize, bool? pendingApprovals, OperationService service, CancellationToken token) =>
             (await service.List(organizationId, search, status, risk, type, assetId, requester, implementer, category, from, to, sort, page ?? 1, pageSize ?? 25, token, pendingApprovals ?? false)).ToHttpResult());
+        group.MapGet("/records/recent", async (Guid organizationId, OperationService service, CancellationToken token) =>
+            (await service.Recent(organizationId, token)).ToHttpResult());
         group.MapGet("/records/{id:guid}", async (Guid organizationId, Guid id, OperationService service, CancellationToken token) =>
             (await service.Detail(organizationId, id, token)).ToHttpResult());
         group.MapPost("/records", async (Guid organizationId, OperationInput input, OperationService service, CancellationToken token) =>

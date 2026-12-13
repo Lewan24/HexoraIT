@@ -41,7 +41,7 @@ public static partial class OrganizationAuditEndpoints
         return organization is { IsArchived: false } && !organization.HiddenModules.Contains(Resource);
     }
 
-    private static async Task<IResult> ListAsync(Guid organizationId, int? page, bool? archived,
+    private static async Task<IResult> ListAsync(Guid organizationId, int? page, bool? archived, bool? actionable,
         ICurrentUserContext user, AppDbContext db, AuditSessionCache cache, CancellationToken token)
     {
         if (!await AllowedAsync(organizationId, false, user, db, token)) return Results.Forbid();
@@ -57,9 +57,12 @@ public static partial class OrganizationAuditEndpoints
         else if (membership.CustomRoleId is { } roleId)
             query = query.Where(a => !db.RolePermissions.Any(p => p.RoleId == roleId &&
                 p.Resource == Resource && p.ResourceId == a.Id && !p.CanRead));
-        var audits = await query
-            .Where(a => (a.Status == ArchivedStatus) == (archived == true))
-            .OrderByDescending(a => a.AuditDate).ThenByDescending(a => a.Id)
+        query = query.Where(a => (a.Status == ArchivedStatus) == (archived == true));
+        var ordered = actionable == true
+            ? query.Where(a => a.Status == "planned" || a.Status == "in-progress")
+                .OrderByDescending(a => a.Status == "in-progress").ThenBy(a => a.AuditDate).ThenBy(a => a.Id)
+            : query.OrderByDescending(a => a.AuditDate).ThenByDescending(a => a.Id);
+        var audits = await ordered
             .Skip(((page ?? 1) - 1) * PageSize).Take(PageSize + 1)
             .Select(a => new { a.Id, a.Title, a.AuditDate, a.Status, a.Number, a.AuditedOrganization })
             .ToListAsync(token);

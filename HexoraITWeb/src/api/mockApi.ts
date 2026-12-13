@@ -755,8 +755,14 @@ async function request<T>(
       if (method === 'GET' && tail === 'audit-history') {
         const archived = url.searchParams.get('archived')?.toLowerCase() ?? 'false'
         if (archived !== 'true' && archived !== 'false') throw new ApiError(400, 'Invalid archive filter.')
-        const items = audits.filter(audit => (audit.status === 'archived') === (archived === 'true'))
-          .sort((a, b) => b.auditDate.localeCompare(a.auditDate) || b.id.localeCompare(a.id))
+        const actionable = url.searchParams.get('actionable') === 'true'
+        const items = audits.filter(audit => (audit.status === 'archived') === (archived === 'true') &&
+          demoPermission(state, user, orgId, 'audit-history', false, audit.id) &&
+          (!actionable || audit.status === 'planned' || audit.status === 'in-progress'))
+          .sort((a, b) => actionable
+            ? Number(b.status === 'in-progress') - Number(a.status === 'in-progress') ||
+              a.auditDate.localeCompare(b.auditDate) || a.id.localeCompare(b.id)
+            : b.auditDate.localeCompare(a.auditDate) || b.id.localeCompare(a.id))
         return paginate(items.map(({ id, title, auditDate, status, number, auditedOrganization }) =>
           ({ id, title, auditDate, status, number, auditedOrganization }))) as T
       }
@@ -1106,11 +1112,19 @@ async function request<T>(
 
   if (route === "/dashboard-layout") {
     const orgId = organizationId(url)
-    if (method === "GET") return (state.dashboards[orgId] ?? null) as T
-    if (method === "PUT") state.dashboards[orgId] = body
-    if (method === "DELETE") delete state.dashboards[orgId]
+    if (!demoPermission(state, user, orgId, 'dashboard')) throw new ApiError(403, 'Access forbidden.')
+    const key = `${user.id}:${orgId}`
+    if (method === "GET") return (state.dashboards[key] ?? null) as T
+    if (method === "PUT") state.dashboards[key] = body
+    if (method === "DELETE") delete state.dashboards[key]
     writeState(state)
     return undefined as T
+  }
+  const operationOrg = /^\/operations\/([^/]+)\/records\/recent$/.exec(route)?.[1]
+  if (method === 'GET' && operationOrg) {
+    const orgId = decodeURIComponent(operationOrg)
+    if (!demoPermission(state, user, orgId, 'operations')) throw new ApiError(403, 'Access forbidden.')
+    return { items: [] } as T
   }
   if (route === "/files/folders" && method === "GET") {
     const orgId = organizationId(url)

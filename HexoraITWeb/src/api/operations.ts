@@ -69,6 +69,7 @@ export interface OperationList {
   page: number
   pageSize: number
 }
+export type OperationPreview = Pick<OperationRecord, 'id' | 'number' | 'title' | 'changeType' | 'status' | 'modifiedAt'>
 export interface OperationInput {
   templateVersionId: string
   title: string
@@ -108,6 +109,7 @@ export interface OperationMember {
   name: string
 }
 export const operationsApi = {
+  recent: (org: string) => http.get<{ items: OperationPreview[] }>(`${base(org)}/records/recent`),
   settings: (org: string) =>
     http.get<OperationSettings>(`${base(org)}/settings`),
   savePolicy: (org: string, policy: OperationPolicy) =>

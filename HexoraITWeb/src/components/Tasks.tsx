@@ -12,6 +12,7 @@ import {
 import { useApp } from '../context/useApp'
 import type { Task, Priority, TaskStatus, Project } from '../api/types'
 import { renderMarkdown, renderMarkdownCompact } from '../lib/markdown'
+import { useWorkspaceCreate, useWorkspaceRecord } from '../lib/workspaceHistory'
 
 const PRIORITIES: Priority[] = ['high', 'medium', 'low']
 const STATUSES = TASK_STATUSES
@@ -511,7 +512,10 @@ function TaskWorkspace() {
   const [projectModal, setProjectModal] = useState<{ open: boolean; initial?: Project } | null>(null)
   const [mobileStatus, setMobileStatus] = useState<TaskStatus>('todo')
   const [activeProjectId, setActiveProjectId] = useState<string>('all')
-  const [previewTask, setPreviewTask] = useState<Task | null>(null)
+  const { selectedId, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
+  const { createOpen, openCreate, closeCreate } = useWorkspaceCreate()
+  const previewTask = tasks.find(task => task.id === selectedId)
+  const creating = createOpen && canWrite('tasks')
   const [query, setQuery] = useState('')
   const [pending, setPending] = useState<Set<string>>(new Set())
   const pendingRef = useRef(new Set<string>())
@@ -541,12 +545,14 @@ function TaskWorkspace() {
     } else {
       await addTask(data)
     }
-    setModal({ open: false })
+    if (creating) closeCreate()
+    else setModal({ open: false })
   }
 
   const handleDeleteTask = async (id: string) => {
     await deleteTask(id)
     setModal({ open: false })
+    removeRecord(id)
   }
 
   const handleSaveProject = async (data: Omit<Project, 'id' | 'createdAt' | 'taskCount'>) => {
@@ -599,7 +605,7 @@ function TaskWorkspace() {
           <h1 className="workspace-title text-ink-primary flex items-center gap-2"><FolderKanban size={18} className="text-blue-400" />  {tr("Tasks")}</h1>
           <p className="text-xs text-ink-muted mt-0.5">{filteredTasks.length}  {tr("tasks ·")} {byStatus('in-progress').length}  {tr("in progress")}</p>
         </div>
-        <button hidden={!canWrite('tasks')} onClick={() => setModal({ open: true })}
+        <button hidden={!canWrite('tasks')} onClick={openCreate}
           className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 active:scale-95 text-white text-sm font-medium transition-all flex-shrink-0"
           style={{ boxShadow: '0 1px 12px rgba(37,99,235,0.3)' }}>
           <Plus size={14} />  {tr("Add Task")} </button>
@@ -635,18 +641,18 @@ function TaskWorkspace() {
           <div className="shrink-0 border-b border-edge-subtle px-4 pt-4">{colHeader(status)}</div>
           <div data-task-scroll tabIndex={0} aria-label={tr('Tasks: {{status}}', { status: tr(STATUS_CONFIG[status].label) })} className="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-3 focus-visible:outline-2 focus-visible:outline-blue-400">
             {byStatus(status).length === 0 ? <div className="flex h-full min-h-32 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-edge-subtle"><CheckSquare size={22} className="text-ink-muted opacity-40" /><p className="text-xs text-ink-muted">{tr('No tasks')}</p>{drag && <p className="text-xs text-blue-400">{tr('Drop task here')}</p>}</div> : byStatus(status).map(task =>
-              <TaskCard key={task.id} task={task} onDelete={() => handleDeleteTask(task.id)} onEdit={() => setModal({ open: true, initial: task })} onPreview={() => setPreviewTask(task)} onStatus={next => { void changeStatus(task.id, next) }} dragBindings={bindings} dragging={drag?.id === task.id} pending={pending.has(task.id)} />)}
+              <TaskCard key={task.id} task={task} onDelete={() => handleDeleteTask(task.id)} onEdit={() => setModal({ open: true, initial: task })} onPreview={() => openRecord(task.id)} onStatus={next => { void changeStatus(task.id, next) }} dragBindings={bindings} dragging={drag?.id === task.id} pending={pending.has(task.id)} />)}
           </div>
         </section>)}
       </div>
       {drag && <div aria-hidden="true" className="pointer-events-none fixed z-[90] max-w-64 rounded-xl border border-blue-400 bg-navy-800 px-4 py-3 text-xs font-medium text-ink-primary shadow-2xl" style={{ left: Math.max(8, Math.min(drag.x + 14, window.innerWidth - 264)), top: Math.max(8, Math.min(drag.y + 14, window.innerHeight - 80)) }}>{tasks.find(task => task.id === drag.id)?.title}<p className="mt-1 text-[10px] text-blue-400">{drag.target ? tr(STATUS_CONFIG[drag.target].label) : tr('Choose a column')}</p></div>}
 
-      {modal.open && (
+      {(modal.open || creating) && (
         <TaskModal
           initial={modal.initial}
           projects={projects}
           defaultProjectId={defaultProjectId}
-          onClose={() => setModal({ open: false })}
+          onClose={creating ? closeCreate : () => setModal({ open: false })}
           onSave={handleSaveTask}
           onDelete={modal.initial ? () => handleDeleteTask(modal.initial!.id) : undefined}
         />
@@ -661,13 +667,13 @@ function TaskWorkspace() {
         />
       )}
 
-      {previewTask && (
+      {previewTask && !creating && !modal.open && (
         <TaskPreviewModal
             task={previewTask}
             project={projects.find(p => p.id === previewTask.projectId)}
-            onClose={() => setPreviewTask(null)}
+            onClose={closeRecord}
             onEdit={() => {
-              setPreviewTask(null)
+              removeRecord(previewTask.id)
               setModal({
                 open: true,
                 initial: previewTask

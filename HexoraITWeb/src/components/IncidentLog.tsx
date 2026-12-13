@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import type { Incident, IncidentSeverity, IncidentStatus } from '../api/types'
+import { useWorkspaceCreate, useWorkspaceRecord } from '../lib/workspaceHistory'
 
 const SEVERITIES: IncidentSeverity[] = ['critical', 'high', 'medium', 'low']
 const STATUSES: IncidentStatus[] = ['open', 'investigating', 'resolved', 'closed']
@@ -192,6 +193,7 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
   onEdit: () => void
 }) {
   useLocale()
+  const { canWrite } = useApp()
   const sc = SEV_CONFIG[incident.severity]
   const stc = STATUS_CONFIG[incident.status]
 
@@ -212,8 +214,8 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
             </div>
           </div>
           <div className="flex gap-1 flex-shrink-0">
-            <button onClick={onEdit} className="p-1.5 rounded-md hover:bg-navy-700 text-ink-muted hover:text-ink-primary transition-colors"><Edit2 size={13} /></button>
-            <button onClick={onClose} className="p-1.5 rounded-md hover:bg-navy-700 text-ink-muted hover:text-ink-primary transition-colors"><X size={14} /></button>
+            {canWrite('incidents', incident.id) && <button aria-label={tr('Edit')} onClick={onEdit} className="p-1.5 rounded-md hover:bg-navy-700 text-ink-muted hover:text-ink-primary transition-colors"><Edit2 size={13} /></button>}
+            <button aria-label={tr('Close')} onClick={onClose} className="p-1.5 rounded-md hover:bg-navy-700 text-ink-muted hover:text-ink-primary transition-colors"><X size={14} /></button>
           </div>
         </div>
 
@@ -278,7 +280,10 @@ export default function IncidentLog() {
   const [statusFilter, setStatusFilter] = useState<IncidentStatus | 'all'>('all')
   const [sevFilter, setSevFilter] = useState<IncidentSeverity | 'all'>('all')
   const [editModal, setEditModal] = useState<{ open: boolean; initial?: Incident }>({ open: false })
-  const [detailIncident, setDetailIncident] = useState<Incident | null>(null)
+  const { selectedId, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
+  const { createOpen, openCreate, closeCreate } = useWorkspaceCreate()
+  const detailIncident = incidents.find(incident => incident.id === selectedId)
+  const creating = createOpen && canWrite('incidents')
 
   const filtered = incidents.filter(i =>
     (statusFilter === 'all' || i.status === statusFilter) &&
@@ -296,13 +301,14 @@ export default function IncidentLog() {
     } else {
       await addIncident(data)
     }
-    setEditModal({ open: false })
+    if (creating) closeCreate()
+    else setEditModal({ open: false })
   }
 
   const handleDelete = async (id: string) => {
     await deleteIncident(id)
     setEditModal({ open: false })
-    setDetailIncident(null)
+    removeRecord(id)
   }
 
   if (isLoading) {
@@ -321,7 +327,7 @@ export default function IncidentLog() {
           <h1 className="workspace-title text-ink-primary">{tr("Incident Log")}</h1>
           <p className="text-xs text-ink-muted mt-0.5">{incidents.length}  {tr("total incidents recorded")}</p>
         </div>
-        <button onClick={() => setEditModal({ open: true })}
+        <button hidden={!canWrite('incidents')} onClick={openCreate}
           className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 active:scale-95 text-white text-sm font-medium transition-all flex-shrink-0"
           style={{ boxShadow: '0 1px 12px rgba(37,99,235,0.3)' }}>
           <Plus size={14} />  {tr("Log Incident")} </button>
@@ -381,7 +387,7 @@ export default function IncidentLog() {
             const sc = SEV_CONFIG[incident.severity]
             const stc = STATUS_CONFIG[incident.status]
             return (
-              <button key={incident.id} {...contextItem('incidents', incident.id, incident.title, { open: tr('Open details') })} onClick={() => setDetailIncident(incident)}
+              <button key={incident.id} {...contextItem('incidents', incident.id, incident.title, { open: tr('Open details') })} onClick={() => openRecord(incident.id)}
                 className="w-full text-left bg-navy-800 border border-edge-subtle rounded-xl px-4 py-3.5 hover:border-edge-default hover:bg-navy-750 transition-all group">
                 {canWrite('incidents', incident.id) && <>
                   <ContextCommand label={tr("Edit")} run={() => setEditModal({ open: true, initial: incident })} />
@@ -421,18 +427,18 @@ export default function IncidentLog() {
         </div>
       )}
 
-      {detailIncident && (
+      {detailIncident && !creating && !editModal.open && (
         <IncidentDetailModal
           incident={detailIncident}
-          onClose={() => setDetailIncident(null)}
-          onEdit={() => { setEditModal({ open: true, initial: detailIncident }); setDetailIncident(null) }}
+          onClose={closeRecord}
+          onEdit={() => { setEditModal({ open: true, initial: detailIncident }); removeRecord(detailIncident.id) }}
         />
       )}
 
-      {editModal.open && (
+      {(editModal.open || creating) && (
         <IncidentModal
           initial={editModal.initial}
-          onClose={() => setEditModal({ open: false })}
+          onClose={creating ? closeCreate : () => setEditModal({ open: false })}
           onSave={handleSave}
           onDelete={editModal.initial ? () => handleDelete(editModal.initial!.id) : undefined}
         />

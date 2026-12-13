@@ -38,6 +38,32 @@ public sealed class OperationService(AppDbContext db, ICurrentUserContext user)
         return await Administration.Templates(org, token);
     }
 
+    public async Task<ApiOperationResult> Recent(Guid org, CancellationToken token)
+    {
+        var membership = await db.UserOrganizations.AsNoTracking()
+            .Where(m => m.OrganizationId == org && m.UserId == user.UserId && !m.Organization.IsDeleted && !m.Organization.IsArchived)
+            .Select(m => new { m.CustomRoleId, m.User.SystemRole, m.Organization.HiddenModules })
+            .SingleOrDefaultAsync(token);
+        if (membership is null || membership.HiddenModules.Contains("operations") || !await CanRead(org)) return new(403);
+
+        var records = db.OperationRecords.AsNoTracking().Where(r => r.OrganizationId == org);
+        if (membership.SystemRole == SystemRole.Client || membership.CustomRoleId.HasValue)
+        {
+            var permissions = membership.SystemRole == SystemRole.Client
+                ? db.ClientPermissions.Where(p => p.OrganizationId == org && p.UserId == user.UserId && p.Resource == "operations")
+                    .Select(p => new { p.ResourceId, p.CanRead })
+                : db.RolePermissions.Where(p => p.RoleId == membership.CustomRoleId && p.Resource == "operations")
+                    .Select(p => new { p.ResourceId, p.CanRead });
+            var moduleRead = await permissions.AnyAsync(p => p.ResourceId == Guid.Empty && p.CanRead, token);
+            records = records.Where(r => permissions.Any(p => p.ResourceId == r.Id && p.CanRead) ||
+                moduleRead && !permissions.Any(p => p.ResourceId == r.Id));
+        }
+
+        var items = await records.OrderByDescending(r => r.ModifiedAt).ThenBy(r => r.Id).Take(10)
+            .Select(r => new { r.Id, r.Number, r.Title, r.ChangeType, r.Status, r.ModifiedAt }).ToListAsync(token);
+        return new(200, new { Items = items });
+    }
+
     public async Task<ApiOperationResult> List(Guid org, string? search, string? status, string? risk, string? type, Guid? assetId,
         Guid? requester, Guid? implementer, string? category, DateTime? from, DateTime? to, string? sort, int page, int pageSize, CancellationToken token, bool pendingApprovals = false)
     {

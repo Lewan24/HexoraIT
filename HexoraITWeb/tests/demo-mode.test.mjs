@@ -97,6 +97,23 @@ test("demo user and administrator keep distinct system roles", async () => {
   )
 })
 
+test('demo dashboard layout is scoped to the current user and organization', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const [organization] = await mockApi.request('GET', '/organizations')
+  const path = '/dashboard-layout?organizationId=' + organization.id
+  const adminLayout = { sectionOrder: ['audits', 'statistics'], hiddenSections: ['contacts'], maxItems: 4 }
+  await mockApi.request('PUT', path, JSON.stringify(adminLayout))
+
+  await signIn('demo@hexorait.local', 'DemoUser123!')
+  assert.equal(await mockApi.request('GET', path), null)
+  await mockApi.request('PUT', path, JSON.stringify({ ...adminLayout, hiddenSections: [] }))
+  assert.deepEqual((await mockApi.request('GET', path)).hiddenSections, [])
+
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  assert.deepEqual(await mockApi.request('GET', path), adminLayout)
+})
+
 test('demo vault keeps nested folders, hides trashed passwords and restores the original credential', async () => {
   localStorage.clear()
   await signIn('admin@hexorait.local', 'DemoAdmin123!')

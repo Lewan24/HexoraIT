@@ -68,6 +68,15 @@ export function closeWorkspacePanel(name: string) {
   else updateWorkspaceParams({ [name]: null }, { replace: true })
 }
 
+export function useWorkspaceCreate() {
+  const [create] = useWorkspaceParam('create')
+  return {
+    createOpen: create === '1',
+    openCreate: () => openWorkspacePanel('create', '1'),
+    closeCreate: () => closeWorkspacePanel('create'),
+  }
+}
+
 export function useWorkspaceRecord() {
   const [selectedId] = useWorkspaceParam('record')
   return {

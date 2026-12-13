@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import type { Plan, Priority, PlanStatus } from '../api/types'
+import { useWorkspaceRecord } from '../lib/workspaceHistory'
 
 const STATUSES: PlanStatus[] = ['planned', 'in-progress', 'completed', 'cancelled']
 const PRIORITIES: Priority[] = ['high', 'medium', 'low']
@@ -305,7 +306,9 @@ export default function Plans() {
   const { plans, isLoading, addPlan, updatePlan, deletePlan, canWrite } = useApp()
   const [statusFilter, setStatusFilter] = useState<PlanStatus | 'all'>('all')
   const [priorityFilter, setPriorityFilter] = useState<Priority | 'all'>('all')
-  const [modal, setModal] = useState<{ open: boolean; initial?: Plan }>({ open: false })
+  const [creating, setCreating] = useState(false)
+  const { selectedId, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
+  const initial = plans.find(plan => plan.id === selectedId)
 
   const filtered = plans.filter(p =>
     (statusFilter === 'all' || p.status === statusFilter) &&
@@ -321,17 +324,19 @@ export default function Plans() {
   }
 
   const handleSave = async (data: Omit<Plan, 'id' | 'createdAt'>) => {
-    if (modal.initial) {
-      await updatePlan({ ...modal.initial, ...data })
+    if (initial) {
+      await updatePlan({ ...initial, ...data })
+      closeRecord()
     } else {
       await addPlan(data)
     }
-    setModal({ open: false })
+    setCreating(false)
   }
 
   const handleDelete = async (id: string) => {
     await deletePlan(id)
-    setModal({ open: false })
+    removeRecord(id)
+    setCreating(false)
   }
 
   if (isLoading) {
@@ -350,7 +355,7 @@ export default function Plans() {
           <h1 className="workspace-title text-ink-primary">{tr("Plans")}</h1>
           <p className="text-xs text-ink-muted mt-0.5">{plans.length}  {tr("plans total")}</p>
         </div>
-        <button hidden={!canWrite('plans')} onClick={() => setModal({ open: true })}
+        <button hidden={!canWrite('plans')} onClick={() => setCreating(true)}
           className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 active:scale-95 text-white text-sm font-medium transition-all flex-shrink-0"
           style={{ boxShadow: '0 1px 12px rgba(37,99,235,0.3)' }}>
           <Plus size={14} />  {tr("New Plan")} </button>
@@ -404,22 +409,22 @@ export default function Plans() {
         <div className="flex flex-col items-center justify-center py-20 gap-3">
           <CheckCircle2 size={28} className="text-ink-muted opacity-30" />
           <p className="text-sm text-ink-muted">{tr("No plans match your filters")}</p>
-          <button hidden={!canWrite('plans')} onClick={() => setModal({ open: true })} className="text-xs text-blue-400 hover:text-blue-300 transition-colors">{tr("+ Add Plan")}</button>
+          <button hidden={!canWrite('plans')} onClick={() => setCreating(true)} className="text-xs text-blue-400 hover:text-blue-300 transition-colors">{tr("+ Add Plan")}</button>
         </div>
       ) : (
         <div className="space-y-3">
           {filtered.map(plan => (
-            <PlanCard key={plan.id} plan={plan} onDelete={canWrite("plans", plan.id) ? () => handleDelete(plan.id) : undefined} onClick={() => setModal({ open: true, initial: plan })} />
+            <PlanCard key={plan.id} plan={plan} onDelete={canWrite("plans", plan.id) ? () => handleDelete(plan.id) : undefined} onClick={() => openRecord(plan.id)} />
           ))}
         </div>
       )}
 
-      {modal.open && (
+      {(creating || initial) && (
         <PlanModal
-          initial={modal.initial}
-          onClose={() => setModal({ open: false })}
+          initial={initial}
+          onClose={initial ? closeRecord : () => setCreating(false)}
           onSave={handleSave}
-          onDelete={modal.initial ? () => handleDelete(modal.initial!.id) : undefined}
+          onDelete={initial ? () => handleDelete(initial.id) : undefined}
         />
       )}
     </div>

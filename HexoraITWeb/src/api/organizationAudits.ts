@@ -43,6 +43,8 @@ const path = (orgId: string) => `/organizations/${orgId}/audit-history`
 export const organizationAuditsApi = {
   list: (orgId: string, page: number, archived = false) =>
     http.get<Page<OrganizationAudit> & { repositoryAvailable?: boolean }>(`${path(orgId)}?page=${page}&archived=${archived}`),
+  actionable: (orgId: string) =>
+    http.get<Page<OrganizationAudit>>(`${path(orgId)}?actionable=true`),
   details: (orgId: string, id: string) => http.get<AuditDetails>(`${path(orgId)}/${id}`),
   create: (orgId: string, id: string, data: AuditInput) => http.post<AuditDetails>(`${path(orgId)}/${id}`, data),
   update: (orgId: string, id: string, data: AuditInput) => http.put<AuditDetails>(`${path(orgId)}/${id}`, data),
