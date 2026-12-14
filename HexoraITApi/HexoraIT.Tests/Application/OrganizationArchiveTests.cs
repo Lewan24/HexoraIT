@@ -13,6 +13,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace HexoraIT.Tests.Application;
 
+[Collection("Organization archive")]
 public sealed class OrganizationArchiveTests : IDisposable
 {
     private readonly TestFixture fixture = new();
@@ -38,6 +39,29 @@ public sealed class OrganizationArchiveTests : IDisposable
         return org;
     }
     private static IFormFile Upload(byte[] bytes) => new FormFile(new MemoryStream(bytes), 0, bytes.Length, "file", "archive.zip");
+    [Fact]
+    public async Task LegacyTasksAndIncidentsWithoutAssetIdsKeepTheirData()
+    {
+        var (user, org) = Seed();
+        fixture.Db.Tasks.Add(new WorkTask { OrganizationId = org.Id, Title = "Legacy task" });
+        fixture.Db.Incidents.Add(new Incident { OrganizationId = org.Id, Title = "Legacy", AffectedSystems = ["ERP, external"] });
+        await fixture.Db.SaveChangesAsync();
+        var destination = await Destination(user);
+        var zip = Rewrite(await Export(org.Id), manifest =>
+        {
+            manifest.Records["incidents"][0].Data.Remove("AssetIds");
+            manifest.Records["tasks"][0].Data.Remove("AssetIds");
+        });
+        var preview = await Preview(destination.Id, zip);
+        var result = await Service().ImportAsync(destination.Id, Upload(zip),
+            new(Password, preview.ReviewToken, destination.Name, true, ArchiveTestZip.Password));
+        result.StatusCode.Should().BeInRange(200, 299);
+        var imported = await fixture.Db.Incidents.SingleAsync(i => i.OrganizationId == destination.Id);
+        imported.AssetIds.Should().BeEmpty();
+        imported.AffectedSystems.Should().Equal("ERP, external");
+        (await fixture.Db.Tasks.SingleAsync(t => t.OrganizationId == destination.Id)).AssetIds.Should().BeEmpty();
+    }
+
     private async Task<byte[]> Export(Guid org)
     {
         var result = await Service().ExportAsync(org, new(Password, true, ArchiveTestZip.Password));
@@ -124,9 +148,9 @@ public sealed class OrganizationArchiveTests : IDisposable
             new WarrantyItem { OrganizationId = org.Id, Name = "Warranty", AssetId = asset.Id, DocumentName = "warranty.txt", DocumentMimeType = "text/plain", DocumentSize = payload.Length, DocumentBlobPath = blob },
             new StoredFile { OrganizationId = org.Id, Name = "manual.txt", MimeType = "text/plain", Size = payload.Length, BlobPath = blob, FolderId = child.Id },
             new StoredFile { OrganizationId = org.Id, Name = "office.json", MimeType = NetworkProjectFile.ContentType, Size = projectJson.Length, BlobPath = projectBlob },
-            new WorkTask { OrganizationId = org.Id, Title = "Task", ProjectId = project.Id, CreatedByUserId = user.Id, CreatedByName = "ACCOUNT_ATTRIBUTION" },
+            new WorkTask { OrganizationId = org.Id, Title = "Task", ProjectId = project.Id, AssetIds = [asset.Id], CreatedByUserId = user.Id, CreatedByName = "ACCOUNT_ATTRIBUTION" },
             new Plan { OrganizationId = org.Id, Title = "Plan", AssetIds = [asset.Id], SubnetIds = [subnet.Id] },
-            new Incident { OrganizationId = org.Id, Title = "Incident" },
+            new Incident { OrganizationId = org.Id, Title = "Incident", AssetIds = [asset.Id] },
             new KnowledgeArticle { OrganizationId = org.Id, Title = "Guide", Content = "**Exact markdown**" },
             new Group { OrganizationId = org.Id, Name = "Group", LinkedAssets = [asset.Id] },
             new PrivateNote { OrganizationId = org.Id, UserId = user.Id, Title = "Private", Content = "DO_NOT_EXPORT_PRIVATE" });
@@ -151,9 +175,11 @@ public sealed class OrganizationArchiveTests : IDisposable
         importedAsset.Id.Should().NotBe(asset.Id); importedAsset.SortIndex.Should().Be(17);
         var ip = await fixture.Db.IPEntries.SingleAsync(i => i.Subnet.OrganizationId == destination.Id);
         ip.AssetId.Should().Be(importedAsset.Id); ip.SubnetId.Should().NotBe(subnet.Id);
+        (await fixture.Db.Incidents.SingleAsync(i => i.OrganizationId == destination.Id)).AssetIds.Should().Equal(importedAsset.Id);
         (await fixture.Db.Plans.SingleAsync(p => p.OrganizationId == destination.Id)).AssetIds.Should().Equal(importedAsset.Id);
         (await fixture.Db.Groups.SingleAsync(p => p.OrganizationId == destination.Id)).LinkedAssets.Should().Equal(importedAsset.Id);
         var task = await fixture.Db.Tasks.SingleAsync(t => t.OrganizationId == destination.Id);
+        task.AssetIds.Should().Equal(importedAsset.Id);
         task.ProjectId.Should().NotBe(project.Id); task.CreatedByUserId.Should().BeNull(); task.CreatedByName.Should().BeNull();
         var password = await fixture.Db.Passwords.SingleAsync(p => p.OrganizationId == destination.Id);
         fixture.Cipher.Decrypt(password.EncryptedPassword).Should().Be("literal-#secret");

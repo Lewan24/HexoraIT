@@ -409,6 +409,9 @@
           }
         ],
         "responses": {
+          "409": {
+            "description": "Conflict"
+          },
           "204": {
             "description": "No Content"
           },
@@ -5002,6 +5005,29 @@
         }
       }
     },
+    "/api/operations/{organizationId}/records/recent": {
+      "get": {
+        "tags": [
+          "IT Operations & Changes"
+        ],
+        "parameters": [
+          {
+            "name": "organizationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/operations/{organizationId}/records/{id}": {
       "get": {
         "tags": [
@@ -5841,6 +5867,13 @@
           },
           {
             "name": "archived",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "actionable",
             "in": "query",
             "schema": {
               "type": "boolean"
@@ -11027,6 +11060,14 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -11396,6 +11437,14 @@
           "projectId": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          },
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
             "nullable": true
           }
         },
@@ -11810,6 +11859,14 @@
             "type": "array",
             "items": {
               "type": "string"
+            },
+            "nullable": true
+          },
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
             },
             "nullable": true
           },
@@ -12247,6 +12304,22 @@
             "items": {
               "$ref": "#/components/schemas/OperationResourceReference"
             },
+            "nullable": true
+          },
+          "statusOnSave": {
+            "type": "string",
+            "nullable": true
+          },
+          "statusNotes": {
+            "type": "string",
+            "nullable": true
+          },
+          "correctionSummary": {
+            "type": "string",
+            "nullable": true
+          },
+          "correctionReason": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -13774,6 +13847,14 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -14179,6 +14260,14 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -14364,6 +14453,14 @@
           "projectId": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          },
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
             "nullable": true
           },
           "createdByUserId": {

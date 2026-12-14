@@ -132,7 +132,13 @@ public class Plan : BaseEntity
     public DateTime CreatedAt { get; set; }
 }
 
-public class Incident : BaseEntity
+public interface IAssetLinks
+{
+    Guid OrganizationId { get; }
+    List<Guid> AssetIds { get; set; }
+}
+
+public class Incident : BaseEntity, IAssetLinks
 {
     public string Title { get; set; } = "";
     public IncidentSeverity Severity { get; set; }
@@ -140,6 +146,7 @@ public class Incident : BaseEntity
     public string Description { get; set; } = "";
     public string Resolution { get; set; } = "";
     public List<string> AffectedSystems { get; set; } = [];
+    public List<Guid> AssetIds { get; set; } = [];
     public DateTime OccurredAt { get; set; }
     public DateTime? ResolvedAt { get; set; }
     public List<string> Tags { get; set; } = [];
@@ -155,8 +162,9 @@ public class KnowledgeArticle : BaseEntity
     public bool Starred { get; set; }
 }
 
-public class WorkTask : BaseEntity
+public class WorkTask : BaseEntity, IAssetLinks
 {
+    public List<Guid> AssetIds { get; set; } = [];
     public Guid? CreatedByUserId { get; set; }
     public string? CreatedByName { get; set; }
     public string Title { get; set; } = "";

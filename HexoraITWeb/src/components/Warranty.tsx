@@ -7,6 +7,7 @@ import {
   Search, Plus, X, Edit2, Trash2, Star, ArrowLeft, Copy, Shield, Calendar, Phone, Mail, Building2,
   CheckCircle2, AlertTriangle, Clock, Upload, ChevronDown, Loader2,
 } from 'lucide-react'
+import LinkedAsset from './LinkedAsset'
 import { useApp } from '../context/useApp'
 import { warrantyApi } from '../api/resources'
 import type { WarrantyItem, WarrantyType } from '../api/types'
@@ -247,11 +248,7 @@ function WarrantyDetail({ item, onBack, onEdit, onDelete }: {
               <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border flex items-center gap-1 ${statusInfo.badge}`}>
                 <StatusIcon size={9} />{tr(statusInfo.label)}
               </span>
-              {linkedAsset && (
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded border border-edge-default bg-navy-700 text-ink-muted">
-                  {linkedAsset.name}
-                </span>
-              )}
+              {linkedAsset && <LinkedAsset asset={linkedAsset} />}
             </div>
           </div>
         </div>

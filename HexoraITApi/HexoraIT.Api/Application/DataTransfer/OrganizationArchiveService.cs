@@ -303,7 +303,10 @@ public sealed class OrganizationArchiveService(AppDbContext db, ICurrentUserCont
                     break;
                 case PasswordFolder folder: folder.ParentId = Optional("password-folders", folder.ParentId); break;
                 case IPEntry ip: ip.SubnetId = Id("networks", ip.SubnetId); ip.AssetId = Optional("assets", ip.AssetId); break;
-                case WorkTask task: task.ProjectId = Optional("projects", task.ProjectId); break;
+                case IAssetLinks linked:
+                    if (linked is WorkTask task) task.ProjectId = Optional("projects", task.ProjectId);
+                    linked.AssetIds = linked.AssetIds.Select(id => Id("assets", id)).ToList();
+                    break;
                 case Plan plan: plan.AssetIds = plan.AssetIds.Select(id => Id("assets", id)).ToList(); plan.SubnetIds = plan.SubnetIds.Select(id => Id("networks", id)).ToList(); break;
                 case Group group: group.LinkedAssets = group.LinkedAssets.Select(id => Id("assets", id)).ToList(); break;
                 case WarrantyItem warranty: warranty.AssetId = Optional("assets", warranty.AssetId); break;

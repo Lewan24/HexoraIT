@@ -391,6 +391,7 @@
   "Enter an ordered DHCP range of host addresses within the subnet.": "Enter an ordered DHCP range of host addresses within the subnet.",
   "Collapse subnet": "Collapse subnet",
   "Expand subnet": "Expand subnet",
+  "Open asset in a new tab": "Open asset in a new tab",
   "Open details": "Open details",
   "Open folder": "Open folder",
   "Open module": "Open module",

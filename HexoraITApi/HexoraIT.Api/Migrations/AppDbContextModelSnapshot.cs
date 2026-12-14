@@ -1247,6 +1247,10 @@ namespace HexoraITApi.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("AssetIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2679,6 +2683,10 @@ namespace HexoraITApi.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("AssetIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
 
                     b.Property<string>("Assignee")
                         .IsRequired()

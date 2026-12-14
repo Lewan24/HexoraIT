@@ -1,5 +1,6 @@
 import { contextItem } from './ui/contextItems'
 import { ContextDelete } from './ui/ContextCommand'
+import LinkedAsset from './LinkedAsset'
 import RecordIndex from './RecordIndex'
 import { tr, useLocale, locale } from '../i18n'
 import { useState } from 'react'
@@ -185,8 +186,11 @@ function PlanModal({ initial, onClose, onSave, onDelete }: {
             </div>
 
             {form.assetIds.length > 0 && (
-              <p className="text-[10px] text-ink-muted mt-1">
-                {form.assetIds.length}  {tr("asset(s) selected")} </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {assets.filter(asset => form.assetIds.includes(asset.id)).map(asset => (
+                  <LinkedAsset key={asset.id} asset={asset} />
+                ))}
+              </div>
             )}
           </div>
           <div className="space-y-2">

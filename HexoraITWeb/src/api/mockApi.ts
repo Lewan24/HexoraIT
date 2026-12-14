@@ -1390,6 +1390,9 @@ async function request<T>(
       return undefined as T
     }
     if (!action && method === "DELETE") {
+      if (collection === 'assets' && [...state.resources.incidents, ...state.resources.tasks].some(record =>
+        record.organizationId === item.organizationId && Array.isArray(record.assetIds) && record.assetIds.includes(item.id)))
+        throw new ApiError(409, 'Asset is still in use.')
       state.resources[collection] = items.filter(
         (value) => value.id !== entityId,
       )

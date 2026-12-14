@@ -65,7 +65,10 @@ internal static class ArchiveSelection
                 switch (record.Entity)
                 {
                     case IPEntry ip: Need("networks", ip.SubnetId); Need("assets", ip.AssetId); break;
-                    case WorkTask task: Need("projects", task.ProjectId); break;
+                    case IAssetLinks linked:
+                        if (linked is WorkTask task) Need("projects", task.ProjectId);
+                        foreach (var id in linked.AssetIds) Need("assets", id);
+                        break;
                     case Plan plan: foreach (var id in plan.AssetIds) Need("assets", id); foreach (var id in plan.SubnetIds) Need("networks", id); break;
                     case Group group: foreach (var id in group.LinkedAssets) Need("assets", id); break;
                     case WarrantyItem warranty: Need("assets", warranty.AssetId); break;

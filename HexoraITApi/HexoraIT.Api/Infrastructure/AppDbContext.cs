@@ -472,6 +472,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
         {
             e.Property(i => i.Tags).HasJsonStringList();
             e.Property(i => i.AffectedSystems).HasJsonStringList();
+            e.Property(i => i.AssetIds).HasJsonGuidList();
         });
 
         b.Entity<KnowledgeArticle>(e =>
@@ -487,6 +488,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
         b.Entity<WorkTask>(e =>
         {
             e.Property(t => t.Tags).HasJsonStringList();
+            e.Property(t => t.AssetIds).HasJsonGuidList();
             e.HasOne(t => t.Project)
                 .WithMany(p => p.Tasks)
                 .HasForeignKey(t => t.ProjectId)

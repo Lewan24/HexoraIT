@@ -94,7 +94,11 @@ public sealed partial class AppMapper
 
     public partial IncidentDto ToDto(Incident source);
     public partial IQueryable<IncidentDto> Project(IQueryable<Incident> query);
+    [MapperIgnoreTarget(nameof(Incident.AssetIds))]
+    [MapperIgnoreSource(nameof(CreateIncidentDto.AssetIds))]
     public partial Incident Create(CreateIncidentDto source);
+    [MapperIgnoreTarget(nameof(Incident.AssetIds))]
+    [MapperIgnoreSource(nameof(UpdateIncidentDto.AssetIds))]
     public partial void Update(UpdateIncidentDto source, Incident target);
 
     public partial KnowledgeArticleDto ToDto(KnowledgeArticle source);
@@ -114,7 +118,11 @@ public sealed partial class AppMapper
 
     public partial WorkTaskDto ToDto(WorkTask source);
     public partial IQueryable<WorkTaskDto> Project(IQueryable<WorkTask> query);
+    [MapperIgnoreTarget(nameof(WorkTask.AssetIds))]
+    [MapperIgnoreSource(nameof(CreateWorkTaskDto.AssetIds))]
     public partial WorkTask Create(CreateWorkTaskDto source);
+    [MapperIgnoreTarget(nameof(WorkTask.AssetIds))]
+    [MapperIgnoreSource(nameof(UpdateWorkTaskDto.AssetIds))]
     public partial void Update(UpdateWorkTaskDto source, WorkTask target);
 
     public partial GroupDto ToDto(Group source);

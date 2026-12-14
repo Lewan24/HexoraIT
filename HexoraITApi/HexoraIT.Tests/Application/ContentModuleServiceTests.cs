@@ -11,6 +11,31 @@ public sealed class ContentModuleServiceTests : IDisposable
     private readonly TestFixture _fixture = new();
 
     [Fact]
+    public async Task IncidentLinksSurviveRenameAndLegacyEditUntilExplicitlyDetached()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var asset = new Asset { OrganizationId = org.Id, Name = "Original" };
+        _fixture.Db.Assets.Add(asset);
+        await _fixture.Db.SaveChangesAsync();
+        var service = new IncidentService(_fixture.Db, _fixture.Mapper, _fixture.UserContext);
+        var data = Incident("Outage") with { AffectedSystems = ["Legacy"], AssetIds = [asset.Id] };
+        (await service.CreateAsync(org.Id, data with { AssetIds = [asset.Id, asset.Id] })).StatusCode.Should().Be(400);
+        (await service.CreateAsync(org.Id, data with { AssetIds = [Guid.NewGuid()] })).StatusCode.Should().Be(400);
+        var created = (await service.CreateAsync(org.Id, data)).Value.Should().BeOfType<IncidentDto>().Subject;
+        asset.Name = "Renamed";
+        await _fixture.Db.SaveChangesAsync();
+        var edit = new UpdateIncidentDto(data.Title, data.Severity, data.Status, "", "", data.AffectedSystems, data.OccurredAt, null, []);
+        (await service.UpdateAsync(created.Id, edit)).StatusCode.Should().Be(204);
+        var list = (await service.GetAllAsync(org.Id, null)).Value.Should().BeOfType<List<IncidentDto>>().Subject;
+        list.Single().AssetIds.Should().Equal(asset.Id);
+        list.Single().AffectedSystems.Should().Equal("Legacy");
+        var assets = new AssetService(_fixture.Db, _fixture.Mapper, _fixture.UserContext);
+        (await assets.DeleteAsync(asset.Id)).StatusCode.Should().Be(409);
+        (await service.UpdateAsync(created.Id, edit with { AssetIds = [] })).StatusCode.Should().Be(204);
+        (await assets.DeleteAsync(asset.Id)).StatusCode.Should().Be(204);
+    }
+
+    [Fact]
     public async Task IncidentService_PreservesCrudAndPaginationContract()
     {
         var (_, organization) = _fixture.SeedUserWithOrg();

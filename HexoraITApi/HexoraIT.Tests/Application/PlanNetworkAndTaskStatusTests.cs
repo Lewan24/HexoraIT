@@ -14,6 +14,36 @@ public sealed class PlanNetworkAndTaskStatusTests : IDisposable
     private static CreatePlanDto Plan(List<Guid>? networks = null) => new("Network upgrade", "Details", Priority.Medium, PlanStatus.Planned, new(2026, 12, 1), [], [], 100, networks);
 
     [Fact]
+    public async Task TaskLinksRespectOrganizationAndSurviveProjectStatusAndLegacyUpdates()
+    {
+        var (_, org) = fixture.SeedUserWithOrg();
+        var other = new Organization { Name = "Other" };
+        var own = new Asset { OrganizationId = org.Id, Name = "Printer" };
+        var foreign = new Asset { OrganizationId = other.Id, Name = "Printer" };
+        var project = new Project { OrganizationId = org.Id, Name = "Maintenance" };
+        fixture.Db.AddRange(other, own, foreign, project);
+        await fixture.Db.SaveChangesAsync();
+
+        var request = new CreateWorkTaskDto("Repair", "", Priority.Medium, WorkTaskStatus.Todo,
+            "IT", new(2027, 1, 1), [], project.Id, [own.Id]);
+        (await Tasks().CreateAsync(org.Id, request with { AssetIds = [foreign.Id] })).StatusCode.Should().Be(400);
+        (await Tasks().CreateAsync(org.Id, request with { AssetIds = [own.Id, own.Id] })).StatusCode.Should().Be(400);
+        var created = (await Tasks().CreateAsync(org.Id, request)).Value.Should().BeOfType<WorkTaskDto>().Subject;
+        var edit = new UpdateWorkTaskDto("Check", "", request.Priority, request.Status, "IT", request.DueDate, [], project.Id);
+        (await Tasks().UpdateAsync(created.Id, edit)).StatusCode.Should().Be(204);
+        (await Tasks().UpdateStatusAsync(created.Id, new(WorkTaskStatus.Done))).StatusCode.Should().Be(200);
+        var page = await Tasks().GetAllAsync(org.Id, project.Id, null);
+        var saved = page.Value.Should().BeOfType<List<WorkTaskDto>>().Subject.Single();
+        saved.AssetIds.Should().Equal(own.Id);
+        saved.Status.Should().Be(WorkTaskStatus.Done);
+        var assets = new AssetService(fixture.Db, fixture.Mapper, fixture.UserContext);
+        (await assets.DeleteAsync(own.Id)).StatusCode.Should().Be(409);
+        (await Tasks().UpdateAsync(created.Id, edit with { AssetIds = [] })).StatusCode.Should().Be(204);
+        (await assets.DeleteAsync(own.Id)).StatusCode.Should().Be(204);
+        (await Tasks().GetByIdAsync(created.Id)).Value.Should().BeOfType<WorkTaskDto>().Subject.ProjectId.Should().Be(project.Id);
+    }
+
+    [Fact]
     public async Task PlanNetworksPersistInReadDtosLegacyEditsPreserveAndExplicitEmptyClearsThem()
     {
         var (_, org) = fixture.SeedUserWithOrg();

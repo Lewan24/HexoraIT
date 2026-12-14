@@ -105,6 +105,7 @@ export interface Plan extends OrderedRecord {
 }
 
 export interface Incident extends OrderedRecord {
+  assetIds?: string[]
   id: string; title: string; severity: IncidentSeverity; status: IncidentStatus
   description: string; resolution: string; affectedSystems: string[]
   occurredAt: string; resolvedAt: string | null; tags: string[]
@@ -118,6 +119,7 @@ export interface KnowledgeArticle extends OrderedRecord {
 export interface Project extends OrderedRecord { id: string; name: string; description: string; color: string; createdAt: string; taskCount: number }
 
 export interface Task extends OrderedRecord {
+  assetIds?: string[]
   createdByUserId?: string; createdByName?: string
   id: string; title: string; description: string; priority: Priority
   status: TaskStatus; assignee: string; dueDate: string; tags: string[]; createdAt: string

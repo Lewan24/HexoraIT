@@ -74,10 +74,24 @@ Nie wszystkie pozycje muszą być widoczne na Twoim koncie. Brak przycisku dodaw
    - opcjonalnie: adres IP, numer seryjny, tagi i notatki.
 5. Kliknij **Utwórz zasób**. Nazwa, lokalizacja i właściciel są wymagane.
 6. Odszukaj wpis i otwórz jego szczegóły, klikając nazwę lub ikonę oka. Ikona ołówka służy do edycji.
+7. Jeśli masz dostęp do planów lub gwarancji, otwórz **Powiązane elementy**. Kliknij kafelek, aby otworzyć przypisany plan lub gwarancję. Przycisk Wstecz w przeglądarce przywróci kartę zasobu.
+8. W formularzu planu lub szczegółach gwarancji kliknij nazwę powiązanego urządzenia z ikoną strzałki. Zasób otworzy się w nowej karcie. Możesz wrócić do formularza bez utraty wpisanych zmian.
 
 Pole „Właściciel” w formularzu urządzenia opisuje osobę odpowiedzialną za sprzęt. Nie nadaje uprawnień w systemie.
 
 **Efekt:** urządzenie pojawi się w ewidencji organizacji. Osoba mająca tylko odczyt może wyszukać i obejrzeć wpis, ale nie utworzy ani nie zmieni urządzenia.
+
+**Jak zaplanować pracę przy urządzeniu**
+
+Wybierz **Powiązane elementy → Dodaj zadanie**. W formularzu możesz przypisać projekt i zaznaczyć kolejne urządzenia. Po zapisaniu zadanie znajdziesz na karcie każdego z nich. Kliknij kafelek zadania, aby otworzyć podgląd i przejść do powiązanych zasobów.
+
+Zmiana statusu na zakończony zachowuje przypisania. Przed usunięciem urządzenia z ewidencji odznacz je w zadaniach i incydentach, również zakończonych.
+
+**Jak zarejestrować awarię urządzenia**
+
+W karcie urządzenia otwórz **Powiązane elementy** i wybierz **Zarejestruj incydent**. Urządzenie jest już zaznaczone. W polu **Powiązane zasoby** możesz wyszukać kolejne urządzenia po nazwie, adresie IP lub lokalizacji. Przy podobnych nazwach sprawdź adres IP. Systemy spoza ewidencji wpisz w polu **Dotknięte systemy**.
+
+Po zapisie kliknij kafelek incydentu, aby otworzyć szczegóły. Zmiana nazwy urządzenia nie zrywa powiązania. Jeśli chcesz usunąć urządzenie z ewidencji, odznacz je wcześniej w powiązanych incydentach i zapisz zmiany. Jeżeli nie widzisz wszystkich tych wpisów, poproś opiekuna organizacji o sprawdzenie powiązań.
 
 ### Przykład 2: przeczytaj i utwórz instrukcję w bazie wiedzy
 

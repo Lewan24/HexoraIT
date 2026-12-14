@@ -21,6 +21,8 @@ public sealed class PostgreSqlArchiveFactAttribute : FactAttribute
     }
 }
 
+// This concurrency scenario uses both process-wide archive slots.
+[Collection("Organization archive")]
 public sealed class PostgreSqlArchiveTests
 {
     [PostgreSqlArchiveFact]

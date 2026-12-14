@@ -391,6 +391,7 @@
   "Enter an ordered DHCP range of host addresses within the subnet.": "Wpisz zakres adresów hostów należących do podsieci. Pierwszy adres musi być mniejszy lub równy ostatniemu.",
   "Collapse subnet": "Zwiń podsieć",
   "Expand subnet": "Rozwiń podsieć",
+  "Open asset in a new tab": "Otwórz zasób w nowej karcie",
   "Open details": "Otwórz szczegóły",
   "Open folder": "Otwórz folder",
   "Open module": "Otwórz moduł",

@@ -103,6 +103,16 @@ public sealed class AssetService(
         if (!await userContext.HasPermissionAsync(asset.OrganizationId, "assets", write: true, asset.Id))
             return new(StatusCodes.Status403Forbidden);
 
+        // Check the whole organization without exposing restricted records.
+        async Task<bool> HasLinkAsync<T>(DbSet<T> records) where T : BaseEntity, IAssetLinks
+        {
+            var scoped = records.IgnoreQueryFilters().Where(r => r.OrganizationId == asset.OrganizationId);
+            return db.Database.IsNpgsql()
+                ? await scoped.AnyAsync(r => EF.Functions.JsonContains(r.AssetIds, $"[\"{id}\"]"), cancellationToken)
+                : (await scoped.Select(r => r.AssetIds).ToListAsync(cancellationToken)).Any(ids => ids.Contains(id));
+        }
+        if (await HasLinkAsync(db.Incidents) || await HasLinkAsync(db.Tasks))
+            return new(StatusCodes.Status409Conflict, "Asset is still in use.");
         db.Assets.Remove(asset);
         await db.SaveChangesAsync(cancellationToken);
         return new(StatusCodes.Status204NoContent);

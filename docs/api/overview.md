@@ -157,6 +157,10 @@ Trasy pogrupowano według modułów. Parametry w nawiasach klamrowych trzeba zas
 
 ### Praca zespołu i operacje IT
 
+Zadanie i incydent mogą zawierać do 1000 różnych identyfikatorów w `assetIds`. API przyjmuje wyłącznie dostępne zasoby tej samej organizacji. Lista i szczegóły zwracają tylko widoczne powiązania. Przy aktualizacji pominięcie pola lub `null` zachowuje relacje, a `[]` odłącza wszystkie widoczne zasoby. Powiązania spoza uprawnień edytującego pozostają bez zmian. Pole tekstowe `affectedSystems` incydentu oraz przypisanie zadania do projektu działają niezależnie. Zmiana statusu zadania przez `PATCH` zachowuje przypisane zasoby.
+
+Usunięcie zasobu przypisanego do zadania lub incydentu zwraca HTTP 409. Przed usunięciem należy odpiąć zasób od obu rodzajów wpisów. Przy imporcie archiwum identyfikatory są mapowane na zasoby organizacji docelowej. Starsze wpisy bez pola `AssetIds` otrzymują pustą listę.
+
 | Metody | Ścieżka |
 | --- | --- |
 | `GET`, `PUT`, `DELETE` | `/api/dashboard-layout` |

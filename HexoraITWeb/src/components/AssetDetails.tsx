@@ -1,17 +1,17 @@
 import { contextItem } from './ui/contextItems'
-import ContextCommand from './ui/ContextCommand'
+import { TaskModal } from './Tasks'
+import { IncidentModal } from './IncidentLog'
 import AssetForm from './AssetForm'
 import Operations from './Operations'
 import { tr, useLocale } from '../i18n'
 import { useState } from 'react'
-import { ArrowLeft, Edit2, Star, MoreHorizontal, Server, MapPin, User, Clock, HardDrive, Network, Tag, FileText, History, Link2, Trash2, X, Loader2 } from 'lucide-react'
+import { ArrowLeft, Edit2, Star, ArrowUpRight, Server, MapPin, User, Clock, HardDrive, Network, Tag, FileText, Link2, Trash2, X, Loader2 } from 'lucide-react'
 import { useApp } from '../context/useApp'
-import type { View } from '../App'
-
-interface Props { assetId: string | null; navigate: (v: View) => void }
+import type { NavigateWorkspace } from '../App'
 import { updateWorkspaceParams, useWorkspaceParam } from '../lib/workspaceHistory'
 
-type Tab = 'overview' | 'history' | 'docs' | 'related' | 'changes'
+interface Props { assetId: string | null; navigate: NavigateWorkspace }
+type Tab = 'overview' | 'related' | 'changes'
 
 const TYPE_ICONS: Record<string, React.ReactNode> = {
   Server: <Server size={16} className="text-blue-400" />,
@@ -22,13 +22,17 @@ const TYPE_ICONS: Record<string, React.ReactNode> = {
 
 export default function AssetDetails({ assetId, navigate }: Props) {
   useLocale()
-  const { assets, isLoading, updateAsset, deleteAsset, toggleStarAsset, canWrite, canRead, hiddenModules } = useApp()
+  const { assets, isLoading, updateAsset, deleteAsset, toggleStarAsset, canWrite, canRead,
+    plans, warrantyItems, incidents, addIncident, tasks, addTask, projects, failedResources } = useApp()
+  const [creating, setCreating] = useState<'tasks' | 'incidents' | null>(null)
   const asset = assets.find(a => a.id === assetId)
-
   const [editing, setEditing] = useState(false)
   const [section] = useWorkspaceParam('section')
-  const tab: Tab = section === 'history' || section === 'docs' || section === 'related' || section === 'changes' ? section : 'overview'
-  const [moreOpen, setMoreOpen] = useState(false)
+  const modules = ['plans', 'warranty', 'incidents', 'tasks'].filter(key => canRead(key))
+  const showRelated = modules.length > 0
+  const showChanges = canRead('operations')
+  const tab: Tab = section === 'related' && showRelated ? 'related'
+    : section === 'changes' && showChanges ? 'changes' : 'overview'
   const [editNotes, setEditNotes] = useState(false)
   const [notes, setNotes] = useState('')
   const [savingNotes, setSavingNotes] = useState(false)
@@ -45,18 +49,16 @@ export default function AssetDetails({ assetId, navigate }: Props) {
 
   if (!asset) return (
     <div className="flex flex-col items-center justify-center h-full gap-3">
-      <p className="text-ink-muted text-sm">{tr("Asset not found")}</p>
+      <p role="status" className="text-ink-muted text-sm">{failedResources.includes('assets') ? tr("Failed to load organization data") : tr("Asset not found")}</p>
       <button onClick={() => navigate('assets')} className="text-xs text-blue-400 hover:text-blue-300 transition-colors">{tr("← Back to Assets")}</button>
     </div>
   )
-
   const STATUS_STYLES: Record<string, string> = {
     online: 'bg-green-500/15 text-green-400 border-green-500/30',
     offline: 'bg-red-500/15 text-red-400 border-red-500/30',
     maintenance: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
     unknown: 'bg-navy-500/20 text-ink-muted border-edge-default',
   }
-
   const saveNotes = async () => {
     setSavingNotes(true)
     try {
@@ -66,7 +68,6 @@ export default function AssetDetails({ assetId, navigate }: Props) {
       setSavingNotes(false)
     }
   }
-
   const handleDelete = async () => {
     setDeleting(true)
     try {
@@ -76,14 +77,23 @@ export default function AssetDetails({ assetId, navigate }: Props) {
       setDeleting(false)
     }
   }
-
   const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Overview', icon: <Server size={13} /> },
-    { id: 'history', label: 'History', icon: <History size={13} /> },
-    { id: 'docs', label: 'Documentation', icon: <FileText size={13} /> },
-    { id: 'related', label: 'Related Items', icon: <Link2 size={13} /> },
-    ...(canRead('operations') && !hiddenModules.includes('operations') ? [{ id: 'changes' as const, label: 'Related Changes', icon: <FileText size={13} /> }] : []),
+    ...(showRelated ? [{ id: 'related' as const, label: 'Related Items', icon: <Link2 size={13} /> }] : []),
+    ...(showChanges ? [{ id: 'changes' as const, label: 'Related Changes', icon: <FileText size={13} /> }] : []),
   ]
+
+  const related = [
+    ...tasks.filter(t => t.assetIds?.includes(asset.id) && canRead('tasks', t.id))
+      .map(t => ({ view: 'tasks' as const, id: t.id, label: tr('Tasks'), title: t.title })),
+    ...incidents.filter(i => i.assetIds?.includes(asset.id) && canRead('incidents', i.id))
+      .map(i => ({ view: 'incidents' as const, id: i.id, label: tr('Incidents'), title: i.title })),
+    ...plans.filter(p => p.assetIds.includes(asset.id) && canRead('plans', p.id))
+      .map(p => ({ view: 'plans' as const, id: p.id, label: tr('Plans'), title: p.title })),
+    ...warrantyItems.filter(w => w.assetId === asset.id && canRead('warranty', w.id))
+      .map(w => ({ view: 'warranty' as const, id: w.id, label: tr('Warranty'), title: w.name })),
+  ]
+  const incomplete = failedResources.some(key => modules.includes(key))
 
   return (
     <div>
@@ -94,10 +104,9 @@ export default function AssetDetails({ assetId, navigate }: Props) {
         <span>/</span>
         <span className="text-ink-secondary">{asset.name}</span>
       </div>
-
       {/* Header */}
-      <div {...contextItem("assets", asset.id, asset.name)} className="flex items-start justify-between mb-6">
-        <div className="flex items-start gap-4">
+      <div {...contextItem("assets", asset.id, asset.name)} className="flex flex-wrap gap-3 items-start justify-between mb-6">
+        <div className="flex min-w-0 [overflow-wrap:anywhere] items-start gap-4">
           <div className="w-12 h-12 rounded-xl bg-navy-700 border border-edge-default flex items-center justify-center flex-shrink-0">
             {TYPE_ICONS[asset.type] ?? <Server size={22} className="text-blue-400" />}
           </div>
@@ -114,45 +123,25 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
-          <button data-context-action={tr(asset.starred ? "Unstar" : "Star")} disabled={!canWrite("assets", asset.id)} onClick={() => toggleStarAsset(asset.id)}
+          <button aria-label={tr(asset.starred ? "Unstar" : "Star")} data-context-action={tr(asset.starred ? "Unstar" : "Star")} disabled={!canWrite("assets", asset.id)} onClick={() => toggleStarAsset(asset.id)}
             className={`p-2 rounded-lg border transition-all ${asset.starred ? 'bg-yellow-500/10 border-yellow-500/30 text-yellow-400' : 'bg-navy-800 border-edge-default text-ink-muted hover:text-yellow-400 hover:border-yellow-500/30'}`}>
             <Star size={15} fill={asset.starred ? 'currentColor' : 'none'} />
           </button>
           <button data-context-action={tr("Edit")} disabled={!canWrite('assets', asset.id)} onClick={() => setEditing(true)}
             className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-navy-800 border border-edge-default text-ink-secondary text-xs hover:border-edge-strong transition-colors">
             <Edit2 size={13} />  {tr("Edit")} </button>
-          {canWrite("assets", asset.id) && <ContextCommand label={tr("Delete asset")} danger run={() => setConfirmDelete(true)} />}
-          <div className="relative">
-            <button onClick={() => setMoreOpen(!moreOpen)} className="p-2 rounded-lg bg-navy-800 border border-edge-default text-ink-muted hover:text-ink-primary transition-colors">
-              <MoreHorizontal size={15} />
+          {canWrite('assets', asset.id) && (
+            <button aria-label={tr("Delete asset")} data-context-action={tr("Delete asset")} onClick={() => setConfirmDelete(true)}
+              className="p-2 rounded-lg border border-edge-default text-red-400 hover:bg-red-500/10">
+              <Trash2 size={15} />
             </button>
-            {moreOpen && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
-                <div className="absolute right-0 top-10 w-44 bg-navy-750 border border-edge-default rounded-xl shadow-2xl z-50 overflow-hidden" style={{ background: '#141d2b' }}>
-                  {[
-                    { label: 'Duplicate', icon: <FileText size={12} /> },
-                    { label: 'Export JSON', icon: <FileText size={12} /> },
-                    { label: 'View history', icon: <History size={12} /> },
-                  ].map((item, i) => (
-                    <button key={i} onClick={() => setMoreOpen(false)} className="w-full px-4 py-2.5 text-left text-xs text-ink-secondary hover:text-ink-primary hover:bg-navy-700 transition-colors flex items-center gap-2">
-                      <span className="text-ink-muted">{item.icon}</span> {tr(item.label)}
-                    </button>
-                  ))}
-                  <div className="border-t border-edge-subtle" />
-                  <button onClick={() => { setMoreOpen(false); setConfirmDelete(true) }} className="w-full px-4 py-2.5 text-left text-xs text-red-400 hover:bg-red-500/10 transition-colors flex items-center gap-2">
-                    <Trash2 size={12} />  {tr("Delete asset")} </button>
-                </div>
-              </>
-            )}
-          </div>
+          )}
         </div>
       </div>
-
       {/* Tabs */}
       <div className="flex overflow-x-auto border-b border-edge-subtle mb-6">
         {TABS.map(t => (
-          <button key={t.id} onClick={() => updateWorkspaceParams({
+          <button aria-pressed={tab === t.id} key={t.id} onClick={() => updateWorkspaceParams({
             section: t.id === 'overview' ? null : t.id, operation: null, operationTab: null,
           })}
             className={`flex shrink-0 items-center gap-1.5 px-4 py-2.5 text-xs border-b-2 transition-all -mb-px ${tab === t.id ? 'border-blue-500 text-blue-400' : 'border-transparent text-ink-muted hover:text-ink-secondary'}`}>
@@ -160,7 +149,6 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           </button>
         ))}
       </div>
-
       {tab === 'changes' && <Operations assetId={asset.id} />}
       {tab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -172,21 +160,19 @@ export default function AssetDetails({ assetId, navigate }: Props) {
               {asset.serial && <InfoRow icon={<Tag size={12} />} label={tr("Serial")} value={asset.serial} mono />}
               <InfoRow icon={<Clock size={12} />} label={tr("Last Updated")} value={asset.updatedAt} />
             </InfoCard>
-
             {/* Technical details */}
             <InfoCard title={tr("Network")} icon={<Network size={14} className="text-cyan-400" />}>
               <InfoRow icon={<Network size={12} />} label={tr("IP Address")} value={asset.ip} mono />
               <InfoRow icon={<Network size={12} />} label={tr("Type")} value={tr(asset.type)} />
               <InfoRow icon={<Server size={12} />} label={tr("Status")} value={tr(asset.status)} />
             </InfoCard>
-
             {/* Notes — editable */}
             <div className="bg-navy-800 border border-edge-subtle rounded-xl p-5">
               <div className="flex items-center justify-between mb-3">
                 <h3 className="text-xs font-semibold text-ink-primary flex items-center gap-2">
                   <FileText size={13} className="text-green-400" />  {tr("Notes")} </h3>
                 {!editNotes ? (
-                  <button onClick={() => { setNotes(asset.notes); setEditNotes(true) }} className="text-[10px] text-ink-link hover:text-blue-300 transition-colors flex items-center gap-1">
+                  <button disabled={!canWrite("assets", asset.id)} onClick={() => { setNotes(asset.notes); setEditNotes(true) }} className="text-[10px] text-ink-link hover:text-blue-300 transition-colors flex items-center gap-1">
                     <Edit2 size={10} />  {tr("Edit")} </button>
                 ) : (
                   <div className="flex items-center gap-1.5">
@@ -208,7 +194,6 @@ export default function AssetDetails({ assetId, navigate }: Props) {
               )}
             </div>
           </div>
-
           {/* Right sidebar */}
           <div className="space-y-4">
             <InfoCard title={tr("Status")} icon={<Server size={14} className="text-green-400" />}>
@@ -224,7 +209,6 @@ export default function AssetDetails({ assetId, navigate }: Props) {
                 ))}
               </div>
             </InfoCard>
-
             <InfoCard title={tr("Tags")} icon={<Tag size={14} className="text-purple-500" />}>
               {asset.tags.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
@@ -234,56 +218,40 @@ export default function AssetDetails({ assetId, navigate }: Props) {
                 </div>
               ) : <p className="text-xs text-ink-muted">{tr("No tags")}</p>}
             </InfoCard>
-
-            <InfoCard title={tr("Related Assets")} icon={<Link2 size={14} className="text-cyan-400" />}>
-              <div className="space-y-2">
-                {assets.filter(a => a.id !== asset.id && a.type === 'Network').slice(0, 3).map((r, i) => (
-                  <button key={i} onClick={() => navigate('asset-detail')} className="w-full flex items-center gap-2 text-[11px] hover:text-blue-300 transition-colors text-left">
-                    <span className="text-ink-muted">→</span>
-                    <span className="text-ink-link font-mono">{r.name}</span>
-                    <span className="text-ink-muted ml-auto">{tr(r.type)}</span>
-                  </button>
-                ))}
-              </div>
-            </InfoCard>
           </div>
         </div>
       )}
-
-      {tab === 'history' && (
-        <div className="bg-navy-800 border border-edge-subtle rounded-xl overflow-hidden">
-          <div className="px-5 py-8 text-center">
-            <History size={20} className="text-ink-muted mx-auto mb-2 opacity-40" />
-            <p className="text-xs text-ink-muted">{tr("Activity history isn't tracked yet.")}</p>
-            <p className="text-[10px] text-ink-muted mt-1">{tr("This asset was last updated")} {asset.updatedAt}.</p>
-          </div>
-        </div>
-      )}
-
-      {tab === 'docs' && (
-        <div className="px-5 py-12 text-center">
-          <FileText size={20} className="text-ink-muted mx-auto mb-2 opacity-40" />
-          <p className="text-xs text-ink-muted">{tr("No documentation linked to this asset yet.")}</p>
-          <button onClick={() => navigate('knowledge')} className="text-[10px] text-blue-400 hover:text-blue-300 mt-2 transition-colors">{tr("Browse knowledge base →")}</button>
-        </div>
-      )}
-
       {tab === 'related' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {assets.filter(a => a.id !== asset.id).length === 0 ? (
-            <p className="text-xs text-ink-muted col-span-full text-center py-8">{tr("No other assets to relate.")}</p>
-          ) : assets.filter(a => a.id !== asset.id).slice(0, 6).map((r, i) => (
-            <button key={i} onClick={() => navigate('asset-detail')} className="bg-navy-800 border border-edge-subtle rounded-xl p-4 hover:border-edge-default transition-colors text-left">
-              <div className="flex items-center gap-2 mb-2">
-                <span className="font-mono text-sm text-ink-link">{r.name}</span>
-                <span className="text-[10px] bg-navy-700 text-ink-muted px-1.5 py-0.5 rounded border border-edge-subtle">{tr(r.type)}</span>
-              </div>
-              <p className="text-xs text-ink-muted">{r.location}</p>
+          <div className="col-span-full flex flex-wrap gap-2 empty:hidden">
+            {(['tasks', 'incidents'] as const).map(key => canWrite(key) && (
+              <button key={key} type="button" onClick={() => setCreating(key)}
+                className="min-h-11 rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 text-sm font-medium text-ink-link hover:bg-blue-500/20">
+                + {tr(key === 'tasks' ? 'Add Task' : 'Log Incident')}
+              </button>
+            ))}
+          </div>
+          {incomplete && <p role="alert" className="col-span-full text-sm text-amber-400">{tr("Failed to load organization data")}</p>}
+          {!incomplete && !related.length && <p role="status" className="col-span-full text-sm text-ink-secondary">{tr("No records found.")}</p>}
+          {related.map(item => (
+            <button key={item.view + item.id} onClick={() => navigate(item.view, item.id)}
+              className="group min-w-0 rounded-xl border border-edge-default bg-navy-800 p-4 text-left transition-colors hover:border-blue-500/60 hover:bg-navy-700 focus-visible:outline-blue-400">
+              <span className="flex items-center justify-between text-xs text-ink-secondary">
+                {item.label}<ArrowUpRight size={16} className="text-ink-link" />
+              </span>
+              <span className="mt-2 block text-sm font-medium text-ink-primary [overflow-wrap:anywhere] group-hover:text-ink-link">{item.title}</span>
             </button>
           ))}
         </div>
       )}
-
+      {creating === 'incidents' && tab === 'related' && canWrite('incidents') && (
+        <IncidentModal assetId={asset.id} onClose={() => setCreating(null)}
+          onSave={async data => { await addIncident(data); setCreating(null) }} />
+      )}
+      {creating === 'tasks' && tab === 'related' && canWrite('tasks') && (
+        <TaskModal assetId={asset.id} projects={projects} onClose={() => setCreating(null)}
+          onSave={async data => { await addTask(data); setCreating(null) }} />
+      )}
       {editing && canWrite('assets', asset.id) && <AssetForm
         key={asset.id}
         initial={asset}
@@ -294,7 +262,6 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           setEditNotes(false)
         }}
       />}
-
       {/* Delete confirm */}
       {confirmDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={() => !deleting && setConfirmDelete(false)}>
@@ -316,7 +283,6 @@ export default function AssetDetails({ assetId, navigate }: Props) {
     </div>
   )
 }
-
 function InfoCard({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
   useLocale()
   return (
@@ -326,7 +292,6 @@ function InfoCard({ title, icon, children }: { title: string; icon: React.ReactN
     </div>
   )
 }
-
 function InfoRow({ icon, label, value, mono }: { icon: React.ReactNode; label: string; value: string; mono?: boolean }) {
   useLocale()
   return (

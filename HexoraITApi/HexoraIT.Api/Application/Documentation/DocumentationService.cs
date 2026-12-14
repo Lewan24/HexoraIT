@@ -114,6 +114,14 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
         _ => throw new ArgumentOutOfRangeException(nameof(key))
     };
 
+    private async Task<Dictionary<Guid, string>> AssetNamesAsync(Guid org, IEnumerable<IAssetLinks> records, CancellationToken token)
+    {
+        var ids = records.SelectMany(record => record.AssetIds).Distinct().ToArray();
+        if (ids.Length == 0) return [];
+        return await db.Assets.Where(a => a.OrganizationId == org && ids.Contains(a.Id))
+            .ToDictionaryAsync(a => a.Id, a => a.Name, token);
+    }
+
     private async Task<List<T>> ReadAsync<T>(IQueryable<T> query, DocumentationSelectionDto selection, Expression<Func<T, Guid>> id, CancellationToken token) where T : class, IOrderedRecord
     {
         if (selection.ItemIds is not null)
@@ -186,8 +194,11 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                     records.Add(Text(R(x, x.Id, x.Name, F("Vendor", x.Vendor), F("Serial number", x.SerialNumber), F("Type", x.WarrantyType), F("Warranty end", x.WarrantyEndDate), F("Contact", x.ContactName), F("Phone", x.ContactPhone), F("Email", x.ContactEmail), F("Attachment", x.DocumentName)), "Notes", x.Notes, options.IncludeNotes));
                 break;
             case "tasks":
-                foreach (var x in await ReadAsync(db.Tasks.Where(x => x.OrganizationId == org), selection, x => x.Id, token))
-                    records.Add(Text(R(x, x.Id, x.Title, F("Status", x.Status), F("Priority", x.Priority), F("Assignee", x.Assignee), F("Due date", x.DueDate)), "Description", x.Description));
+                var tasks = await ReadAsync(db.Tasks.Where(x => x.OrganizationId == org), selection, x => x.Id, token);
+                var taskAssets = await AssetNamesAsync(org, tasks, token);
+                foreach (var x in tasks)
+                    records.Add(Text(R(x, x.Id, x.Title, F("Status", x.Status), F("Priority", x.Priority), F("Assignee", x.Assignee), F("Due date", x.DueDate),
+                        F("Assets", string.Join(", ", x.AssetIds.Where(taskAssets.ContainsKey).Select(id => taskAssets[id])))), "Description", x.Description));
                 break;
             case "plans":
                 var planNetworks = await user.HasPermissionAsync(org, "networks")
@@ -204,8 +215,10 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                 }
                 break;
             case "incidents":
-                foreach (var x in await ReadAsync(db.Incidents.Where(x => x.OrganizationId == org), selection, x => x.Id, token))
-                    records.Add(Text(Text(R(x, x.Id, x.Title, F("Status", x.Status), F("Severity", x.Severity), F("Occurred", x.OccurredAt), F("Resolved", x.ResolvedAt), F("Affected systems", string.Join(", ", x.AffectedSystems))), "Description", x.Description), "Resolution", x.Resolution));
+                var incidents = await ReadAsync(db.Incidents.Where(x => x.OrganizationId == org), selection, x => x.Id, token);
+                var linkedNames = await AssetNamesAsync(org, incidents, token);
+                foreach (var x in incidents)
+                    records.Add(Text(Text(R(x, x.Id, x.Title, F("Status", x.Status), F("Severity", x.Severity), F("Occurred", x.OccurredAt), F("Resolved", x.ResolvedAt), F("Affected systems", string.Join(", ", x.AffectedSystems.Concat(x.AssetIds.Where(linkedNames.ContainsKey).Select(id => linkedNames[id])).Distinct()))), "Description", x.Description), "Resolution", x.Resolution));
                 break;
             case "projects":
                 foreach (var x in await ReadAsync(db.Projects.Where(x => x.OrganizationId == org), selection, x => x.Id, token))

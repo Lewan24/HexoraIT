@@ -67,6 +67,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
   const [accessState, setAccessState] = useState<{ orgId: string; access: OrganizationAccess }>()
   const [loadedAccess, setLoadedAccess] = useState<OrganizationAccess>()
   const [accessError, setAccessError] = useState('')
+  const [failedResources, setFailedResources] = useState<string[]>([])
   const access = accessState?.orgId === currentOrgId ? accessState.access : undefined
   const currentOrgArchived = orgs.find(org => org.id === currentOrgId)?.isArchived ?? false
   const canRead = (resource: string, id?: string) => !currentOrgArchived && !hiddenModules.includes(resource) && hasPermission(access, resource, false, id)
@@ -177,13 +178,13 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
       setIsLoading(true)
     })
 
-    let resourceLoadFailed = false
+    const failures: string[] = []
     const load = async <T,>(resource: string, fetch: () => Promise<T[]>): Promise<T[]> => {
       if (hiddenModules.includes(resource) || !hasPermission(access, resource)) return []
       try {
         return await fetch()
       } catch {
-        resourceLoadFailed = true
+        failures.push(resource)
         return []
       }
     }
@@ -212,7 +213,8 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
         assets, passwords, subnets, licenses, contacts, contracts,
         plans, incidents, knowledgeArticles, tasks, projects, groups, warrantyItems,
       })
-      if (resourceLoadFailed) {
+      setFailedResources(failures)
+      if (failures.length) {
         toast(tr("Failed to load organization data"), 'error')
       }
     }).finally(() => { if (!cancelled) setIsLoading(false) })
@@ -727,6 +729,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
     access, accessError, hiddenModules, canRead, canWrite,
     orgs, orgsLoading, orgsError, refreshOrgs, setOrgArchived, currentOrg, switchOrg, addOrg, updateOrg,inviteMember, removeMember, deleteOrg, restoreOrg,
     ...visibleData,
+    failedResources,
     isLoading: loadOrganizationData && (isLoading || (!!access && loadedAccess !== access)),
     toasts, dismissToast, toast,
     addAsset, updateAsset, deleteAsset, toggleStarAsset,

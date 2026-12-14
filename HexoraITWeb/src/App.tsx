@@ -121,7 +121,7 @@ function AuthenticatedApp() {
       case 'reports': return <ClientReports />
       case 'dashboard':    return <Dashboard navigate={navigate} />
       case 'assets':       return <AssetInventory navigate={navigate} />
-      case 'asset-detail': return <AssetDetails assetId={url.searchParams.get('item')} navigate={navigate} />
+      case 'asset-detail': return <AssetDetails key={url.searchParams.get('item')} assetId={url.searchParams.get('item')} navigate={navigate} />
       case 'passwords':    return <PasswordVault />
       case 'private-notes': return <PrivateNotes />
       case 'files': return <FileExplorer />

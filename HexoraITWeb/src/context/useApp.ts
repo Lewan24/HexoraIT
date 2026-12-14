@@ -32,6 +32,7 @@ export interface AppContextValue {
   knowledgeArticles: KnowledgeArticle[]; projects: Project[]; tasks: Task[]
   groups: Group[]; warrantyItems: WarrantyItem[]
   isLoading: boolean
+  failedResources: string[]
   toasts: Toast[]; dismissToast: (id: string) => void; toast: (message: string, type?: Toast['type']) => void
 
   addAsset: (a: Omit<Asset, 'id' | 'updatedAt'>) => Promise<void>

@@ -9,6 +9,8 @@ import {
 } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import type { Incident, IncidentSeverity, IncidentStatus } from '../api/types'
+import AssetPicker from './AssetPicker'
+import LinkedAsset from './LinkedAsset'
 import { useWorkspaceCreate, useWorkspaceRecord } from '../lib/workspaceHistory'
 
 const SEVERITIES: IncidentSeverity[] = ['critical', 'high', 'medium', 'low']
@@ -33,13 +35,15 @@ const inp = (err?: string) =>
 
 // ─── Incident Modal ───────────────────────────────────────────────────────────
 
-function IncidentModal({ initial, onClose, onSave, onDelete }: {
+export function IncidentModal({ initial, assetId, onClose, onSave, onDelete }: {
+  assetId?: string
   initial?: Incident
   onClose: () => void
   onSave: (i: Omit<Incident, 'id'>) => Promise<void>
   onDelete?: () => Promise<void>
 }) {
   useLocale()
+  const [assetIds, setAssetIds] = useState(initial?.assetIds ?? (assetId ? [assetId] : []))
   const [form, setForm] = useState({
     title: initial?.title ?? '',
     severity: initial?.severity ?? 'medium' as IncidentSeverity,
@@ -74,7 +78,9 @@ function IncidentModal({ initial, onClose, onSave, onDelete }: {
         status: form.status as IncidentStatus,
         description: form.description.trim(),
         resolution: form.resolution.trim(),
-        affectedSystems: form.affectedSystems.split(',').map(s => s.trim()).filter(Boolean),
+        assetIds,
+        affectedSystems: initial && form.affectedSystems === initial.affectedSystems.join(', ')
+          ? initial.affectedSystems : form.affectedSystems.split(',').map(s => s.trim()).filter(Boolean),
         occurredAt: form.occurredAt,
         resolvedAt: form.resolvedAt || null,
         tags: form.tags.split(',').map(t => t.trim()).filter(Boolean),
@@ -128,6 +134,7 @@ function IncidentModal({ initial, onClose, onSave, onDelete }: {
               </select>
             </div>
           </div>
+          <AssetPicker assetIds={assetIds} setAssetIds={setAssetIds} busy={busy} />
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Affected Systems (comma-separated)")}</label>
             <input value={form.affectedSystems} onChange={e => set('affectedSystems', e.target.value)} placeholder={tr("Database, API Gateway, Auth Service")} maxLength={10099} className={inp()} disabled={busy} />
@@ -193,7 +200,8 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
   onEdit: () => void
 }) {
   useLocale()
-  const { canWrite } = useApp()
+  const { canWrite, assets } = useApp()
+  const linked = assets.filter(asset => incident.assetIds?.includes(asset.id))
   const sc = SEV_CONFIG[incident.severity]
   const stc = STATUS_CONFIG[incident.status]
 
@@ -220,6 +228,11 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
         </div>
 
         <div className="px-6 py-5 space-y-4 max-h-[70vh] overflow-y-auto">
+          {linked.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {linked.map(asset => <LinkedAsset key={asset.id} asset={asset} />)}
+            </div>
+          )}
           {incident.affectedSystems.length > 0 && (
             <div>
               <p className="text-[10px] font-semibold text-ink-muted uppercase tracking-wider mb-2">{tr("Affected Systems")}</p>
@@ -276,7 +289,8 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
 
 export default function IncidentLog() {
   useLocale()
-  const { incidents, isLoading, addIncident, updateIncident, deleteIncident, canWrite } = useApp()
+  const { incidents, assets, isLoading, addIncident, updateIncident, deleteIncident, canWrite, canRead } = useApp()
+  const assetNames = new Map(assets.filter(a => canRead('assets', a.id)).map(a => [a.id, a.name]))
   const [statusFilter, setStatusFilter] = useState<IncidentStatus | 'all'>('all')
   const [sevFilter, setSevFilter] = useState<IncidentSeverity | 'all'>('all')
   const [editModal, setEditModal] = useState<{ open: boolean; initial?: Incident }>({ open: false })
@@ -384,6 +398,8 @@ export default function IncidentLog() {
       ) : (
         <div className="space-y-2">
           {filtered.map(incident => {
+            const names = incident.assetIds?.map(id => assetNames.get(id)).filter(Boolean) ?? []
+            const systems = [...new Set([...names, ...incident.affectedSystems])]
             const sc = SEV_CONFIG[incident.severity]
             const stc = STATUS_CONFIG[incident.status]
             return (
@@ -405,14 +421,14 @@ export default function IncidentLog() {
                         <span className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded-md border ${stc.cls}`}>{stc.icon} {tr(stc.label)}</span>
                       </div>
                     </div>
-                    {incident.affectedSystems.length > 0 && (
+                    {systems.length > 0 && (
                       <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                         <Server size={9} className="text-ink-muted" />
-                        {incident.affectedSystems.slice(0, 3).map(s => (
+                        {systems.slice(0, 3).map(s => (
                           <span key={s} className="text-[10px] text-ink-muted px-1.5 py-0.5 rounded bg-navy-700 border border-edge-subtle">{s}</span>
                         ))}
-                        {incident.affectedSystems.length > 3 && (
-                          <span className="text-[10px] text-ink-muted">+{incident.affectedSystems.length - 3}  {tr("more")}</span>
+                        {systems.length > 3 && (
+                          <span className="text-[10px] text-ink-muted">+{systems.length - 3}  {tr("more")}</span>
                         )}
                       </div>
                     )}

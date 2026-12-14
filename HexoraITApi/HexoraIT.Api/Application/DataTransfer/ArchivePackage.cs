@@ -150,6 +150,8 @@ public sealed class ArchivePackage : IAsyncDisposable
                     fields.ExceptWith([nameof(Subnet.DhcpStart), nameof(Subnet.DhcpEnd)]);
                 if (schema.Type == typeof(PasswordEntry) && !manifest.Records.ContainsKey("password-folders"))
                     fields.Remove(nameof(PasswordEntry.FolderId));
+                if (typeof(IAssetLinks).IsAssignableFrom(schema.Type) && !keys.Contains(nameof(IAssetLinks.AssetIds)))
+                    fields.Remove(nameof(IAssetLinks.AssetIds));
                 if (!fields.SetEquals(keys)) Invalid("Unexpected or missing record fields.");
                 var entity = Activator.CreateInstance(schema.Type)!;
                 schema.Property("Id").SetValue(entity, item.Id);
@@ -201,7 +203,11 @@ public sealed class ArchivePackage : IAsyncDisposable
                 case IPEntry ip: Reference("networks", ip.SubnetId); Reference("assets", ip.AssetId); break;
                 case PasswordEntry password: Reference("password-folders", password.FolderId); break;
                 case PasswordFolder folder: Reference("password-folders", folder.ParentId); break;
-                case WorkTask task: Reference("projects", task.ProjectId); break;
+                case IAssetLinks linked:
+                    if (linked is WorkTask task) Reference("projects", task.ProjectId);
+                    if (linked.AssetIds.Distinct().Count() != linked.AssetIds.Count) Invalid("Duplicate asset link.");
+                    foreach (var id in linked.AssetIds) Reference("assets", id);
+                    break;
                 case Plan plan: foreach (var id in plan.AssetIds) Reference("assets", id); foreach (var id in plan.SubnetIds) Reference("networks", id); break;
                 case Group group: foreach (var id in group.LinkedAssets) Reference("assets", id); break;
                 case WarrantyItem warranty: Reference("assets", warranty.AssetId); break;

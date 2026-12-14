@@ -1,5 +1,7 @@
 import { contextItem } from './ui/contextItems'
 import { ContextDelete } from './ui/ContextCommand'
+import AssetPicker from './AssetPicker'
+import LinkedAsset from './LinkedAsset'
 import RecordIndex from './RecordIndex'
 import { tr, useLocale } from '../i18n'
 import { useRef, useState } from 'react'
@@ -135,7 +137,8 @@ function ProjectModal({ initial, onClose, onSave, onDelete }: {
   )
 }
 
-function TaskModal({ initial, projects, defaultProjectId, onClose, onSave, onDelete }: {
+export function TaskModal({ initial, projects, defaultProjectId, assetId, onClose, onSave, onDelete }: {
+  assetId?: string
   initial?: Task
   projects: Project[]
   defaultProjectId?: string
@@ -144,6 +147,7 @@ function TaskModal({ initial, projects, defaultProjectId, onClose, onSave, onDel
   onDelete?: () => Promise<void>
 }) {
   useLocale()
+  const [assetIds, setAssetIds] = useState(initial?.assetIds ?? (assetId ? [assetId] : []))
   const [form, setForm] = useState({
     title: initial?.title ?? '',
     description: initial?.description ?? '',
@@ -177,6 +181,7 @@ function TaskModal({ initial, projects, defaultProjectId, onClose, onSave, onDel
         assignee: form.assignee.trim(),
         dueDate: form.dueDate,
         tags: form.tags.split(',').map(t => t.trim()).filter(Boolean),
+        assetIds,
         projectId: form.projectId || undefined,
       })
     } catch {
@@ -221,6 +226,7 @@ function TaskModal({ initial, projects, defaultProjectId, onClose, onSave, onDel
               {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </div>
+          <AssetPicker assetIds={assetIds} setAssetIds={setAssetIds} busy={busy} />
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-[11px] font-medium text-ink-secondary">{tr("Description")}</label>
@@ -346,7 +352,8 @@ function TaskPreviewModal({
     onClose: () => void
     onEdit: () => void
 }) {
-  const { canWrite } = useApp()
+  const { canWrite, assets } = useApp()
+  const linked = assets.filter(asset => task.assetIds?.includes(asset.id))
   useLocale()
     const pc = PRIORITY_CONFIG[task.priority]
     const overdue = isOverdue(task.dueDate)
@@ -386,6 +393,11 @@ function TaskPreviewModal({
                     </button>
                 </div>
 
+                {linked.length > 0 && (
+                  <div className="flex flex-wrap gap-2 border-b border-edge-subtle px-6 py-3">
+                    {linked.map(asset => <LinkedAsset key={asset.id} asset={asset} />)}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-x-10 gap-y-3 border-b border-edge-subtle px-6 py-4 text-xs">
                     {task.assignee && (
                         <div className="flex items-center gap-2 text-ink-secondary">
