@@ -56,7 +56,9 @@ public sealed class OperationEndpointTests
         Assert.Equal("Disabled", draft.Values.GetProperty("settings")[0].GetProperty("previous").GetString());
         Assert.Equal("Success and Failure", draft.Values.GetProperty("settings")[0].GetProperty("next").GetString());
         Assert.Equal("128 MB", draft.Values.GetProperty("settings")[1].GetProperty("next").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync(recordPath + "/pdf")).StatusCode);
+        using var draftPdf = await client.GetAsync(recordPath + "/pdf");
+        Assert.Equal(HttpStatusCode.OK, draftPdf.StatusCode);
+        Assert.Equal("application/pdf", draftPdf.Content.Headers.ContentType?.MediaType);
         var update = input with { Title = "SYNTHETIC updated — ąćęłńóśźż", RevisionToken = draft.Record.RevisionToken };
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(recordPath, update)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(recordPath, update)).StatusCode);

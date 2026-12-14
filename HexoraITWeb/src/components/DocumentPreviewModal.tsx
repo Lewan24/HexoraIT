@@ -1,10 +1,10 @@
 import { tr, useLocale } from '../i18n'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { X, Download, Loader2, AlertTriangle } from 'lucide-react'
 import type { WarrantyDocument } from '../api/types'
 
 interface Props {
-  doc: WarrantyDocument
+  doc: Pick<WarrantyDocument, 'name' | 'mimeType'>
   entityId: string
   downloadFn: (id: string) => Promise<Blob>
   onClose: () => void
@@ -15,36 +15,37 @@ export default function DocumentPreviewModal({ doc, entityId, downloadFn, onClos
   const [url, setUrl] = useState<string | null>(null)
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(true)
+  const dialogRef = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
+    const dialog = dialogRef.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
+
+  useEffect(() => {
+    let active = true
     let objectUrl: string | null = null
     downloadFn(entityId)
       .then(blob => {
+        if (!active) return
         objectUrl = URL.createObjectURL(blob)
         setUrl(objectUrl)
       })
-      .catch(() => setError(true))
-      .finally(() => setLoading(false))
+      .catch(() => { if (active) setError(true) })
+      .finally(() => { if (active) setLoading(false) })
 
-    return () => { if (objectUrl) URL.revokeObjectURL(objectUrl) }
+    return () => { active = false; if (objectUrl) URL.revokeObjectURL(objectUrl) }
   }, [entityId, downloadFn])
-
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', h)
-    return () => window.removeEventListener('keydown', h)
-  }, [onClose])
 
   const isPdf = doc.mimeType === 'application/pdf'
   const isImage = doc.mimeType.startsWith('image/')
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center p-4" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
-      <div
-        className="relative bg-navy-800 border border-edge-strong rounded-2xl shadow-2xl w-full max-w-3xl h-[85vh] flex flex-col overflow-hidden"
-        onClick={e => e.stopPropagation()}
-      >
+    <dialog ref={dialogRef} aria-label={doc.name} onCancel={event => { event.preventDefault(); onClose() }}
+      onClick={event => { if (event.target === event.currentTarget) onClose() }}
+      className="m-auto h-[85dvh] w-[calc(100%-2rem)] max-w-3xl overflow-hidden rounded-2xl border border-edge-strong bg-navy-800 p-0 shadow-2xl backdrop:bg-black/70 backdrop:backdrop-blur-sm">
+      <div className="flex h-full flex-col">
         <div className="flex items-center justify-between px-5 py-3 border-b border-edge-subtle flex-shrink-0">
           <p className="text-sm font-medium text-ink-primary truncate font-mono">{doc.name}</p>
           <div className="flex items-center gap-1 flex-shrink-0">
@@ -57,7 +58,7 @@ export default function DocumentPreviewModal({ doc, entityId, downloadFn, onClos
                 <Download size={14} />
               </a>
             )}
-            <button onClick={onClose} className="p-1.5 rounded-md text-ink-muted hover:text-ink-primary hover:bg-navy-700 transition-colors">
+            <button aria-label={tr("Close")} onClick={onClose} className="p-1.5 rounded-md text-ink-muted hover:text-ink-primary hover:bg-navy-700 transition-colors">
               <X size={16} />
             </button>
           </div>
@@ -84,6 +85,6 @@ export default function DocumentPreviewModal({ doc, entityId, downloadFn, onClos
           )}
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }

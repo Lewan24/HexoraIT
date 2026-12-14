@@ -118,16 +118,20 @@ const dashboardData = () => ({
 const organization = { id: 'org', name: 'Example organization' }
 
 test('dashboard preserves saved order and hidden tiles, moves a tile relative to its target and includes new tiles', () => {
+  const defaults = normalizeDashboardLayout()
+  assert.deepEqual(defaults.sectionOrder.filter(id => !defaults.hiddenSections.includes(id)),
+    ['statistics', 'incidents', 'deadlines', 'tasks', 'audits', 'operations', 'contacts', 'activity'])
   const saved = normalizeDashboardLayout({
-    sectionOrder: ['roadmap', 'contacts', 'tasks', 'tasks', 'unknown'],
+    sectionOrder: ['roadmap', 'contacts', 'statistics', 'tasks', 'tasks', 'unknown'],
     hiddenSections: ['contacts', 'my-tasks'], maxItems: 5,
   })
-  assert.deepEqual(saved.sectionOrder.slice(0, 3), ['plans', 'contacts', 'tasks'])
+  assert.deepEqual(saved.sectionOrder.slice(0, 4), ['statistics', 'plans', 'contacts', 'tasks'])
   assert.equal(saved.sectionOrder.length, dashboardSections.length)
   assert.deepEqual(saved.hiddenSections, ['tasks', 'contacts'])
   assert.equal(saved.maxItems, 5)
   const moved = moveDashboardSection(saved.sectionOrder, 'audits', 'plans')
-  assert.deepEqual(moved.slice(0, 4), ['audits', 'plans', 'contacts', 'tasks'])
+  assert.deepEqual(moved.slice(0, 5), ['statistics', 'audits', 'plans', 'contacts', 'tasks'])
+  assert.equal(moveDashboardSection(moved, 'audits', 'statistics'), moved)
   assert.deepEqual(normalizeDashboardLayout({ ...saved, sectionOrder: moved }).sectionOrder, moved)
   assert.deepEqual(normalizeDashboardLayout({ sectionOrder: ['incidents', 'tasks', 'deadlines', 'activity'], hiddenSections: ['activity'] }).sectionOrder, dashboardSections)
 })
@@ -147,6 +151,33 @@ test('dashboard previews four active incidents, prioritizes severity and opens t
   rows[0].props.open()
   assert.deepEqual(destination, ['incidents', '98'])
   assert.ok(all.some(n => n.props?.label === 'Active incidents' && n.props.value === 99))
+})
+
+test('dashboard exposes active drag handles without opening settings and saves the dropped order', async () => {
+  const h = harness('Dashboard.tsx', 'OrganizationDashboard', dashboardData())
+  h.states[1] = normalizeDashboardLayout()
+  h.context.moveDashboardSection = moveDashboardSection
+  let dragged
+  h.context.useDashboardDrag = move => ({ bindings: id => ({ onPointerDownCapture: () => { dragged = id } }) })
+  let saved
+  h.context.dashboardApi = { save: async (orgId, layout) => { saved = { orgId, layout } } }
+  const all = nodes(h.render({ organization, navigate() {} }))
+  assert.equal(all.some(n => n.props?.id === 'dashboard-preferences'), false)
+  const statistics = all.find(n => n.props?.['aria-labelledby'] === 'dashboard-statistics')
+  const grid = all.find(n => n.props?.className?.includes('xl:grid-cols-2'))
+  assert.ok(statistics && grid)
+  assert.ok(all.indexOf(statistics) < all.indexOf(grid))
+  assert.equal(nodes(grid).includes(statistics), false)
+  const incidents = all.find(n => n.props?.id === 'incidents')
+  const handle = nodes(incidents?.props.reorder).find(n => n.props?.['aria-label'] === 'Drag {{section}}')
+  assert.ok(handle)
+  assert.equal(handle.props['aria-disabled'], false)
+  handle.props.onPointerDownCapture()
+  assert.equal(dragged, 'incidents')
+  handle.props.onKeyDown({ key: 'ArrowDown', preventDefault() {} })
+  await Promise.resolve()
+  assert.equal(saved.orgId, organization.id)
+  assert.deepEqual(saved.layout.sectionOrder.slice(0, 3), ['statistics', 'deadlines', 'incidents'])
 })
 
 test('deadline window includes today and day 30 and excludes inaccessible, undated and inactive records', () => {

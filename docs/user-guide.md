@@ -4,6 +4,8 @@
 
 Po zalogowaniu utwórz organizację stałą albo tymczasowe zlecenie. W menu zębatki wybierz **Dostosuj organizację**, aby zmienić widoczne moduły. Właściciel lub administrator organizacji może zarządzać członkami, rolami i dostępem klientów oraz przenieść organizację do archiwum i później ją przywrócić. Prawa do odczytu i zapisu ustawia się w rolach i regułach dostępu.
 
+Na **Pulpicie** kafelek **Statystyki** znajduje się nad pozostałymi i zajmuje pełną szerokość. Pozostałe kafelki przeciągnij za uchwyty w nagłówkach. Możesz też zaznaczyć uchwyt klawiszem Tab i zmienić pozycję strzałką w górę lub w dół. Widoczność kafelków ustawisz w **Dostosuj pulpit**.
+
 Wbudowaną **Instrukcję obsługi** otworzysz ikoną książki w górnym pasku. Na telefonie jest dostępna w bocznym menu. [Instrukcja w repozytorium](../HexoraITWeb/src/content/instrukcja-obslugi.md)
 
 ## Audyt wewnętrzny
@@ -20,7 +22,9 @@ Wbudowaną **Instrukcję obsługi** otworzysz ikoną książki w górnym pasku. 
 
 ## Operacje IT i dokumentacja PDF
 
-W **Operacjach i zmianach IT** wybierz **Dokument podstawowy**, aby zapisać prostą procedurę lub notatkę, albo **Szablon zaawansowany**, aby skorzystać z pól dopasowanych do operacji i obiegu zatwierdzeń. Zapisz dane przed generowaniem raportu. [Katalog szablonów](it-operations-catalog.md)
+W **Operacjach i zmianach IT** wybierz **Dokument podstawowy**, aby zapisać prostą procedurę lub notatkę, albo wyszukaj formularz dopasowany do operacji w polu **Szablon dokumentu**. [Katalog szablonów](it-operations-catalog.md)
+
+W polu **Status po zapisaniu** możesz zostawić szkic lub od razu przekazać dokument do obiegu. W organizacji jednoosobowej administrator wykonujący zmianę samodzielnie może zapisać ją z wybranym statusem i uzasadnieniem, zgodnie z polityką organizacji i wymogami szablonu. Polecenie **Wprowadź korektę** zapisuje poprawki z opisem i powodem w historii wersji. Na liście dokumentów **Podgląd dokumentu (PDF)** otwiera plik z opcją pobrania.
 
 Właściciel lub administrator organizacji może z menu zębatki otworzyć **Dokumentację PDF organizacji**, określić sekcje i wpisy oraz sprawdzić zakres przed wygenerowaniem pliku. Jawne dane dostępowe, klucze licencji i finanse są domyślnie wyłączone. Zawartość załączników można pobrać osobno, PDF zawiera ich wykaz. [Przykładowy PDF z danymi fikcyjnymi](examples/organization-documentation-example.pdf)
 

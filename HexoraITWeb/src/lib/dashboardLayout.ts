@@ -1,6 +1,6 @@
 import type { DashboardLayout } from '../api/types'
 
-export const dashboardSections = ['statistics', 'incidents', 'deadlines', 'tasks', 'audits', 'operations', 'plans', 'activity', 'contacts'] as const
+export const dashboardSections = ['statistics', 'incidents', 'deadlines', 'tasks', 'audits', 'operations', 'contacts', 'activity', 'plans'] as const
 export type DashboardSection = typeof dashboardSections[number]
 
 const previousSections = ['incidents', 'tasks', 'deadlines', 'activity']
@@ -18,9 +18,10 @@ export function normalizeDashboardLayout(layout?: DashboardLayout | null) {
   const savedOrder = layout?.sectionOrder ?? []
   const wasFixed = savedOrder.join(',') === previousSections.join(',')
   const preferred = wasFixed ? [] : savedOrder.map(id => legacyOrder[id] ?? id)
-  const sectionOrder = [...new Set([...preferred, ...dashboardSections])]
+  const sectionOrder = [...new Set(['statistics', ...preferred, ...dashboardSections])]
     .filter((id): id is DashboardSection => dashboardSections.some(section => section === id))
   const hidden = new Set(layout?.hiddenSections)
+  if (!layout || wasFixed) hidden.add('plans')
   if (hidden.has('my-tasks')) hidden.add('tasks')
   if (hidden.has('roadmap')) hidden.add('plans')
   if (['renewals', 'warranties', 'contracts'].every(id => hidden.has(id))) hidden.add('deadlines')
@@ -33,6 +34,7 @@ export function normalizeDashboardLayout(layout?: DashboardLayout | null) {
 }
 
 export function moveDashboardSection(order: DashboardSection[], from: DashboardSection, to: DashboardSection) {
+  if (from === 'statistics' || to === 'statistics') return order
   const source = order.indexOf(from)
   const target = order.indexOf(to)
   if (source < 0 || target < 0 || source === target) return order

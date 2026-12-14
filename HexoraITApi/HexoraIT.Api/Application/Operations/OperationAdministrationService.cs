@@ -15,7 +15,7 @@ public sealed record OperationTemplateActivation(Guid RevisionToken, bool Active
 public sealed record OperationPolicyInput(Guid RevisionToken, bool StandardPreApproved = false, bool RequireLowRiskApproval = true,
     bool RequireNormalApproval = true, bool SeparateHighRiskDuties = true, bool AllowLowRiskSelfApproval = false,
     bool AllowDocumentedExceptions = false, int RetentionDays = 2555, string ReportingRulesJson = "{}");
-public sealed record OperationSettingsView(OperationPolicy Policy, bool CanManage);
+public sealed record OperationSettingsView(OperationPolicy Policy, bool CanManage, bool CanRecordDirectly);
 
 public sealed class OperationAdministrationService(AppDbContext db, ICurrentUserContext user)
 {
@@ -25,6 +25,9 @@ public sealed class OperationAdministrationService(AppDbContext db, ICurrentUser
     public async Task<OperationPolicy> Policy(Guid org, CancellationToken token = default) =>
         await db.OperationPolicies.AsNoTracking().FirstOrDefaultAsync(p => p.OrganizationId == org, token) ??
         new() { OrganizationId = org, RevisionToken = Guid.Empty, ModifiedAt = DateTime.UnixEpoch };
+    public async Task<bool> IsSoloAdministrator(Guid org, CancellationToken token) =>
+        await CanManage(org) && !await db.UserOrganizations.AnyAsync(m => m.OrganizationId == org &&
+            m.UserId != user.UserId && m.User.SystemRole != SystemRole.Client, token);
     public async Task<bool> IsActive(Guid org, string key, CancellationToken token) =>
         !await db.OperationTemplateSettings.AnyAsync(s => s.OrganizationId == org && s.TemplateKey == key && !s.Active, token);
     public static bool NeedsApproval(OperationRecord record, OperationSchema schema, OperationPolicy policy) =>
@@ -108,7 +111,8 @@ public sealed class OperationAdministrationService(AppDbContext db, ICurrentUser
     public async Task<ApiOperationResult> Settings(Guid org, CancellationToken token)
     {
         if (!await user.HasPermissionAsync(org, "operations")) return new(403);
-        return new(200, new OperationSettingsView(await Policy(org, token), await CanManage(org)));
+        var canManage = await CanManage(org);
+        return new(200, new OperationSettingsView(await Policy(org, token), canManage, canManage && await IsSoloAdministrator(org, token)));
     }
 
     public async Task<ApiOperationResult> SavePolicy(Guid org, OperationPolicyInput input, CancellationToken token)

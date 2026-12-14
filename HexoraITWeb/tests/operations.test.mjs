@@ -30,11 +30,12 @@ test('basic editor saves only basic content while advanced records retain detail
   vm.createContext(context)
   vm.runInContext(ts.transpileModule(source, { fileName: 'Operations.tsx', compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2022 } }).outputText, context)
   const nodes = tree => !tree || typeof tree !== 'object' ? [] : Array.isArray(tree) ? tree.flatMap(nodes) : [tree, ...nodes(tree.props?.children)]
-  const basic = { schemaVersion: 1, key: 'BASIC', name: { en: 'Basic document' }, description: { en: 'Simple content' }, controls: [], fields: [{ key: 'content', label: { en: 'Content' }, type: 'multiline', required: true, maxLength: 10000 }] }
+  const basic = { schemaVersion: 1, key: 'BASIC', kind: 'Record', name: { en: 'Basic document' }, description: { en: 'Simple content' }, controls: [], fields: [{ key: 'content', label: { en: 'Content' }, type: 'multiline', required: true, maxLength: 10000 }] }
   let created
-  const render = s => { slot = 0; return nodes(context.OperationEditor({ org: 'organization', template: { id: 'template', schemaJson: JSON.stringify(s) }, choices: [], onBack() {}, onCreated: id => { created = id } })) }
+  const render = (s, canRecordDirectly = false) => { slot = 0; return nodes(context.OperationEditor({ org: 'organization', template: { id: 'template', schemaJson: JSON.stringify(s) }, choices: [], canRecordDirectly, onBack() {}, onCreated: id => { created = id } })) }
   let tree = render(basic)
-  assert.equal(tree.filter(n => n.type === 'select').length, 1, 'only the optional asset selector is needed for basic records')
+  assert.equal(tree.filter(n => n.type === 'select').length, 2, 'basic records offer the optional asset and save status')
+  assert.equal(tree.some(n => n.type === 'option' && n.props.value === 'Completed'), false)
   assert.equal(tree.some(n => n.props?.type === 'datetime-local'), false)
   tree.find(n => n.type === 'input' && n.props.maxLength === 200).props.onChange({ target: { value: 'Basic procedure' } })
   tree.find(n => n.type === context.OperationForm).props.onChange({ content: 'Saved procedure content' })
@@ -44,10 +45,21 @@ test('basic editor saves only basic content while advanced records retain detail
   assert.equal(requests[0][0], 'organization')
   assert.equal(requests[0][1].title, 'Basic procedure')
   assert.equal(requests[0][1].values.content, 'Saved procedure content')
+  assert.equal(requests[0][1].statusOnSave, undefined)
   assert.equal(created, 'saved-basic')
+  tree = render(basic, true)
+  tree.find(n => n.type === 'select' && nodes(n).some(child => child.props?.value === 'Completed')).props.onChange({ target: { value: 'Completed' } })
+  tree = render(basic, true)
+  assert.equal(tree.find(n => n.props?.type === 'submit').props.disabled, true)
+  tree.find(n => n.type === 'textarea' && n.props.maxLength === 4000).props.onChange({ target: { value: 'Verified.' } })
+  tree = render(basic, true)
+  tree.find(n => n.type === 'form').props.onSubmit({ preventDefault() {} })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(requests[1][1].statusOnSave, 'Completed')
+  assert.equal(requests[1][1].statusNotes, 'Verified.')
   states.length = 0
-  tree = render({ ...basic, key: 'A02' })
-  assert.equal(tree.filter(n => n.type === 'select').length, 6)
+  tree = render({ ...basic, key: 'A02', kind: 'Change' })
+  assert.equal(tree.filter(n => n.type === 'select').length, 7)
   assert.equal(tree.filter(n => n.props?.type === 'datetime-local').length, 2)
 })
 

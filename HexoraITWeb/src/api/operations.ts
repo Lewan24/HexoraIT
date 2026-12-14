@@ -60,6 +60,7 @@ export interface OperationDetail {
   revisions: OperationRevision[]
   allowedTransitions: string[]
   canEdit: boolean
+  canCorrect?: boolean
   canPolicyException?: boolean
   relatedResources?: OperationResourceView[]
 }
@@ -87,6 +88,10 @@ export interface OperationInput {
   actualStart?: string | null
   actualEnd?: string | null
   relatedResources?: OperationResourceReference[]
+  statusOnSave?: string
+  statusNotes?: string
+  correctionSummary?: string
+  correctionReason?: string
 }
 const base = (org: string) => `/operations/${encodeURIComponent(org)}`
 export interface OperationPolicy {
@@ -103,6 +108,7 @@ export interface OperationPolicy {
 export interface OperationSettings {
   policy: OperationPolicy
   canManage: boolean
+  canRecordDirectly: boolean
 }
 export interface OperationMember {
   id: string

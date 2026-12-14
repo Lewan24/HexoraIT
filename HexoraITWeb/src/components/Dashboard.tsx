@@ -46,7 +46,7 @@ function IconTile({ icon: Icon, tone }: { icon: LucideIcon; tone: Tone }) {
 
 function Metric({ label, value, detail, icon, tone }: { label: string; value: number; detail: string; icon: LucideIcon; tone: Tone }) {
   return (
-    <div className="min-w-0 rounded-xl border border-edge-subtle bg-navy-800 p-2.5 sm:p-5">
+    <div className="min-w-0 p-3 sm:p-5">
       <dt className="flex items-start justify-between gap-2">
         <span className="min-h-8 wrap-anywhere text-xs font-medium leading-tight text-ink-secondary sm:pt-1 sm:text-sm">{label}</span>
         <span className="hidden sm:block"><IconTile icon={icon} tone={tone} /></span>
@@ -57,13 +57,14 @@ function Metric({ label, value, detail, icon, tone }: { label: string; value: nu
   )
 }
 
-function Panel({ id, title, icon, tone, action, children }: {
-  id: Section; title: string; icon: LucideIcon; tone: Tone; action?: ReactNode; children: ReactNode
+function Panel({ id, title, icon, tone, action, reorder, children }: {
+  id: Section; title: string; icon: LucideIcon; tone: Tone; action?: ReactNode; reorder: ReactNode; children: ReactNode
 }) {
   return (
     <section aria-labelledby={'dashboard-' + id} className="h-full min-w-0 rounded-2xl border border-edge-subtle bg-navy-800">
       <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
+          {reorder}
           <IconTile icon={icon} tone={tone} />
           <h2 id={'dashboard-' + id} className="text-[15px] font-semibold text-ink-primary">{title}</h2>
         </div>
@@ -148,8 +149,8 @@ const activityModules: Record<string, string> = {
   OperationResourceLink: 'operations',
 }
 
-function RecentActivity({ orgId, showHistory, fallback, limit, navigate }: {
-  orgId: string; showHistory: boolean; fallback: RecentRecord[]; limit: number; navigate: NavigateWorkspace
+function RecentActivity({ orgId, showHistory, fallback, limit, navigate, reorder }: {
+  orgId: string; showHistory: boolean; fallback: RecentRecord[]; limit: number; navigate: NavigateWorkspace; reorder: ReactNode
 }) {
   const { hiddenModules } = useApp()
   const [history, setHistory] = useState<OrganizationActivityItem[] | 'error'>()
@@ -170,7 +171,7 @@ function RecentActivity({ orgId, showHistory, fallback, limit, navigate }: {
     ? history.filter(item => !hiddenModules.includes(activityModules[item.resource] ?? '')).slice(0, limit)
     : []
   return (
-    <Panel id="activity" title={tr(sectionTitles.activity)} icon={History} tone="neutral"
+    <Panel reorder={reorder} id="activity" title={tr(sectionTitles.activity)} icon={History} tone="neutral"
       action={showHistory && <PanelLink label={tr('Activity history')} onClick={() => navigate('settings', undefined, { section: 'activity' })} />}>
       {showHistory && history === undefined ? (
         <div role="status" aria-label={tr('loading...')} className="flex justify-center p-6 text-ink-muted"><Loader2 size={18} className="animate-spin" aria-hidden="true" /></div>
@@ -220,10 +221,10 @@ function PreviewRows<T>({ result, empty, render }: {
   return result.length ? <ul className="divide-y divide-edge-subtle">{result.map(render)}</ul> : <Empty>{empty}</Empty>
 }
 
-function AuditPreview({ orgId, limit, navigate }: { orgId: string; limit: number; navigate: NavigateWorkspace }) {
+function AuditPreview({ orgId, limit, navigate, reorder }: { orgId: string; limit: number; navigate: NavigateWorkspace; reorder: ReactNode }) {
   const result = useRecordPreview<OrganizationAudit>(orgId, organizationAuditsApi.actionable)
   const { canRead } = useApp()
-  return <Panel id="audits" title={tr(sectionTitles.audits)} icon={ClipboardList} tone="blue"
+  return <Panel reorder={reorder} id="audits" title={tr(sectionTitles.audits)} icon={ClipboardList} tone="blue"
     action={<PanelLink label={tr('Audit workspaces')} onClick={() => navigate('audits')} />}>
     <PreviewRows result={Array.isArray(result) ? result.filter(item => canRead('audit-history', item.id)).slice(0, limit) : result}
       empty={tr('No planned or ongoing audits.')} render={item => {
@@ -237,11 +238,11 @@ function AuditPreview({ orgId, limit, navigate }: { orgId: string; limit: number
   </Panel>
 }
 
-function OperationsPreview({ orgId, limit, navigate }: { orgId: string; limit: number; navigate: NavigateWorkspace }) {
+function OperationsPreview({ orgId, limit, navigate, reorder }: { orgId: string; limit: number; navigate: NavigateWorkspace; reorder: ReactNode }) {
   const result = useRecordPreview<OperationPreview>(orgId, operationsApi.recent)
   const { canRead } = useApp()
   const date = new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short' })
-  return <Panel id="operations" title={tr(sectionTitles.operations)} icon={Activity} tone="blue"
+  return <Panel reorder={reorder} id="operations" title={tr(sectionTitles.operations)} icon={Activity} tone="blue"
     action={<PanelLink label={tr('View register')} onClick={() => navigate('operations')} />}>
     <PreviewRows result={Array.isArray(result) ? result.filter(item => canRead('operations', item.id)).slice(0, limit) : result}
       empty={tr('No recent IT operations or changes.')} render={item => {
@@ -288,38 +289,6 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
     return () => { active = false }
   }, [orgId, layoutRequest])
 
-  async function saveLayout(next: typeof defaultLayout, moved?: Section) {
-    if (!layout || savingLayout.current) return
-    cancel()
-    savingLayout.current = true
-    setSaving(true)
-    try {
-      await dashboardApi.save(orgId, next)
-      setLayout(next)
-      if (moved) setAnnouncement(tr('Moved {{section}} to position {{position}}', {
-        section: tr(sectionTitles[moved]), position: next.sectionOrder.filter(id => allowed[id] && !next.hiddenSections.includes(id)).indexOf(moved) + 1,
-      }))
-    } catch {
-      toast(tr('Failed to save dashboard layout'), 'error')
-    } finally {
-      savingLayout.current = false
-      setSaving(false)
-    }
-  }
-
-  function toggleSection(section: Section) {
-    const next = hiddenSections.includes(section) ? hiddenSections.filter(id => id !== section) : [...hiddenSections, section]
-    void saveLayout({ sectionOrder, hiddenSections: next, maxItems })
-  }
-
-  function moveTile(from: Section, to: Section) {
-    if (!preferencesOpen) return
-    const next = moveDashboardSection(sectionOrder, from, to)
-    if (next !== sectionOrder) void saveLayout({ sectionOrder: next, hiddenSections, maxItems }, from)
-  }
-
-  const { drag, bindings, cancel } = useDashboardDrag(moveTile)
-
   const language = locale()
   const relativeDate = new Intl.RelativeTimeFormat(language, { style: 'short' })
   const today = localDashboardDay(now)
@@ -341,6 +310,38 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
     contacts: canRead('contacts'),
   }
   const visibleOrder = sectionOrder.filter(id => allowed[id] && visible(id))
+  const movableOrder = visibleOrder.filter(id => id !== 'statistics')
+
+  async function saveLayout(next: typeof defaultLayout, moved?: Section) {
+    if (!layout || savingLayout.current) return
+    savingLayout.current = true
+    setSaving(true)
+    setLayout(next)
+    try {
+      await dashboardApi.save(orgId, next)
+      if (moved) setAnnouncement(tr('Moved {{section}} to position {{position}}', {
+        section: tr(sectionTitles[moved]), position: next.sectionOrder.filter(id => allowed[id] && !next.hiddenSections.includes(id)).indexOf(moved) + 1,
+      }))
+    } catch {
+      setLayout(layout)
+      toast(tr('Failed to save dashboard layout'), 'error')
+    } finally {
+      savingLayout.current = false
+      setSaving(false)
+    }
+  }
+
+  function toggleSection(section: Section) {
+    const next = hiddenSections.includes(section) ? hiddenSections.filter(id => id !== section) : [...hiddenSections, section]
+    void saveLayout({ sectionOrder, hiddenSections: next, maxItems })
+  }
+
+  function moveTile(from: Section, to: Section) {
+    const next = moveDashboardSection(sectionOrder, from, to)
+    if (next !== sectionOrder) void saveLayout({ sectionOrder: next, hiddenSections, maxItems }, from)
+  }
+
+  const { drag, bindings, cancel } = useDashboardDrag(moveTile)
 
   const activeIncidents = incidents
     .filter(item => (item.status === 'open' || item.status === 'investigating') && canRead('incidents', item.id))
@@ -396,22 +397,11 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
   const writableActions = actions.filter(action => canWrite(action.view))
   const hasSections = dashboardSections.some(id => allowed[id])
 
-  function renderTile(id: Section, title: string) {
+  function renderTile(id: Exclude<Section, 'statistics'>, title: string, reorder: ReactNode) {
     switch (id) {
-      case 'statistics':
-        return (
-          <dl aria-label={title} className="grid grid-flow-col auto-cols-fr gap-2 sm:gap-4">
-            {canSeeIncidents && <Metric label={tr(sectionTitles.incidents)} value={activeIncidents.length}
-              detail={tr('In investigation: {{count}}', { count: investigating })} icon={ShieldAlert} tone="red" />}
-            {canSeeTasks && <Metric label={tr('Open tasks')} value={openTasks.length}
-              detail={tr('In progress: {{count}} · Planned: {{planned}}', { count: inProgress, planned: openTasks.length - inProgress })} icon={CheckSquare} tone="blue" />}
-            {canSeeDeadlines && <Metric label={tr(sectionTitles.deadlines)} value={deadlines.length}
-              detail={tr('Today and the next {{count}} days', { count: deadlineWindow })} icon={CalendarClock} tone="amber" />}
-          </dl>
-        )
       case 'incidents':
         return (
-          <Panel id="incidents" title={title} icon={ShieldAlert} tone="red"
+          <Panel reorder={reorder} id="incidents" title={title} icon={ShieldAlert} tone="red"
             action={<PanelLink label={tr('Incident Log')} onClick={() => navigate('incidents')} />}>
             {activeIncidents.length === 0 ? <Empty>{tr('No active incidents.')}</Empty> : <ul className="divide-y divide-edge-subtle">
               {activeIncidents.slice(0, maxItems).map(item => {
@@ -427,7 +417,7 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
         )
       case 'tasks':
         return (
-          <Panel id="tasks" title={title} icon={CheckSquare} tone="blue"
+          <Panel reorder={reorder} id="tasks" title={title} icon={CheckSquare} tone="blue"
             action={<PanelLink label={tr('Open task board')} onClick={() => navigate('tasks')} />}>
             <div role="group" aria-label={tr('Task status')} className="flex flex-wrap gap-1 border-b border-edge-subtle px-4 py-2 sm:px-5">
               {(['in-progress', 'todo'] as const).map(status => (
@@ -457,7 +447,7 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
         )
       case 'deadlines':
         return (
-          <Panel id="deadlines" title={title} icon={CalendarClock} tone="amber">
+          <Panel reorder={reorder} id="deadlines" title={title} icon={CalendarClock} tone="amber">
             {deadlines.length === 0 ? <Empty>{tr('No upcoming deadlines.')}</Empty> : <>
               <ul className="divide-y divide-edge-subtle">
                 {deadlines.slice(0, deadlineLimit).map(item => {
@@ -479,15 +469,15 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
         )
       case 'audits':
         return (
-          <AuditPreview orgId={orgId} limit={maxItems} navigate={navigate} />
+          <AuditPreview reorder={reorder} orgId={orgId} limit={maxItems} navigate={navigate} />
         )
       case 'operations':
         return (
-          <OperationsPreview orgId={orgId} limit={maxItems} navigate={navigate} />
+          <OperationsPreview reorder={reorder} orgId={orgId} limit={maxItems} navigate={navigate} />
         )
       case 'plans':
         return (
-          <Panel id="plans" title={title} icon={Target} tone="blue"
+          <Panel reorder={reorder} id="plans" title={title} icon={Target} tone="blue"
             action={<PanelLink label={tr('Plans')} onClick={() => navigate('plans')} />}>
             {activePlans.length === 0 ? <Empty>{tr('No active plans.')}</Empty> : <ul className="divide-y divide-edge-subtle">
               {activePlans.slice(0, maxItems).map(plan => {
@@ -502,11 +492,11 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
         )
       case 'activity':
         return (
-          <RecentActivity orgId={orgId} showHistory={showHistory} fallback={fallback} limit={maxItems} navigate={navigate} />
+          <RecentActivity reorder={reorder} orgId={orgId} showHistory={showHistory} fallback={fallback} limit={maxItems} navigate={navigate} />
         )
       case 'contacts':
         return (
-          <Panel id="contacts" title={title} icon={Star} tone="neutral"
+          <Panel reorder={reorder} id="contacts" title={title} icon={Star} tone="neutral"
             action={<PanelLink label={tr('Contacts')} onClick={() => navigate('contacts')} />}>
             {favoriteContacts.length === 0 ? <Empty>{tr('No favorite contacts.')}</Empty> : <ul className="divide-y divide-edge-subtle">
               {favoriteContacts.slice(0, maxItems).map(contact => <Row key={contact.id} title={contact.name}
@@ -573,35 +563,56 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
       {visibleOrder.length === 0 && <div className="rounded-xl border border-edge-subtle bg-navy-800">
         <Empty>{tr(hasSections ? 'All dashboard sections are hidden.' : 'No dashboard modules are available.')}</Empty>
       </div>}
+      {visibleOrder.includes('statistics') && (
+        <section className="min-w-0 rounded-2xl border border-edge-subtle bg-navy-800" aria-labelledby="dashboard-statistics">
+          <header className="px-4 py-3.5 sm:px-5">
+            <h2 id="dashboard-statistics" className="text-[15px] font-semibold text-ink-primary">{tr(sectionTitles.statistics)}</h2>
+          </header>
+          <dl className="grid grid-flow-col auto-cols-fr divide-x divide-edge-subtle border-t border-edge-subtle">
+            {canSeeIncidents && <Metric label={tr(sectionTitles.incidents)} value={activeIncidents.length}
+              detail={tr('In investigation: {{count}}', { count: investigating })} icon={ShieldAlert} tone="red" />}
+            {canSeeTasks && <Metric label={tr('Open tasks')} value={openTasks.length}
+              detail={tr('In progress: {{count}} · Planned: {{planned}}', { count: inProgress, planned: openTasks.length - inProgress })} icon={CheckSquare} tone="blue" />}
+            {canSeeDeadlines && <Metric label={tr(sectionTitles.deadlines)} value={deadlines.length}
+              detail={tr('Today and the next {{count}} days', { count: deadlineWindow })} icon={CalendarClock} tone="amber" />}
+          </dl>
+        </section>
+      )}
       <div className="grid gap-4 sm:gap-5 xl:grid-cols-2">
-        {visibleOrder.map((id, index) => {
-          const previous = visibleOrder[index - 1]
-          const next = visibleOrder[index + 1]
+        {movableOrder.map((id, index) => {
+          const previous = movableOrder[index - 1]
+          const next = movableOrder[index + 1]
           const title = tr(sectionTitles[id])
-          const canMove = !!layout && !saving && visibleOrder.length > 1
+          const canMove = !!layout && !saving
           const moveButton = 'grid min-h-9 min-w-9 place-items-center rounded-lg text-ink-secondary hover:bg-navy-700 aria-disabled:opacity-40'
           return <div key={id} data-dashboard-tile={id}
-            className={'grid min-w-0 rounded-2xl ' + (id === 'statistics' && index % 2 === 0 ? 'xl:col-span-2 ' : '') +
-              (preferencesOpen ? 'grid-rows-[auto_1fr] ' : '') +
+            className={'grid min-w-0 rounded-2xl ' +
               (drag?.from === id ? 'opacity-50 ' : drag?.to === id ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-navy-900 ' : '')}>
-            {preferencesOpen && <div role="group" aria-label={tr('Reorder {{section}}', { section: title })}
-              className="mb-1.5 flex items-center gap-1 rounded-xl border border-edge-subtle bg-navy-800 px-1.5">
-              <button type="button" {...(canMove ? bindings(id) : {})} tabIndex={-1}
-                aria-label={tr('Drag {{section}}', { section: title })} disabled={!canMove}
-                className="grid min-h-10 min-w-10 touch-none select-none place-items-center rounded-lg text-ink-secondary hover:bg-navy-700 enabled:cursor-grab enabled:active:cursor-grabbing disabled:opacity-40">
+            {renderTile(id, title, movableOrder.length > 1 && <div role="group" aria-label={tr('Reorder {{section}}', { section: title })}
+              className="flex shrink-0 items-center gap-1">
+              <button type="button" {...(canMove ? bindings(id) : {})}
+                aria-label={tr('Drag {{section}}', { section: title })} title={tr('Drag {{section}}', { section: title })}
+                aria-disabled={!canMove}
+                onKeyDown={event => {
+                  if (!canMove || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+                  event.preventDefault()
+                  const destination = event.key === 'ArrowUp' ? previous : next
+                  if (destination) moveTile(id, destination)
+                }}
+                className="grid size-9 touch-none select-none place-items-center rounded-lg text-ink-secondary hover:bg-navy-700 aria-disabled:opacity-40 aria-[disabled=false]:cursor-grab aria-[disabled=false]:active:cursor-grabbing">
                 <GripVertical size={17} aria-hidden="true" />
               </button>
-              <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-secondary">{title}</span>
-              <button type="button" aria-label={tr('Move {{section}} earlier', { section: title })} aria-disabled={!canMove || !previous}
-                onClick={() => { if (canMove && previous) moveTile(id, previous) }} className={moveButton}>
-                <ArrowUp size={15} aria-hidden="true" />
-              </button>
-              <button type="button" aria-label={tr('Move {{section}} later', { section: title })} aria-disabled={!canMove || !next}
-                onClick={() => { if (canMove && next) moveTile(id, next) }} className={moveButton}>
-                <ArrowDown size={15} aria-hidden="true" />
-              </button>
-            </div>}
-            {renderTile(id, title)}
+              {preferencesOpen && <>
+                <button type="button" aria-label={tr('Move {{section}} earlier', { section: title })} aria-disabled={!canMove || !previous}
+                  onClick={() => { if (canMove && previous) moveTile(id, previous) }} className={moveButton}>
+                  <ArrowUp size={15} aria-hidden="true" />
+                </button>
+                <button type="button" aria-label={tr('Move {{section}} later', { section: title })} aria-disabled={!canMove || !next}
+                  onClick={() => { if (canMove && next) moveTile(id, next) }} className={moveButton}>
+                  <ArrowDown size={15} aria-hidden="true" />
+                </button>
+              </>}
+            </div>)}
           </div>
         })}
       </div>

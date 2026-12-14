@@ -292,13 +292,14 @@ Domyślnie klient nie ma dostępu do dokumentacji. Jego uprawnienia ustawia się
 
 ## 4. Operacje i zmiany IT
 
-W aktywnej organizacji wybierz **Operacje i zmiany IT**. **Dokument podstawowy** pozwala szybko zapisać tytuł, opis, treść i opcjonalnie zasób/odnośniki do dowodów. **Szablon zaawansowany** udostępnia 72 szczegółowe formularze od A01 do F10. Użyj wyszukiwania i filtrów, aby znaleźć właściwy szablon, np. A02 dla GPO, A06 dla zapory lub D02 dla testu odtworzenia.
+W aktywnej organizacji wybierz **Operacje i zmiany IT**. **Dokument podstawowy** pozwala szybko zapisać tytuł, opis, treść i opcjonalnie zasób lub odnośniki do dowodów. W polu **Szablon dokumentu** wyszukaj formularz dopasowany do pracy, np. A19 do zmiany adresacji IP zasobu, A20 do uruchomienia nowej usługi lub D02 do testu odtworzenia.
 
 1. Utwórz wpis, wskaż wykonawcę, właściciela i powiązany zasób, a następnie uzupełnij formularz. Powtarzalne ustawienia dodawaj przyciskiem **Dodaj wiersz**.
 2. **Zapisz szkic** pozwala wrócić do niepełnego formularza. Zapisuj przed zmianą organizacji lub przejściem do innego modułu.
-3. Po uzupełnieniu wymaganych widocznych pól zapisz szkic i wyślij wpis. Zmiany przechodzą proces zatwierdzania, wykonania, weryfikacji i zamknięcia; drobne wpisy operacyjne mają prostszy proces.
-4. Decyzje, wyniki wykonania i ewentualne wyjątki zapisuj osobnymi akcjami procesu. Domyślnie zgody udziela niezależny administrator, a zmiana wysokiego ryzyka wymaga rozdzielenia wnioskodawcy i wykonawcy.
-5. Po wysłaniu dostępny jest **Eksport PDF**. Właściciel lub administrator może też otworzyć zębatkę i wybrać **Dokumentacja PDF organizacji → Operacje i zmiany IT**. Raport może obejmować zapisane dokumenty podstawowe, zaawansowane i szkice. Zapisz zmiany przed generowaniem PDF. Historia aktywności i wersji znajduje się pod formularzem, a w szczegółach zasobu są **Powiązane zmiany**.
+3. Aby zapisać dokument i jednocześnie wysłać go do zespołu, w polu **Status po zapisaniu** wybierz **Przekaż do obiegu**. Zatwierdzanie, odrzucanie, wykonanie i zamknięcie są dostępne jako akcje procesu zależne od typu dokumentu i uprawnień.
+4. Jeśli jesteś jedynym członkiem wewnętrznym organizacji, masz rolę administratora i wykonujesz zmianę samodzielnie, możesz zapisać ją od razu np. ze statusem **Zatwierdzony** lub **Ukończone**. Uzupełnij wymagane pola i wpisz uzasadnienie decyzji lub wynik wykonania. Nadal obowiązują zapisane reguły organizacji i wymogi zatwierdzenia szablonu.
+5. Jeśli dokument wymaga poprawki, otwórz go i wybierz **Wprowadź korektę**. Opisz, co poprawiono i dlaczego. W **Historii wersji** znajdziesz poprzednie wersje oraz zapis korekty.
+6. W menu kontekstowym dokumentu wybierz **Podgląd dokumentu (PDF)**. Podgląd umożliwia pobranie także zapisanego szkicu. Właściciel lub administrator może również uwzględnić operacje i zmiany w **Dokumentacji PDF organizacji**. W szczegółach zasobu znajdziesz **Powiązane zmiany**.
 
 Administrator może klonować szablony do organizacji, importować/eksportować JSON, publikować nowe wersje i ustalać ich dostępność. Istniejące dokumenty zachowują pierwotną wersję. **Polityka operacji organizacji** określa zasady zgód, wyjątki, retencję i dane kryteriów zgłoszeń. Aplikacja nie wyznacza prawnego obowiązku zgłoszenia i nie usuwa dowodów automatycznie.
 
