@@ -1,3 +1,4 @@
+import { reviewQueue } from '../lib/articleReviews'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Activity, ArrowDown, ArrowRight, ArrowUp, CalendarClock, CalendarDays, CheckSquare,
@@ -18,6 +19,7 @@ import { useDashboardDrag } from '../lib/useDashboardDrag'
 import { contextItem } from './ui/contextItems'
 
 const sectionTitles: Record<Section, string> = {
+  reviews: 'Documentation reviews',
   statistics: 'Statistics',
   incidents: 'Active incidents',
   tasks: 'Tasks',
@@ -261,7 +263,7 @@ export default function Dashboard({ navigate }: { navigate: NavigateWorkspace })
 
 function OrganizationDashboard({ organization, navigate }: { organization: OrgMembership; navigate: NavigateWorkspace }) {
   useLocale()
-  const { access, assets, canRead, canWrite, contacts, contracts, incidents, knowledgeArticles, licenses, plans, projects, tasks, toast, warrantyItems } = useApp()
+  const { access, assets, failedResources, isLoading, canRead, canWrite, contacts, contracts, incidents, knowledgeArticles, licenses, plans, projects, tasks, toast, warrantyItems } = useApp()
   const [now, setNow] = useState(() => new Date())
   const [layout, setLayout] = useState<ReturnType<typeof normalizeDashboardLayout>>()
   const [layoutError, setLayoutError] = useState(false)
@@ -299,6 +301,7 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
   const showHistory = !!access?.canManageRoles && canRead('settings')
   const canSeeActivity = showHistory || ['assets', 'knowledge', 'tasks'].some(resource => canRead(resource))
   const allowed: Record<Section, boolean> = {
+    reviews: canRead('knowledge'),
     statistics: canSeeIncidents || canSeeTasks || canSeeDeadlines,
     incidents: canSeeIncidents,
     tasks: canSeeTasks,
@@ -399,6 +402,21 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
 
   function renderTile(id: Exclude<Section, 'statistics'>, title: string, reorder: ReactNode) {
     switch (id) {
+      case 'reviews': {
+        const queue = reviewQueue(knowledgeArticles.filter(a => canRead('knowledge', a.id)), today, deadlineWindow)
+        return <Panel reorder={reorder} id="reviews" title={title} icon={CalendarClock} tone="amber"
+          action={<PanelLink label={tr('Knowledge Base')} onClick={() => navigate('knowledge')} />}>
+          {isLoading ? <Empty>{tr('Loading…')}</Empty> : failedResources?.includes('knowledge') ? <Empty>{tr('Failed to load organization data')}</Empty> : !queue.length ? <Empty>{tr('No reviews due in the next 30 days.')}</Empty> : <>
+            <p className="mb-2 text-xs text-ink-muted">{tr('Due or pending')}: {queue.filter(r => r.rank < 4).length} · {tr('Next 30 days')}: {queue.filter(r => r.rank === 4).length}</p>
+            <ul className="divide-y divide-edge-subtle">{queue.slice(0, maxItems).map(({ article, status, rank }) => {
+              const day = dashboardDay(article.nextReview ?? '')
+              return <Row key={article.id} title={article.title} description={[article.owner, day != null && formatDashboardDay(day, language)].filter(Boolean).join(' · ')}
+                marker={<CalendarClock size={16} aria-hidden="true" />} trailing={<Badge tone={rank < 2 ? 'red' : rank < 4 ? 'amber' : 'blue'}>{tr(status)}</Badge>}
+                item={{ resource: 'knowledge', id: article.id }} open={() => navigate('knowledge', article.id)} />
+            })}</ul>
+          </>}
+        </Panel>
+      }
       case 'incidents':
         return (
           <Panel reorder={reorder} id="incidents" title={title} icon={ShieldAlert} tone="red"

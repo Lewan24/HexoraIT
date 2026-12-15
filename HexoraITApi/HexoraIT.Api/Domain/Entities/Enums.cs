@@ -8,7 +8,9 @@ public enum AssetStatus
     [JsonStringEnumMemberName("online")] Online,
     [JsonStringEnumMemberName("offline")] Offline,
     [JsonStringEnumMemberName("maintenance")] Maintenance,
-    [JsonStringEnumMemberName("unknown")] Unknown
+    [JsonStringEnumMemberName("unknown")] Unknown,
+    [JsonStringEnumMemberName("damaged")] Damaged,
+    [JsonStringEnumMemberName("repair")] Repair
 }
 
 public enum PasswordStrength

@@ -15,6 +15,22 @@ public sealed class SecureDocumentServiceTests : IDisposable
     private readonly FakeFileStorage _storage = new();
 
     [Fact]
+    public async Task BulkTrashIsAtomicAndAllowsIndividualRecovery()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var service = Passwords();
+        var a = ((PasswordListDto)(await service.CreateAsync(org.Id, Password("a"))).Value!).Id;
+        var b = ((PasswordListDto)(await service.CreateAsync(org.Id, Password("b") with { Name = "Two" })).Value!).Id;
+        (await service.TrashManyAsync(org.Id, [a, a])).StatusCode.Should().Be(400);
+        (await service.TrashManyAsync(org.Id, [a, Guid.NewGuid()])).StatusCode.Should().Be(404);
+        (await _fixture.Db.Passwords.CountAsync()).Should().Be(2);
+        (await service.TrashManyAsync(org.Id, [a, b])).StatusCode.Should().Be(204);
+        (await _fixture.Db.Passwords.CountAsync()).Should().Be(0);
+        (await service.RestoreAsync(a)).StatusCode.Should().Be(200);
+        (await _fixture.Db.Passwords.CountAsync()).Should().Be(1);
+    }
+
+    [Fact]
     public async Task PasswordVault_NeverListsSecretAndAuditsReveal()
     {
         var (user, organization) = _fixture.SeedUserWithOrg();

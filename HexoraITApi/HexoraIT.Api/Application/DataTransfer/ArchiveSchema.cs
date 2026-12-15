@@ -35,6 +35,7 @@ public static class ArchiveSchema
     public static readonly ArchiveEntity[] Entities =
     [
         Entity<Asset>("assets", "SortIndex Name Type Status Location Owner Ip UpdatedAt Starred Tags Notes Serial TechnicalOwner Criticality"),
+        Entity<InventoryEntry>("inventory", "SortIndex Name Number ReceivedOn UnitValue Quantity Fields AssetIds Revisions Version"),
         Entity<AssetRelation>("asset-relations", "SourceId TargetId Kind"),
         Entity<Subnet>("networks", "SortIndex Name Cidr Vlan Type Gateway Dns Description DhcpStart DhcpEnd"),
         Entity<IPEntry>("ip-entries", "SortIndex SubnetId Ip Label Status AssetId PlainText Notes IsAutoManaged"),
@@ -43,7 +44,8 @@ public static class ArchiveSchema
         Entity<License>("licenses", "SortIndex Name Vendor Category Type Seats SeatsUsed PurchaseDate ExpiryDate Cost Currency LicenseKey Notes Starred Status"),
         Entity<Contact>("contacts", "SortIndex Name Company Role Phone Email Description Tags Starred"),
         Entity<Contract>("contracts", "SortIndex Name Vendor Category StartDate EndDate Value Currency AutoRenew Notes Starred Status DocumentName DocumentMimeType DocumentSize"),
-        Entity<KnowledgeArticle>("knowledge", "SortIndex Title Category Content Tags UpdatedAt Starred AssetIds"),
+        Entity<KnowledgeArticle>("knowledge", "SortIndex Title Category Content Tags UpdatedAt Starred AssetIds Owner State ReviewDays NextReview VerifiedAt RequiresReview Version Steps"),
+        Entity<KnowledgeRecord>("knowledge-records", "ArticleId Version Kind Actor At Reason Snapshot Confirmations CompletedSteps"),
         Entity<Project>("projects", "SortIndex Name Description Color CreatedAt"),
         Entity<WorkTask>("tasks", "SortIndex Title Description Priority Status Assignee DueDate Tags CreatedAt ProjectId AssetIds"),
         Entity<Plan>("plans", "SortIndex Title Description Priority Status TargetDate Tags AssetIds SubnetIds EstimatedCost CreatedAt"),
@@ -73,6 +75,9 @@ public static class ArchiveSchema
     private static IQueryable<T> Query<T>(AppDbContext db, Guid org) where T : class
     {
         var records = db.Set<T>().IgnoreQueryFilters();
+        if (typeof(T) == typeof(KnowledgeRecord))
+            return records.Where(item => db.KnowledgeArticles.IgnoreQueryFilters().Any(a =>
+                a.OrganizationId == org && a.Id == EF.Property<Guid>(item, "ArticleId")));
         if (typeof(T) == typeof(IPEntry))
             return records.Where(item => db.Subnets.IgnoreQueryFilters().Any(s =>
                 s.OrganizationId == org && s.Id == EF.Property<Guid>(item, "SubnetId")));

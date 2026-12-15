@@ -4,6 +4,6 @@ export const ASSET_TYPES = [
   'Network', 'Switch', 'Router', 'Firewall', 'AP', 'Storage', 'UPS',
   'Printer', 'CashRegister', 'PaymentTerminal', 'BarcodeScanner', 'Camera', 'Recorder',
 ] as const
-export const ASSET_STATUSES: AssetStatus[] = ['online', 'offline', 'maintenance', 'unknown']
+export const ASSET_STATUSES: AssetStatus[] = ['online', 'offline', 'maintenance', 'damaged', 'repair']
 
 export const CRITICALITIES = ['Unspecified', 'Low', 'Medium', 'High', 'Critical'] as const

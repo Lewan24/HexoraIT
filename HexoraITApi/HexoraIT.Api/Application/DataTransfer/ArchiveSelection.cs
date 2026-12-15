@@ -6,7 +6,7 @@ namespace HexoraITApi.Application.DataTransfer;
 
 internal static class ArchiveSelection
 {
-    public static readonly string[] Sections = ["assets", "networks", "passwords", "licenses", "contacts", "contracts", "knowledge",
+    public static readonly string[] Sections = ["assets", "inventory", "networks", "passwords", "licenses", "contacts", "contracts", "knowledge",
         "projects", "tasks", "plans", "incidents", "groups", "warranty", "files", "diagram"];
 
     public static async Task<List<ImportedRecord>> LoadAsync(AppDbContext db, Guid orgId, ArchiveExportRequest request, CancellationToken token)
@@ -45,6 +45,7 @@ internal static class ArchiveSelection
         foreach (var section in sections)
             switch (section)
             {
+                case "knowledge": await Load("knowledge"); await Load("knowledge-records"); break;
                 case "assets": await Load("assets"); await Load("asset-relations"); break;
                 case "networks": await Load("networks"); await Load("ip-entries"); break;
                 case "diagram": await Load("diagram-nodes"); await Load("diagram-edges"); break;

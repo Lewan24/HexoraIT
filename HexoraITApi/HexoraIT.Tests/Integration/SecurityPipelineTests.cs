@@ -23,7 +23,8 @@ public sealed class SecurityPipelineTests
 {
     [Theory]
     [InlineData("/api/incidents", 5)]
-    [InlineData("/api/knowledge", 6)]
+    [InlineData("/api/inventory", 5)]
+    [InlineData("/api/knowledge", 8)]
     [InlineData("/api/licenses", 6)]
     [InlineData("/api/plans", 5)]
     public void ContentMinimalApis_RegisterEveryOperationAsAuthorizedEndpoint(string routePrefix, int expectedCount)
@@ -70,7 +71,7 @@ public sealed class SecurityPipelineTests
     }
 
     [Theory]
-    [InlineData("/api/passwords", 15)]
+    [InlineData("/api/passwords", 16)]
     [InlineData("/api/contracts", 8)]
     [InlineData("/api/warranties", 8)]
     public void SensitiveAndDocumentMinimalApis_AuthorizeEveryOperation(string routePrefix, int expectedCount)

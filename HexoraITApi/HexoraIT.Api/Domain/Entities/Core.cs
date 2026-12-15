@@ -158,6 +158,15 @@ public class Incident : BaseEntity, IAssetLinks
 
 public class KnowledgeArticle : BaseEntity, IAssetLinks
 {
+    public string Owner { get; set; } = "";
+    public string State { get; set; } = "published";
+    public int? ReviewDays { get; set; }
+    public DateOnly? NextReview { get; set; }
+    public DateTime? VerifiedAt { get; set; }
+    public bool RequiresReview { get; set; }
+    public int Version { get; set; } = 1;
+    public Guid ChangeToken { get; set; }
+    public List<ProcedureStep> Steps { get; set; } = [];
     public List<Guid> AssetIds { get; set; } = [];
     public string Title { get; set; } = "";
     public string Category { get; set; } = "";

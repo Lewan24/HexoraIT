@@ -214,8 +214,11 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                 var articles = await ReadAsync(db.KnowledgeArticles.Where(x => x.OrganizationId == org), selection, x => x.Id, token);
                 var articleAssets = await AssetNamesAsync(org, articles, token);
                 foreach (var x in articles)
-                    records.Add(Text(R(x, x.Id, x.Title, F("Category", x.Category),
-                        F("Assets", string.Join(", ", x.AssetIds.Where(articleAssets.ContainsKey).Select(id => articleAssets[id])))), "Content", x.Content, options.IncludeKnowledgeContent));
+                    records.Add(Text(Text(R(x, x.Id, x.Title, F("Category", x.Category), F("Owner", x.Owner),
+                        F("Revision", x.Version), F("Next review", x.NextReview), F("Verified", x.VerifiedAt),
+                        F("Assets", string.Join(", ", x.AssetIds.Where(articleAssets.ContainsKey).Select(id => articleAssets[id])))),
+                        "Content", x.Content, options.IncludeKnowledgeContent), "Procedure steps",
+                        string.Join("\n", x.Steps.Select((s, i) => $"{i + 1}. {s.Instruction} · {s.Responsible}")), options.IncludeKnowledgeContent));
                 break;
             case "warranty":
                 foreach (var x in await ReadAsync(db.WarrantyItems.Where(x => x.OrganizationId == org), selection, x => x.Id, token))

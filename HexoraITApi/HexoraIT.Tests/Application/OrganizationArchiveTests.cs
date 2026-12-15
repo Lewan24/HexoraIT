@@ -52,6 +52,9 @@ public sealed class OrganizationArchiveTests : IDisposable
         var zip = Rewrite(await Export(org.Id), manifest =>
         {
             manifest.Records.Remove("asset-relations");
+            manifest.Records.Remove("knowledge-records");
+            foreach (var field in "Owner State ReviewDays NextReview VerifiedAt RequiresReview Version Steps".Split(' '))
+                manifest.Records["knowledge"][0].Data.Remove(field);
             manifest.Records["assets"][0].Data.Remove("TechnicalOwner");
             manifest.Records["assets"][0].Data.Remove("Criticality");
             manifest.Records["incidents"][0].Data.Remove("AssetIds");
@@ -170,6 +173,11 @@ public sealed class OrganizationArchiveTests : IDisposable
         var foreign = new Organization { Name = "Foreign" };
         fixture.Db.AddRange(foreign, new Contact { OrganizationId = foreign.Id, Name = "DO_NOT_EXPORT_FOREIGN" });
         await fixture.Db.SaveChangesAsync();
+        var ledger = new InventoryService(fixture.Db, fixture.UserContext);
+        (await ledger.SaveAsync(org.Id, null, new("IT/1", "Router", null, 12m, 1, [], [asset.Id]), default)).StatusCode.Should().Be(200);
+        var article = await fixture.Db.KnowledgeArticles.SingleAsync();
+        var knowledge = new KnowledgeService(fixture.Db, fixture.Mapper, fixture.UserContext);
+        (await knowledge.CommandAsync(article.Id, new("verify", article.ChangeToken), default)).StatusCode.Should().Be(204);
         var zip = await Export(org.Id);
         using (var archive = new ZipArchive(ArchiveTestZip.Decrypt(zip)))
         using (var reader = new StreamReader(archive.GetEntry("data.json")!.Open()))

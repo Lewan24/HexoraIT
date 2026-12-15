@@ -1,3 +1,4 @@
+import { reviewQueue } from '../src/lib/articleReviews.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import fs from 'node:fs'
@@ -23,7 +24,7 @@ function harness(file, component, app, slice = false) {
   if (file === 'PasswordVault.tsx') source = `${clipboardSource}\n${source}`
   const context = {
     React: { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) },
-    contextItem, dashboardDay, deadlineWindow, formatDashboardDay, localDashboardDay,
+    contextItem, reviewQueue, dashboardDay, deadlineWindow, formatDashboardDay, localDashboardDay,
     CalendarClock, CreditCard, FileSignature, History, ListPlus, Plus, Server, ShieldAlert, ShieldCheck, Star, Target,
     dashboardSections, normalizeDashboardLayout, MODULE_ID, useDashboardDrag: () => ({}),
     useLocale() {}, tr: value => value, locale: () => 'pl',
@@ -120,7 +121,7 @@ const organization = { id: 'org', name: 'Example organization' }
 test('dashboard preserves saved order and hidden tiles, moves a tile relative to its target and includes new tiles', () => {
   const defaults = normalizeDashboardLayout()
   assert.deepEqual(defaults.sectionOrder.filter(id => !defaults.hiddenSections.includes(id)),
-    ['statistics', 'incidents', 'deadlines', 'tasks', 'audits', 'operations', 'contacts', 'activity'])
+    ['statistics', 'incidents', 'deadlines', 'reviews', 'tasks', 'audits', 'operations', 'contacts', 'activity'])
   const saved = normalizeDashboardLayout({
     sectionOrder: ['roadmap', 'contacts', 'statistics', 'tasks', 'tasks', 'unknown'],
     hiddenSections: ['contacts', 'my-tasks'], maxItems: 5,
@@ -218,4 +219,21 @@ test('license key stays masked in the rendered content while copying its exact v
   await nodes(tree).find(n => n.type === 'button' && n.props.children[0] === 'Copy').props.onClick()
   assert.deepEqual(copied, [license.licenseKey])
   assert.equal(h.states[0], false)
+})
+
+test('documentation queue orders urgent reviews, includes day 30 and opens only readable articles', () => {
+  const data = dashboardData()
+  const day = localDashboardDay(new Date())
+  data.knowledgeArticles = [-1, 0, 30, 31, -3, -5, 65].map((offset, index) => ({
+    id: String(index), title: 'Guide ' + index, updatedAt: '2026-01-01', requiresReview: index === 6,
+    state: index === 4 ? 'retired' : 'published', nextReview: new Date((day + offset) * 86400000).toISOString().slice(0, 10),
+  }))
+  data.canRead = (_, id) => id !== '5'
+  let destination
+  const tree = harness('Dashboard.tsx', 'OrganizationDashboard', data).render({ organization, navigate: (...args) => { destination = args } })
+  const panel = nodes(tree).find(n => n.props?.id === 'reviews')
+  const rows = nodes(panel).filter(n => n.props?.item?.resource === 'knowledge')
+  assert.deepEqual(rows.map(n => n.props.item.id), ['6', '0', '1', '2'])
+  rows[0].props.open()
+  assert.deepEqual(destination, ['knowledge', '6'])
 })

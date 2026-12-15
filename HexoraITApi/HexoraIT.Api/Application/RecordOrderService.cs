@@ -49,6 +49,7 @@ public sealed class RecordOrderService(AppDbContext db, ICurrentUserContext user
         {
             switch (resource)
             {
+                case "inventory": await ApplyAsync(db.InventoryEntries.Where(x => x.OrganizationId == org), changes, x => x.Id, token); break;
                 case "assets": await ApplyAsync(db.Assets.Where(x => x.OrganizationId == org), changes, x => x.Id, token); break;
                 case "passwords": await ApplyAsync(db.Passwords.Where(x => x.OrganizationId == org), changes, x => x.Id, token); break;
                 case "networks": await ApplyAsync(db.Subnets.Where(x => x.OrganizationId == org), changes, x => x.Id, token); break;
@@ -88,6 +89,7 @@ public sealed class RecordOrderService(AppDbContext db, ICurrentUserContext user
     private sealed class OrderRow { public Guid Id { get; set; } public string Name { get; set; } = ""; public int? SortIndex { get; set; } public Guid? ParentId { get; set; } }
     private IQueryable<OrderRow> Query(Guid org, string resource) => resource switch
     {
+        "inventory" => db.InventoryEntries.Where(x => x.OrganizationId == org).Select(x => new OrderRow { Id = x.Id, Name = x.Number + " · " + x.Name, SortIndex = x.SortIndex }),
         "assets" => db.Assets.Where(x => x.OrganizationId == org).Select(x => new OrderRow { Id = x.Id, Name = x.Name, SortIndex = x.SortIndex }),
         "passwords" => db.Passwords.Where(x => x.OrganizationId == org).Select(x => new OrderRow { Id = x.Id, Name = x.Name, SortIndex = x.SortIndex }),
         "networks" => db.Subnets.Where(x => x.OrganizationId == org).Select(x => new OrderRow { Id = x.Id, Name = x.Name, SortIndex = x.SortIndex }),

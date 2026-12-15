@@ -72,7 +72,7 @@ public sealed class AssetService(
         if (!await userContext.HasPermissionAsync(organizationId, "assets", write: true))
             return new(StatusCodes.Status403Forbidden);
 
-        if (!Enum.IsDefined(dto.Type) || dto.Criticality is { } level && !Enum.IsDefined(level))
+        if (!Enum.IsDefined(dto.Status) || !Enum.IsDefined(dto.Type) || dto.Criticality is { } level && !Enum.IsDefined(level))
             return new(StatusCodes.Status400BadRequest);
         var asset = mapper.Create(dto);
         asset.TechnicalOwner = dto.TechnicalOwner?.Trim() ?? "";
@@ -97,8 +97,21 @@ public sealed class AssetService(
         if (!await userContext.HasPermissionAsync(asset.OrganizationId, "assets", write: true, asset.Id))
             return new(StatusCodes.Status403Forbidden);
 
-        if (!Enum.IsDefined(dto.Type) || dto.Criticality is { } level && !Enum.IsDefined(level))
+        if (!Enum.IsDefined(dto.Status) || !Enum.IsDefined(dto.Type) || dto.Criticality is { } level && !Enum.IsDefined(level))
             return new(StatusCodes.Status400BadRequest);
+        if (asset.Ip != dto.Ip || asset.Name != dto.Name || asset.Location != dto.Location ||
+            asset.Type != dto.Type || asset.Serial != dto.Serial || asset.Criticality != (dto.Criticality ?? asset.Criticality))
+        {
+            // Flag the linked documents in the same transaction, even when the asset editor cannot see them.
+            var scoped = db.KnowledgeArticles.IgnoreQueryFilters().Where(a => a.OrganizationId == asset.OrganizationId &&
+                a.State != "retired" && !a.RequiresReview);
+            if (db.Database.IsNpgsql()) scoped = scoped.Where(a => EF.Functions.JsonContains(a.AssetIds, JsonSerializer.Serialize(new[] { id })));
+            foreach (var article in (await scoped.ToListAsync(cancellationToken)).Where(a => a.AssetIds.Contains(id)))
+            {
+                article.RequiresReview = true;
+                article.ChangeToken = Guid.NewGuid();
+            }
+        }
         mapper.Update(dto, asset);
         asset.TechnicalOwner = dto.TechnicalOwner?.Trim() ?? asset.TechnicalOwner;
         asset.Criticality = dto.Criticality ?? asset.Criticality;
@@ -116,6 +129,8 @@ public sealed class AssetService(
         if (!await userContext.HasPermissionAsync(asset.OrganizationId, "assets", write: true, asset.Id))
             return new(StatusCodes.Status403Forbidden);
 
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await InventoryService.LockAsync(db, asset.OrganizationId, cancellationToken);
         // Check the whole organization without exposing restricted records.
         async Task<bool> HasLinkAsync<T>(DbSet<T> records) where T : BaseEntity, IAssetLinks
         {
@@ -128,7 +143,7 @@ public sealed class AssetService(
                 (r.SourceId == id || r.TargetId == id), cancellationToken) ||
             await db.WarrantyItems.IgnoreQueryFilters().AnyAsync(w => w.OrganizationId == asset.OrganizationId && w.AssetId == id, cancellationToken) ||
             await db.IPEntries.IgnoreQueryFilters().AnyAsync(ip => ip.AssetId == id && ip.Subnet.OrganizationId == asset.OrganizationId, cancellationToken) ||
-            await HasLinkAsync(db.Plans) || await HasLinkAsync(db.Incidents) || await HasLinkAsync(db.Tasks) || await HasLinkAsync(db.KnowledgeArticles) || await HasLinkAsync(db.StoredFiles))
+            await HasLinkAsync(db.InventoryEntries) || await HasLinkAsync(db.Plans) || await HasLinkAsync(db.Incidents) || await HasLinkAsync(db.Tasks) || await HasLinkAsync(db.KnowledgeArticles) || await HasLinkAsync(db.StoredFiles))
             return new(StatusCodes.Status409Conflict, "Asset is still in use.");
         db.Assets.Remove(asset);
         try { await db.SaveChangesAsync(cancellationToken); }
@@ -136,6 +151,7 @@ public sealed class AssetService(
         {
             return new(StatusCodes.Status409Conflict, "Asset is still in use.");
         }
+        await transaction.CommitAsync(cancellationToken);
         return new(StatusCodes.Status204NoContent);
     }
 

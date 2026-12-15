@@ -61,6 +61,12 @@ public sealed class PostgreSqlArchiveTests
             await setup.SaveChangesAsync();
             OrganizationArchiveService Service(AppDbContext db) => new(db, new DbCurrentUserContext(db, provider), hasher, cipher, storage,
                 protection, new SecurityAuditLogger(NullLoggerFactory.Instance, new HttpContextAccessor()), NullLogger<OrganizationArchiveService>.Instance);
+            var ledger = new InventoryService(setup, new DbCurrentUserContext(setup, provider));
+            (await ledger.SaveAsync(source.Id, null, new("IT/001", "Printer", null, 123.45m, 1, [new("Room", "B")], [asset.Id]), default)).StatusCode.Should().Be(200);
+            var knowledge = new KnowledgeService(setup, new HexoraITApi.Domain.AppMapper(), new DbCurrentUserContext(setup, provider));
+            var guide = (HexoraITApi.Domain.Dtos.KnowledgeArticleDto)(await knowledge.CreateAsync(source.Id,
+                new("Manual", "", "Check", [], [asset.Id], new("IT", 30, null, [new("Check", "IT")], "Created")))).Value!;
+            (await knowledge.CommandAsync(guide.Id, new("start", guide.ChangeToken), default)).StatusCode.Should().Be(204);
             var exported = await Service(setup).ExportAsync(source.Id, new(password, true, ArchiveTestZip.Password));
             exported.StatusCode.Should().Be(200, "{0}", exported.Value);
             await using var content = ((ArchiveDownload)exported.Value!).Content;
@@ -85,6 +91,13 @@ public sealed class PostgreSqlArchiveTests
             await setup.SaveChangesAsync();
             var history = (await inventory.GetHistoryAsync(imported.Id, 1)).Value.Should().BeOfType<HexoraITApi.Domain.Dtos.AssetHistoryPage>().Subject;
             history.Items.SelectMany(item => item.Changes).Should().Contain(c => c.Field == "Criticality" && c.NewValue == "High");
+            (await inventory.UpdateAsync(imported.Id, new(imported.Name, imported.Type, imported.Status, "", "", "10.1.1.1", [], "", null))).StatusCode.Should().Be(204);
+            var row = await setup.InventoryEntries.SingleAsync(e => e.OrganizationId == target.Id);
+            row.Revisions.Single().AssetIds.Should().Equal(imported.Id);
+            row.AssetIds.Should().Equal(imported.Id);
+            var manual = await setup.KnowledgeArticles.SingleAsync(a => a.OrganizationId == target.Id);
+            manual.RequiresReview.Should().BeTrue();
+            (await setup.Set<KnowledgeRecord>().CountAsync(r => r.ArticleId == manual.Id)).Should().Be(2);
             var relation = await setup.AssetRelations.SingleAsync(r => r.OrganizationId == target.Id);
             relation.SourceId.Should().Be(imported.Id);
             relation.TargetId.Should().Be((await setup.Assets.SingleAsync(a => a.OrganizationId == target.Id && a.Name == "Router")).Id);

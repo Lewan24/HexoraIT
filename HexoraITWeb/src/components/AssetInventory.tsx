@@ -1,3 +1,4 @@
+import AssetStatusBadge from './AssetStatusBadge'
 import AssetIcon from './AssetIcon'
 import { contextItem } from './ui/contextItems'
 import RecordIndex from './RecordIndex'
@@ -13,15 +14,8 @@ import {
 import { compareRecordOrder } from '../lib/recordOrder'
 import { useWorkspaceCreate } from '../lib/workspaceHistory'
 import { useApp } from '../context/useApp'
-import type { Asset, AssetStatus } from '../api/types'
+import type { Asset } from '../api/types'
 import type { View } from '../App'
-
-const STATUS_STYLES: Record<AssetStatus, string> = {
-  online: 'bg-green-500/15 text-green-400 border-green-500/30',
-  offline: 'bg-red-500/15 text-red-400 border-red-500/30',
-  maintenance: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
-  unknown: 'bg-navy-500/20 text-ink-muted border-edge-default',
-}
 
 function Criticality({ asset }: { asset: Asset }) {
   if (!asset.criticality || asset.criticality === 'Unspecified') return null
@@ -30,15 +24,6 @@ function Criticality({ asset }: { asset: Asset }) {
   </p>
 }
 
-function StatusBadge({ status }: { status: AssetStatus }) {
-  useLocale()
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono border ${STATUS_STYLES[status]}`}>
-      <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${status === 'online' ? 'bg-green-400 shadow-[0_0_4px_rgba(74,222,128,0.8)] animate-pulse' : status === 'offline' ? 'bg-red-400' : status === 'maintenance' ? 'bg-orange-400' : 'bg-navy-400'}`} />
-      {tr(status)}
-    </span>
-  )
-}
 
 // ─── Asset Form Modal ─────────────────────────────────────────────────────────
 
@@ -97,7 +82,7 @@ interface Props { navigate: (v: View, id?: string) => void }
 
 export default function AssetInventory({ navigate }: Props) {
   useLocale()
-  const { assets, isLoading, addAsset, updateAsset, deleteAsset, toggleStarAsset, canWrite } = useApp()
+  const { assets, inventory = [], isLoading, addAsset, updateAsset, deleteAsset, toggleStarAsset, canWrite } = useApp()
 
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('All')
@@ -113,12 +98,13 @@ export default function AssetInventory({ navigate }: Props) {
   const [bulkDeleting, setBulkDeleting] = useState(false)
   const PER_PAGE = 8
 
+  const numbers = new Map(inventory.flatMap(e => e.assetIds.map(id => [id, e.number] as const)))
   const filtered = assets
     .filter(a =>
       (typeFilter === 'All' || a.type === typeFilter) &&
       (criticality === 'All' || (a.criticality ?? 'Unspecified') === criticality) &&
       (statusFilter === 'All' || a.status === statusFilter) &&
-      (a.name.toLowerCase().includes(query.toLowerCase()) || a.ip.includes(query) || a.location.toLowerCase().includes(query.toLowerCase()) || a.owner.toLowerCase().includes(query.toLowerCase()) || a.technicalOwner?.toLowerCase().includes(query.toLowerCase()))
+      (numbers.get(a.id)?.toLowerCase().includes(query.toLowerCase()) || a.name.toLowerCase().includes(query.toLowerCase()) || a.ip.includes(query) || a.location.toLowerCase().includes(query.toLowerCase()) || a.owner.toLowerCase().includes(query.toLowerCase()) || a.technicalOwner?.toLowerCase().includes(query.toLowerCase()))
     )
     .sort((a, b) => {
       if (sortKey === 'manual') return compareRecordOrder(a, b)
@@ -186,7 +172,7 @@ export default function AssetInventory({ navigate }: Props) {
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="workspace-title text-ink-primary">{tr("Asset Inventory")}</h1>
-          <p className="text-xs text-ink-muted mt-0.5 font-mono">{assets.length}  {tr("assets ·")} <span className="text-green-400">{onlineCount}  {tr("online")}</span> · {assets.filter(a => a.status === 'offline').length}  {tr("offline")}</p>
+          <p className="text-xs text-ink-muted mt-0.5 font-mono">{assets.length}  {tr("assets ·")} <span className="text-green-400">{onlineCount}  {tr('asset-status-online')}</span> · {assets.filter(a => a.status === 'offline').length}  {tr('asset-status-offline')}</p>
         </div>
         <button
           onClick={openCreate}
@@ -217,7 +203,7 @@ export default function AssetInventory({ navigate }: Props) {
           <select aria-label={tr("Status")} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }}
             className="px-2.5 py-2 rounded-lg bg-navy-800 border border-edge-default text-ink-secondary text-xs focus:outline-none focus:border-blue-500 cursor-pointer">
             <option value="All">{tr("All")}</option>
-            {ASSET_STATUSES.map(s => <option key={s} value={s}>{tr(s)}</option>)}
+            {ASSET_STATUSES.map(s => <option key={s} value={s}>{tr('asset-status-' + s)}</option>)}
           </select>
           <select aria-label={tr('Criticality')} value={criticality} onChange={e => { setCriticality(e.target.value); setPage(1) }}
             className="rounded-lg border border-edge-default bg-navy-800 px-2.5 py-2 text-xs text-ink-secondary">
@@ -254,7 +240,8 @@ export default function AssetInventory({ navigate }: Props) {
               {canWrite('assets', asset.id) && <span hidden data-context-toggle-native="" onClick={() => toggleSelect(asset.id)} />}
               <div className="flex items-center gap-2 mb-1">
                 <button data-context-action={tr("View")} onClick={() => navigate('asset-detail', asset.id)} className="font-mono text-ink-link font-medium text-sm"><RecordIndex index={asset.sortIndex} />{asset.name}</button>
-                <StatusBadge status={asset.status} />
+                {numbers.has(asset.id) && <span className="block text-xs text-ink-muted wrap-anywhere">{numbers.get(asset.id)}</span>}
+                <AssetStatusBadge status={asset.status} />
               </div>
               <p className="text-[10px] font-mono text-ink-muted">{asset.ip} · {asset.location}</p>
               <p className="text-[10px] text-ink-muted mt-0.5">{tr(asset.type)} · {asset.owner}</p>
@@ -329,6 +316,7 @@ export default function AssetInventory({ navigate }: Props) {
                   </td>
                   <td className="px-3 py-3">
                     <button data-context-action={tr("View")} onClick={() => navigate('asset-detail', asset.id)} className="font-mono text-ink-link hover:text-blue-300 font-medium transition-colors"><RecordIndex index={asset.sortIndex} />{asset.name}</button>
+                {numbers.has(asset.id) && <span className="block text-xs text-ink-muted wrap-anywhere">{numbers.get(asset.id)}</span>}
                     <p className="text-ink-muted font-mono mt-0.5 text-[10px]">{asset.ip}</p>
                   </td>
                   <td className="px-3 py-3">
@@ -336,7 +324,7 @@ export default function AssetInventory({ navigate }: Props) {
                       <span className="text-ink-muted"><AssetIcon type={asset.type} /></span>{tr(asset.type)}
                     </span>
                   </td>
-                  <td className="px-3 py-3"><StatusBadge status={asset.status} /><Criticality asset={asset} /></td>
+                  <td className="px-3 py-3"><AssetStatusBadge status={asset.status} /><Criticality asset={asset} /></td>
                   <td className="px-3 py-3 text-ink-secondary font-mono">{asset.location}</td>
                   <td className="px-3 py-3 text-ink-secondary">{asset.owner}</td>
                   <td className="px-3 py-3 text-ink-muted font-mono">{asset.updatedAt}</td>

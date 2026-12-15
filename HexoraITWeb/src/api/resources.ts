@@ -1,6 +1,6 @@
 import { http, qs } from './http'
 import type { PasswordImportEntry } from '../lib/passwordImport'
-import type { PasswordFolder } from './types'
+import type { InventoryEntry, InventoryRevision, InventoryValues, PasswordFolder, ArticleRecord, ArticleCommand } from './types'
 import type {
   CreateOrganizationInput, OrganizationInput, Asset, AssetHistoryPage, AssetRelation, RelationKind, PasswordEntry, Subnet, IPEntry, IpReservationTarget, License, Contact, Contract,
   Plan, Incident, KnowledgeArticle, Task, Group, WarrantyItem,
@@ -91,6 +91,7 @@ export const assetsApi = {
 }
 
 export const passwordsApi = {
+  trashMany: (organizationId: string, ids: string[]) => http.post<void>(`/passwords/trash${qs({ organizationId })}`, ids),
   folders: (organizationId: string) => http.get<PasswordFolder[]>(`/passwords/folders${qs({ organizationId })}`),
   createFolder: (organizationId: string, name: string, parentId: string | null) =>
     http.post<PasswordFolder>(`/passwords/folders${qs({ organizationId })}`, { name, parentId }),
@@ -180,6 +181,8 @@ export const incidentsApi = {
 }
 
 export const knowledgeApi = {
+  history: (id: string, page: number) => http.get<ArticleRecord[]>(`/knowledge/${id}/history?page=${page}`),
+  command: (id: string, command: ArticleCommand) => http.post<void>(`/knowledge/${id}/actions`, command),
   getAll: (organizationId: string) => http.getAllPages<KnowledgeArticle>(`/knowledge${qs({ organizationId })}`),
   get: (id: string) => http.get<KnowledgeArticle>(`/knowledge/${id}`),
   create: (organizationId: string, data: Omit<KnowledgeArticle, 'id' | 'updatedAt'>) =>
@@ -274,4 +277,13 @@ export const emailSettingsApi = {
   getOrganization: (organizationId: string) => http.get<OrganizationNotificationSettings>(`/organizations/${organizationId}/notification-settings`),
   updateOrganization: (organizationId: string, data: Omit<OrganizationNotificationSettings, 'emailServiceAvailable'>) =>
     http.put<void>(`/organizations/${organizationId}/notification-settings`, data),
+}
+
+export const inventoryApi = {
+  list: (organizationId: string) => http.getAllPages<InventoryEntry>(`/inventory${qs({ organizationId })}`),
+  create: (organizationId: string, input: InventoryValues) => http.post<string>(`/inventory${qs({ organizationId })}`, input),
+  update: (organizationId: string, id: string, input: InventoryValues & { version: number }) =>
+    http.put<string>(`/inventory/${id}${qs({ organizationId })}`, input),
+  history: (id: string, page: number) => http.get<InventoryRevision[]>(`/inventory/${id}/history?page=${page}`),
+  delete: (entry: InventoryEntry) => http.delete<void>(`/inventory/${entry.id}?version=${entry.version}`),
 }

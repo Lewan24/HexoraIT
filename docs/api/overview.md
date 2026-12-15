@@ -102,7 +102,13 @@ Trasy pogrupowano według modułów. Parametry w nawiasach klamrowych trzeba zas
 | `GET` | `/api/files/{id}/download` |
 | `PATCH` | `/api/files/{id}/move` |
 | `POST` | `/api/files/{id}/replace` |
+| `GET`, `POST` | `/api/inventory` |
+| `PUT`, `DELETE` | `/api/inventory/{id}` |
+| `GET` | `/api/inventory/{id}/history` |
+| `POST` | `/api/passwords/trash` |
 | `GET`, `POST` | `/api/knowledge` |
+| `GET` | `/api/knowledge/{id}/history` |
+| `POST` | `/api/knowledge/{id}/actions` |
 | `GET`, `PUT`, `DELETE` | `/api/knowledge/{id}` |
 | `PATCH` | `/api/knowledge/{id}/star` |
 | `GET` | `/api/organizations/{organizationId}/data-transfer/capabilities` |
@@ -189,7 +195,7 @@ Zadanie, artykuł i incydent mogą zawierać do 1000 różnych identyfikatorów 
 
 Dla plików `PATCH /api/files/{id}/assets` wymaga pola `assetIds`. `GET /api/files?organizationId={org}&assetId={id}` wyszukuje przypisane pliki niezależnie od folderu. Filtr wyklucza projekty sieciowe.
 
-Próba usunięcia zasobu z zależnościami lub przypisanego do zadania, incydentu, artykułu, pliku, planu, gwarancji lub wpisu IP zwraca HTTP 409. Przed usunięciem należy odpiąć te powiązania. Przy imporcie archiwum identyfikatory są mapowane na zasoby organizacji docelowej. Starsze wpisy bez pola `AssetIds` otrzymują pustą listę.
+Próba usunięcia zasobu z zależnościami lub przypisanego do zadania, incydentu, artykułu, pliku, planu, gwarancji, księgi inwentarzowej lub wpisu IP zwraca HTTP 409. Przed usunięciem należy odpiąć te powiązania. Przy imporcie archiwum identyfikatory są mapowane na zasoby organizacji docelowej. Starsze wpisy bez pola `AssetIds` otrzymują pustą listę.
 
 | Metody | Ścieżka |
 | --- | --- |
@@ -219,3 +225,20 @@ Próba usunięcia zasobu z zależnościami lub przypisanego do zadania, incydent
 | `GET`, `POST` | `/api/tasks` |
 | `GET`, `PUT`, `DELETE` | `/api/tasks/{id}` |
 | `PATCH` | `/api/tasks/{id}/status` |
+
+
+### Aktualność dokumentacji
+
+W żądaniach zapisu artykułu opcjonalne `settings` zawiera `owner`, `reviewDays` (1–3650 dni lub null), `nextReview` (data ISO lub null), `steps` (do 100 par `instruction` i `responsible`), `reason`, `draft` oraz przy edycji aktualny `changeToken`. Data ma pierwszeństwo przed cyklem. Bez daty serwer wylicza termin od ostatniej weryfikacji lub dnia zapisu w UTC. Istniejące artykuły pozostają opublikowane. Nieopublikowane artykuły i historia są dostępne dla edytorów danego artykułu.
+
+`GET /api/knowledge/{id}/history?page=1` zwraca po 10 zapisów z migawkami treści. `POST /api/knowledge/{id}/actions` przyjmuje `action` i `changeToken`. Dozwolone akcje to `submit`, `publish`, `retire`, `draft`, `verify`, `restore`, `start` i `confirm`. Przywracanie wymaga `recordId` i `reason`, tworzy nową wersję roboczą i zachowuje bieżące powiązania. Potwierdzenie kroku wskazuje wykonanie przez `recordId` oraz numer `step` liczony od zera. Każde wykonanie ma własny zapis treści i kroków. Konflikt wersji lub numeru kroku zwraca 409.
+
+Zmiana IP, nazwy, lokalizacji, typu, numeru seryjnego lub krytyczności zasobu ustawia `requiresReview` raz dla każdego powiązanego niewycofanego artykułu. Potwierdzenie aktualności zapisuje weryfikację, zeruje flagę i wylicza kolejny termin według cyklu. Eksport sekcji wiedzy obejmuje również `knowledge-records`.
+
+### Księga, statusy i hasła
+
+Lista, utworzenie i edycja wpisu księgi wymagają parametru `organizationId`. Numer jest unikalny w organizacji bez rozróżniania wielkości liter. `fields` zawiera do 40 par `label` i `value`, a `assetIds` do 1000 urządzeń i nie więcej niż `quantity`. Edycja wymaga bieżącej wartości `version`. Usunięcie wymaga parametru `version` i pustej listy powiązań. Historia zwraca do 20 migawek na stronę, od najnowszej. Eksport sekcji `inventory` obejmuje historię i powiązane zasoby.
+
+Dla zgodności zapisane statusy `online`, `offline` i `maintenance` odpowiadają stanom Używany, Nieużywany i W konserwacji. Dodano `damaged` i `repair`. Poprzedni `unknown` pozostaje czytelny dla istniejących danych.
+
+`POST /api/passwords/trash?organizationId={org}` przyjmuje tablicę od 1 do 1000 różnych identyfikatorów. Po sprawdzeniu zapisu dla całej grupy i przynależności do organizacji serwer przenosi wpisy do kosza w jednej transakcji. Sukces zwraca 204. Przywracanie pojedynczych wpisów działa przez 7 dni.

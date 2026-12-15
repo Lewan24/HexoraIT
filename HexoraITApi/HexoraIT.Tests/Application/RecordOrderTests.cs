@@ -78,6 +78,7 @@ public sealed class RecordOrderTests : IDisposable
         var subnet = new Subnet { OrganizationId = org.Id, Name = "LAN", Cidr = "10.0.0.0/24" };
         var entities = new Dictionary<string, IOrderedRecord>
         {
+            ["inventory"] = new InventoryEntry { OrganizationId = org.Id },
             ["assets"] = new Asset { OrganizationId = org.Id },
             ["passwords"] = new PasswordEntry { OrganizationId = org.Id },
             ["networks"] = subnet,

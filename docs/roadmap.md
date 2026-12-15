@@ -1,20 +1,22 @@
 # HexoraIT – plan rozwoju
 
-Wersja robocza z 14 grudnia 2026 r. Kolejność jest propozycją do planowania wydań. Terminy i osoby odpowiedzialne pozostają do ustalenia.
+Aktualizacja z 15 grudnia 2026 r. Plan zakłada, że jedna osoba prowadzi dokumentację, sprawdza sprzęt i obsługuje awarie. Każdy nowy etap ma być użyteczny bez kartoteki pracowników, przydzielania zadań, drugiego zatwierdzającego i połączenia z zewnętrznym systemem. Istniejące uprawnienia i izolacja organizacji pozostają w mocy.
 
-**Cel pierwszego wydania** – administrator otwiera kartę urządzenia, znajduje właściwą instrukcję, rejestruje awarię i widzi ją później w historii tego urządzenia. Zmiana nazwy sprzętu nie zrywa powiązań.
+Przy wznowieniu projektu skorzystaj z [planu na kolejne rozmowy](kontynuacja.md) i [zapisu stanu prac](stan-prac.md).
 
 ## Kolejność prac
 
 | Priorytet | Etapy | Oczekiwany rezultat |
 |---|---|---|
-| P0 – najpilniejsze poprawki | 1 | Karta zasobu pokazuje wiarygodne informacje |
-| P1 – najbliższe wydania | 2–4 | Dokumentacja jest powiązana z pracą zespołu, a obowiązki trafiają do planu dnia |
-| P2 – kolejne rozszerzenia | 5–8 | Zespół pilnuje aktualności instrukcji, odtwarzania danych i terminów usług |
-| P3 – zależnie od potrzeb firm | 9–12 | Obsługa pracowników, majątku, infrastruktury fizycznej i wielu klientów |
-| P4 – do późniejszej oceny | 13–14 | Synchronizacja z innymi systemami i asystent dokumentacji |
+| Odbiór | 1, 2 i 5 oraz rozszerzenia | Etapy 1 i 2 sprawdzone. Etap 5, księga, statusy i sejf czekają na weryfikację użytkownika. |
+| Najbliższe | 6–8 | Administrator lokalizuje sprzęt, wykonuje spis i śledzi naprawy. |
+| Następne | 9–11 | Administrator pilnuje odnowień, sprawdza odtwarzanie danych i wykrywa braki dokumentacji. |
+| Dalsze | 12–13 | Administrator odtwarza przebieg połączeń i przygotowuje plan przywrócenia usług. |
+| Odłożone | 3 i 4 | Cykliczne obowiązki, Mój dzień, kalendarz i powiadomienia pozostają poza planem wdrożenia. |
 
-W ramach etapu zadania są ułożone od najważniejszych. Pierwsze wydanie obejmuje etapy 1–2. Kolejne etapy można wydawać osobno. Przy rozpoczęciu prac dopisz wykonawcę i odnośnik do zadania. Zaznacz pole po sprawdzeniu wyniku. Po wydaniu dopisz datę i wersję.
+Numeracja od punktu 6 odpowiada nowej kolejności. Etapy 9 i 10 można przyspieszyć niezależnie od prac nad sprzętem. Terminy wykorzystują istniejący pulpit, ręczne daty i historię wpisów. Nie wymagają etapów 3 i 4.
+
+Po sprawdzeniu wyniku zaznacz odpowiednie pole. Po wydaniu dopisz datę i wersję.
 
 ## 1. P0 – poprawki karty zasobu
 
@@ -47,121 +49,114 @@ Wykorzystać istniejące relacje operacji, gwarancji, adresów IP i planów. Naj
 
 **Odbiór.** Po zmianie nazwy serwera jego incydent, instrukcja i zadanie pozostają dostępne z karty. Odpięcie instrukcji zachowuje artykuł. Użytkownik bez dostępu do artykułu nie widzi jego tytułu ani śladu w liczniku.
 
-## 3. P1 – cykliczne obowiązki administratora
+## Rozszerzenia ewidencji i sejfu
 
-- [ ] Oddzielić definicję harmonogramu od historii wykonań. Obsłużyć dni robocze, tygodnie, miesiące, strefę czasową organizacji, termin i wstrzymanie cyklu.
-- [ ] Powiązać wykonawcę i zastępcę z kontami. Zachować istniejące przypisania tekstowe. Dodać kolejkę obowiązków bez wykonawcy.
-- [ ] Generować jedno wystąpienie na termin, również po restarcie API. Ustalić sposób prezentacji zaległości po przerwie i sprawdzić zmianę czasu.
-- [ ] Zapisywać wynik, komentarz i opcjonalny dowód. Wymagać uzasadnienia pominięcia. Przy niepowodzeniu umożliwić utworzenie powiązanego incydentu.
-- [ ] Podłączyć [katalog operacji IT](it-operations-catalog.md). Pilotaż objąć kontrolą backupu, testem odtworzenia i przeglądem dostępów. Przy wymaganym zatwierdzeniu zaczekać na decyzję.
+- [x] Księga inwentarzowa z własnymi polami, numerami w obrębie organizacji, historią i powiązaniami z urządzeniami.
+- [x] Pięć statusów użytkowania i naprawy sprzętu.
+- [x] Zbiorcze przenoszenie zaznaczonych haseł do kosza.
 
-**Odbiór.** Dwukrotne uruchomienie generatora nie powiela zadania. Edycja harmonogramu pozostawia wcześniejsze wyniki bez zmian. Nieudana kontrola prowadzi do konkretnego incydentu.
+**Decyzja użytkownika z 15 grudnia 2026 r.** Etapy 3 i 4 odłożono. Etap 5 i powyższe rozszerzenia czekają na odbiór. Przed kolejnym etapem wymagana jest akceptacja.
 
-## 4. P1 – Mój dzień, kalendarz i powiadomienia
+## 3. Cykliczne obowiązki administratora – odłożone
 
-- [ ] Rozszerzyć istniejący pulpit o widok osobisty z zaległościami, pracą na dziś, incydentami i decyzjami do zatwierdzenia.
-- [ ] Dodać akcje wykonania, przekazania i odłożenia przypomnienia. Odłożenie przypomnienia zachowuje pierwotny termin.
-- [ ] Połączyć w kalendarzu zadania, zmiany, audyty, umowy, gwarancje i licencje. Zacząć od agendy i tygodnia, następnie dodać miesiąc i eksport iCalendar.
-- [ ] Rozszerzyć istniejące powiadomienia SMTP o centrum w aplikacji, preferencje, podsumowanie dzienne i ochronę przed powtórną wysyłką.
-- [ ] Generować podsumowanie dyżuru z otwartych spraw, zmian i zaległych kontroli.
+Wrócić do planowania dopiero po potwierdzeniu potrzeby generowania cyklicznych zadań.
 
-**Odbiór.** Wykonanie kontroli z pulpitu aktualizuje kalendarz i historię. Po zamknięciu sprawy kolejne przypomnienie nie jest wysyłane.
+## 4. Mój dzień, kalendarz i powiadomienia – odłożone
+
+Wrócić do planowania dopiero po potwierdzeniu potrzeby wspólnego widoku terminów lub przypomnień poza pulpitem.
 
 ## 5. P2 – aktualność dokumentacji i procedury krok po kroku
 
-- [ ] Dodać właściciela artykułu, datę weryfikacji, termin przeglądu oraz stany szkicu, akceptacji, publikacji i wycofania.
-- [ ] Zapisywać wersje treści, różnice i uzasadnienie zmian. Przywracanie powinno tworzyć kolejną wersję.
-- [ ] Po istotnej zmianie powiązanego zasobu utworzyć jeden przegląd dokumentu. Pozwolić potwierdzić aktualność bez zmiany treści.
-- [ ] Umożliwić tworzenie szkicu artykułu z rozwiązania incydentu. Przed publikacją zweryfikować treść i zakres widoczności.
-- [ ] Dodać wykonywalne procedury z krokami, odpowiedzialnymi osobami, potwierdzeniami i raportem. Zachować wersję instrukcji użytej podczas wykonania.
+- [x] Dodać właściciela artykułu, datę weryfikacji, termin przeglądu oraz stany szkicu, akceptacji, publikacji i wycofania.
+- [x] Zapisywać wersje treści, różnice i uzasadnienie zmian. Przywracanie powinno tworzyć kolejną wersję.
+- [x] Po istotnej zmianie powiązanego zasobu utworzyć jeden przegląd dokumentu. Pozwolić potwierdzić aktualność bez zmiany treści.
+- [x] Umożliwić tworzenie szkicu artykułu z rozwiązania incydentu. Przed publikacją zweryfikować treść i zakres widoczności.
+- [x] Dodać wykonywalne procedury z krokami, odpowiedzialnymi osobami, potwierdzeniami i raportem. Zachować wersję instrukcji użytej podczas wykonania.
+- [x] Udostępnić ręczny termin, cykl w dniach i kafelek „Przeglądy dokumentacji” na pulpicie z wyprzedzeniem 30 dni.
 
 **Odbiór.** Zmiana IP zgłasza do przeglądu powiązaną instrukcję. Opublikowanie nowej wersji nie zmienia raportu z wcześniej wykonanej procedury.
 
-## 6. P2 – kopie zapasowe i testy odtworzenia
+## 6. Lokalizacje i karta sprzętu
 
-- [ ] Utworzyć rejestr polityk obejmujący zasoby, zakres danych, harmonogram, retencję, lokalizację kopii, odpowiedzialność i procedurę odtworzenia.
-- [ ] Zapisać dopuszczalną utratę danych w czasie (RPO) i docelowy czas przywrócenia (RTO). Oddzielić wynik wykonania kopii od wyniku testu przywracania.
-- [ ] Generować kontrole i testy przez mechanizm z etapu 3. Rejestrować dowód, datę, źródło informacji, rzeczywisty czas i punkt odtworzenia.
-- [ ] Pokazywać brak ochrony, brak danych, zaległe testy i przekroczenia celów. Umożliwić utworzenie działania naprawczego.
+- [ ] Dodać strukturę lokalizacji organizacji, np. obiekt → budynek → piętro → pomieszczenie → miejsce. Pozwolić pominąć zbędne poziomy.
+- [ ] Pokazać dotychczasowe tekstowe lokalizacje i ich liczebność. Umożliwić ręczne przyporządkowanie do nowych miejsc z podglądem zmian. Zachować oryginalny opis i historię.
+- [ ] Dodać widok sprzętu w lokalizacji, filtry, listę urządzeń bez przyporządkowania i przenoszenie wielu zaznaczonych urządzeń. Zapisać poprzednie i nowe miejsce oraz datę.
+- [ ] Umożliwić przypięcie zdjęcia sprzętu z modułu Pliki i zdefiniowanie pól według typu urządzenia, np. RAM i procesor laptopa. Numer oraz wartość nadal pobierać z księgi.
+- [ ] Przy przeniesieniu korzystać z istniejącego oznaczania dokumentacji do przeglądu. Sama zmiana nazwy pomieszczenia nie oznacza fizycznego przeniesienia.
 
-**Odbiór.** Poprawna kopia bez testu nadal ma widoczny brak testu. Odtworzenie w 6 godzin przy celu 4 godzin pokazuje przekroczenie o 2 godziny.
+**Odbiór.** Dwa laptopy przeniesione jednym działaniem są widoczne w nowym pokoju. Każdy ma historię obu lokalizacji. Numer z księgi i wcześniejsze wpisy historii pozostają bez zmian.
 
-## 7. P2 – domeny, certyfikaty i usługi zewnętrzne
+## 7. Etykiety QR i inwentaryzacja z telefonu
 
-- [ ] Dodać rejestr domen, certyfikatów i subskrypcji z dostawcą, właścicielem, usługami, terminem, kosztem i sposobem odnowienia.
-- [ ] Wykorzystać kalendarz i progi przypomnień. Powiązać odnowienie z istniejącym formularzem wymiany certyfikatu.
-- [ ] Zachować historię kolejnych odnowień. Wskazywać instrukcję i uprawniony wpis w sejfie bez kopiowania danych dostępowych.
+- [ ] Generować pojedyncze etykiety i arkusze PDF dla wybranych zasobów. Na etykiecie podać nazwę urządzenia i dostępny numer inwentarzowy. Kod prowadzi do konkretnego zasobu przez trwały identyfikator, także gdy kilka urządzeń dzieli jeden numer inwentarzowy.
+- [ ] Rozpoczynać spis dla lokalizacji lub wybranych urządzeń. Zachować listę oczekiwaną na dzień rozpoczęcia. Oddzielić sprzęt fizyczny od maszyn wirtualnych.
+- [ ] Umożliwić skanowanie telefonem, ręczne wyszukanie i wznowienie spisu. Rozróżniać urządzenia potwierdzone, brakujące, dodatkowe i znalezione w innym miejscu.
+- [ ] Pokazać rozbieżności przed zmianą ewidencji, wymagać potwierdzenia korekt i zapisać zamknięty raport PDF lub CSV.
 
-**Odbiór.** Po odnowieniu certyfikatu wcześniejszy termin znika z aktywnych przypomnień, a historia wymiany pozostaje dostępna.
+**Odbiór.** Powtórny skan nie zawyża wyniku. Dwa urządzenia z jednym numerem można sprawdzić oddzielnie. Skan bez uprawnień nie ujawnia danych. Raport zachowuje stan sprzed korekty.
 
-## 8. P2 – usługi biznesowe i ciągłość działania
+## 8. Naprawy, koszty i wycofywanie sprzętu
 
-- [ ] Opisać usługę, działy korzystające, właścicieli, godziny działania, dostawców, umowy, zależności i cele odtworzenia.
-- [ ] Wyświetlać potencjalny wpływ awarii lub planowanej zmiany wraz ze ścieżką zależności. Obsłużyć cykle, redundancję i niepełne dane.
-- [ ] Ostrzegać o nakładających się oknach serwisowych dla zależnych usług oraz okresach zakazu zmian.
-- [ ] Połączyć scenariusze awaryjne z kolejnością odtwarzania, kontaktami, procedurami i wynikami ćwiczeń.
-- [ ] Przygotować szyfrowany pakiet awaryjny do użycia poza Hexorą. Domyślnie wykluczyć sekrety, pokazać zakres przed eksportem i rejestrować pobranie.
+- [ ] Rejestrować usterkę, daty wysyłki i powrotu, serwis, numer zgłoszenia, koszt, wynik i załączniki. Rozróżnić naprawy gwarancyjne i pogwarancyjne. Powiązać wpis z gwarancją, incydentem i zasobem.
+- [ ] Przy otwarciu i zamknięciu naprawy proponować odpowiednią zmianę istniejącego statusu urządzenia. Zachować historię napraw i przestojów.
+- [ ] Zestawiać koszt zakupu i napraw. Przy wpisach zbiorczych używać wartości jednostkowej. Pokazać datę zakupu, datę przyjęcia, wiek urządzenia, koniec gwarancji, koniec wsparcia producenta i planowaną datę wymiany.
+- [ ] Dodać wycofanie z datą, przyczyną i dokumentem. Zachować historię i wykluczyć wycofany sprzęt z nowych spisów.
 
-**Odbiór.** Dla przykładowego ERP można prześledzić zależność od hosta przez maszynę wirtualną i znaleźć instrukcję przywrócenia. Zespół otwiera wyeksportowany pakiet bez dostępu do serwera Hexory.
+**Odbiór.** Dwie naprawy za 150 i 300 zł dają 450 zł kosztów serwisowych jednego urządzenia. Wycofanie zachowuje wcześniejsze raporty i nie usuwa pozostałych urządzeń z tego samego wpisu księgi.
 
-## 9. P3 – kompletność dokumentacji i działania naprawcze
+## 9. Domeny, certyfikaty i usługi zewnętrzne
 
-- [ ] Zdefiniować wymagane dane według typu i krytyczności zasobu. Uwzględnić wyjątki z uzasadnieniem i datą ponownego przeglądu.
-- [ ] Pokazać braki według właściciela, możliwość przejścia do rekordu i utworzenia zadania bez duplikatów.
-- [ ] Podawać liczbę spełnionych i ocenianych wymagań, pominięte reguły oraz trend. Wynik opisuje kompletność zapisów i nie potwierdza bezpieczeństwa firmy.
-- [ ] Powiązać ustalenia audytowe z odpowiedzialną osobą, terminem, dowodem poprawki i ponowną weryfikacją.
+- [ ] Zapisać domenę, certyfikat, hosting lub abonament, dostawcę, koszt, okres rozliczeniowy, termin i sposób odnowienia. Dla domen uwzględnić rejestratora i serwery DNS, a dla certyfikatów wystawcę, objęte domeny i miejsca instalacji. Wykorzystać istniejące umowy i licencje.
+- [ ] Pokazać na pulpicie terminy przekroczone i nadchodzące z przejściem do wpisu. Rozróżnić datę wypowiedzenia, odnowienia i wygaśnięcia.
+- [ ] Rejestrować odnowienie z poprzednią i nową datą oraz kosztem. Powiązać instrukcję, zasób i dostępny wpis sejfu bez kopiowania sekretów.
 
-**Odbiór.** Uzupełnienie brakującej procedury usuwa konkretny brak. Użytkownik może odtworzyć sposób obliczenia wyniku z widocznych reguł.
+**Odbiór.** Po odnowieniu certyfikatu pulpit uwzględnia nowy termin. Historia zachowuje poprzednią datę i cenę. Automatyczne odnowienie wymaga potwierdzenia wyniku.
 
-## 10. P3 – pracownicy, sprzęt i dostępy
+## 10. Kopie zapasowe i testy odtworzenia
 
-- [ ] Oddzielić kartotekę pracowników firmy od kont Hexory. Powiązać działy, przełożonych, sprzęt, licencje i dostępy.
-- [ ] Przygotować profile stanowisk oraz listy czynności przy zatrudnieniu, zmianie stanowiska i odejściu. Wykorzystać istniejące operacje nadawania i odbierania dostępów.
-- [ ] Dodać protokoły wydania i zwrotu PDF, historię przypisań oraz przekazanie odpowiedzialności za dokumenty i usługi.
-- [ ] Uwzględnić dostęp czasowy, konta usługowe i dostawców w okresowych przeglądach uprawnień.
+- [ ] Przypisać do zasobów zakres danych, oprogramowanie, częstotliwość kopii, retencję, źródło, miejsce przechowywania, informację o szyfrowaniu i procedurę odtworzenia. Rozróżniać kopie lokalne i zewnętrzne.
+- [ ] Oddzielnie zapisywać wynik kopii i wynik próby przywrócenia, datę, dowód oraz faktycznie odzyskany punkt w czasie. Umożliwić ręczne wprowadzenie wyników.
+- [ ] Określić dopuszczalną utratę danych w czasie (RPO) i docelowy czas odtworzenia (RTO). Porównać je z pomiarami.
+- [ ] Ustawić termin kolejnego testu ręcznie lub według odstępu w dniach. Na pulpicie pokazać zasoby bez ochrony, brak potwierdzenia, zaległe testy i przekroczenia celów.
 
-**Odbiór.** Przy odejściu pracownika lista rozliczeń wynika z jego przydziałów. System wskazuje niezwrócony sprzęt, niepotwierdzone odebranie dostępów i usługi bez następcy.
+**Odbiór.** Poprawna kopia bez testu nadal ma widoczny brak testu. Przywracanie przez 6 godzin przy celu 4 godzin wskazuje przekroczenie o 2 godziny. Wynik można zapisać bez integracji z narzędziem backupowym.
 
-## 11. P3 – infrastruktura fizyczna i cykl życia sprzętu
+## 11. Kompletność dokumentacji
 
-- [ ] Dodać hierarchię lokalizacji, zdjęcia i własne pola dla typów urządzeń.
-- [ ] Wprowadzić etykiety QR, mobilne potwierdzanie obecności, rozbieżności inwentaryzacyjne i magazyn części.
-- [ ] Rejestrować naprawy, koszty, koniec wsparcia producenta i plan wymiany urządzeń.
-- [ ] Dodać edytor szaf RACK z zajętością jednostek U, stroną montażu i zasilaniem. Powiązać porty, gniazda, przewody oraz VLAN-y z diagramem sieci.
+- [ ] Definiować wymagane pola, dokumenty i powiązania według typu oraz krytyczności. Pozwolić oznaczyć uzasadniony wyjątek z datą ponownego sprawdzenia.
+- [ ] Pokazywać brakujące dane i potencjalne duplikaty z bezpośrednim przejściem do poprawy. Uwzględnić lokalizację, numer inwentarzowy, gwarancję, instrukcję i ochronę danych tam, gdzie mają zastosowanie.
+- [ ] Na pulpicie podać liczby spełnionych i ocenionych wymagań, wyjątki i trend. Umożliwić eksport listy braków. Wynik mierzy kompletność zapisów.
 
-**Odbiór.** Skan etykiety wymaga uprawnień. Można prześledzić połączenie od gniazda do portu przełącznika i wykryć konflikt zajętości szafy.
+**Odbiór.** Maszyna wirtualna nie traci punktów za brak etykiety fizycznej. Uzupełnienie brakującej instrukcji usuwa pozycję z listy. Użytkownik może odtworzyć wynik na podstawie dostępnych reguł.
 
-## 12. P3 – praca zespołu i obsługa wielu klientów
+## 12. Szafy RACK i okablowanie
 
-- [ ] Dodać komentarze, wzmianki, obserwowanie rekordów i zapisane filtry.
-- [ ] Rozszerzyć widok dnia o wiele organizacji z wyraźnym oznaczeniem klienta przy każdej akcji.
-- [ ] Przygotować kreator przejęcia infrastruktury klienta z szablonem organizacji, listą braków i raportem otwarcia.
-- [ ] Powiązać czas pracy z zadaniami, incydentami i umowami. Rozbudować raport klienta o wykonane czynności, wykorzystane godziny i rekomendacje.
+- [ ] Osadzić szafy w lokalizacjach. Dodać pojemność w U, widok przodu i tyłu, montaż urządzeń i wykrywanie kolizji.
+- [ ] Powiązać zasilanie, UPS, porty, gniazda, panele krosowe, przewody miedziane i światłowodowe oraz VLAN-y z zasobami i istniejącym diagramem.
+- [ ] Umożliwić wyszukiwanie po oznaczeniu przewodu lub gniazda oraz eksport widoku szafy i listy połączeń.
 
-**Odbiór.** Administrator obsługujący dwie firmy może planować dzień wspólnie i wygenerować osobny raport dla każdej z nich. Odebranie uprawnień usuwa dostęp do danych danej firmy.
+**Odbiór.** Od gniazda w pokoju można przejść do portu przełącznika. Próba montażu w zajętych jednostkach pokazuje konflikt przed zapisem.
 
-## 13. P4 – integracje i automatyczne aktualizacje
+## 13. Zależności usług i dokumentacja awaryjna
 
-- [ ] Wybrać pilotaż na podstawie najczęściej przepisywanych danych, np. wyniki kopii z Veeam albo inwentarz maszyn z Proxmox.
-- [ ] Zacząć od odczytu, podglądu różnic i zatwierdzania konfliktów. Zapisywać źródło, identyfikator zewnętrzny, czas synchronizacji i błędy.
-- [ ] Po pilotażu ocenić integracje z katalogami pracowników, Microsoft 365, monitoringiem, NetBox, systemami zgłoszeń i komunikatorami.
+- [ ] Opisać usługę, np. ERP, przez powiązane zasoby, umowy, dostawców i instrukcje. Wykorzystać istniejące relacje między urządzeniami.
+- [ ] Pokazać wpływ awarii na usługi, ścieżkę zależności, brakujące dane i redundancję. Zabezpieczyć widok przed zapętleniem.
+- [ ] Zapisać kolejność odtwarzania i połączyć procedury z wynikami prób z etapu 10.
+- [ ] Przygotować szyfrowany pakiet do otwarcia poza Hexorą z podglądem zakresu i rejestrem pobrania. Uwzględnić krytyczne zasoby, adresację, schematy, instrukcje, informacje o kopiach i kontakty serwisowe. Wykluczyć sekrety.
 
-**Odbiór.** Ponowny import tych samych danych nie tworzy duplikatów. Awaria integracji nie usuwa rekordów, a ręczne zmiany pozostają chronione.
+**Odbiór.** Administrator przechodzi od hosta przez maszynę wirtualną do ERP i znajduje instrukcję odtworzenia. Po wyłączeniu dostępu do serwera Hexory nadal może otworzyć przygotowaną kopię instrukcji.
 
-## 14. P4 – opcjonalny asystent dokumentacji
+## Pomysły poza bieżącym planem
 
-- [ ] Zacząć od wyszukiwania odpowiedzi z odnośnikami do dostępnych źródeł. Wykluczyć sekrety i uwzględniać zmiany uprawnień.
-- [ ] Ocenić obsługę modeli lokalnych, podsumowania historii zasobów i szkice artykułów z incydentów. Publikację pozostawić człowiekowi.
-
-**Odbiór.** Przy braku źródeł asystent informuje o braku danych. Testy obejmują pytania o inną organizację i dokument po cofnięciu dostępu.
+Kartoteka pracowników, obsługa zatrudnienia i odejścia, przekazywanie odpowiedzialności, dyżury, komentarze, wzmianki, rozliczanie pracy zespołu i wspólny widok wielu klientów wrócą do oceny po zgłoszeniu konkretnej potrzeby. Osobno odłożono synchronizację z zewnętrznymi systemami oraz asystenta AI. Żaden z tych pomysłów nie jest warunkiem ukończenia etapów 6–13.
 
 ## Wspólne kryteria ukończenia każdego etapu
 
 Przed wydaniem sprawdzić poniższe punkty w zakresie zmiany. Przy pominięciu punktu zanotować przyczynę w opisie wydania.
 
-- [ ] API sprawdza organizację oraz uprawnienia do każdego rekordu, także przy wyszukiwaniu, eksporcie, powiadomieniach i agregacji danych.
+- [ ] API sprawdza organizację oraz uprawnienia do każdego rekordu, także przy wyszukiwaniu, eksporcie i agregacji danych.
 - [ ] Migracja zachowuje istniejące dane. Sprawdzono starsze archiwum, eksport i ponowny import wraz z relacjami oraz sposób wycofania wydania.
 - [ ] Frontend obsługuje brak danych, błąd i ponowienie operacji. Zaktualizowano tłumaczenia, tryb demo, ukrywanie modułów i nawigację klawiaturą.
-- [ ] Uwzględniono historię aktywności, wyszukiwarkę, PDF i raporty klienta. Logi oraz historia nie zawierają sekretów.
+- [ ] Uwzględniono historię aktywności, wyszukiwarkę, PDF i raporty danego modułu. Logi oraz historia nie zawierają sekretów.
 - [ ] Dodano testy API i interfejsu dla scenariusza odbioru, odmowy dostępu i regresji. Sprawdzono wariant z rzeczywistym API.
 - [ ] Zaktualizowano [opis API](api/overview.md), [instrukcję użytkownika](../HexoraITWeb/src/content/instrukcja-obslugi.md) i odpowiednie README zgodnie z [zasadami rozwoju](development.md).

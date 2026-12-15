@@ -1,3 +1,4 @@
+import { ArticleDialog } from './KnowledgeBase'
 import { contextItem } from './ui/contextItems'
 import ContextCommand, { ContextDelete } from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
@@ -200,7 +201,11 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
   onEdit: () => void
 }) {
   useLocale()
-  const { canWrite, assets } = useApp()
+  const { canWrite, canRead, assets, addKnowledge } = useApp()
+  const [draft, setDraft] = useState(false)
+  if (draft && incident.resolution && canWrite('knowledge')) return <ArticleDialog startEditing writable
+    seed={{ title: incident.title, content: incident.resolution, assetIds: (incident.assetIds ?? []).filter(id => canRead('assets', id)) }}
+    close={() => setDraft(false)} save={async data => { await addKnowledge(data); setDraft(false) }} />
   const linked = assets.filter(asset => incident.assetIds?.includes(asset.id))
   const sc = SEV_CONFIG[incident.severity]
   const stc = STATUS_CONFIG[incident.status]
@@ -268,6 +273,8 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
             <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-3.5">
               <p className="text-[10px] font-semibold text-green-400 uppercase tracking-wider mb-2">{tr("Resolution")}</p>
               <p className="text-xs text-ink-secondary leading-relaxed whitespace-pre-line">{incident.resolution}</p>
+              {canWrite('knowledge') && <button className="mt-3 rounded-lg border border-edge-default px-3 py-2 text-xs text-ink-link hover:bg-navy-700"
+                onClick={() => setDraft(true)}>{tr('Create article draft')}</button>}
             </div>
           )}
 

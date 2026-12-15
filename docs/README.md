@@ -1,5 +1,7 @@
 # Dokumentacja HexoraIT
 
+**Kolejna rozmowa o projekcie** — zacznij od [przekazania prac i planu etapów](kontynuacja.md), a następnie sprawdź [aktualny stan prac](stan-prac.md).
+
 - [README projektu](../README.md) zawiera opis aplikacji, listę funkcji i szybki start.
 - [Wdrożenie](deployment.md) obejmuje Docker Compose, HTTPS, aktualizacje i kopie zapasowe.
 - [API](api/overview.md) zawiera listę metod i tras, zasady uwierzytelniania oraz odnośnik do aktualnego OpenAPI.

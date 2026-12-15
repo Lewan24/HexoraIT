@@ -11,7 +11,7 @@ import type {
   Project,
 } from '../api/types'
 import {
-  organizationsApi, assetsApi, passwordsApi, subnetsApi, licensesApi,
+  organizationsApi, inventoryApi, assetsApi, passwordsApi, subnetsApi, licensesApi,
   contactsApi, contractsApi, plansApi, incidentsApi, knowledgeApi,
   tasksApi, groupsApi, warrantyApi,
   projectsApi,
@@ -28,6 +28,7 @@ function emptyOrgState() {
   return {
     assets: [] as Asset[], passwords: [] as PasswordEntry[], subnets: [] as Subnet[],
     licenses: [] as License[], contacts: [] as Contact[], contracts: [] as Contract[],
+    inventory: [] as import('../api/types').InventoryEntry[],
     plans: [] as Plan[], incidents: [] as Incident[], knowledgeArticles: [] as KnowledgeArticle[],
     tasks: [] as Task[], projects: [] as Project[], groups: [] as Group[], warrantyItems: [] as WarrantyItem[],
   }
@@ -198,6 +199,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
       load('contracts', () => contractsApi.getAll(currentOrgId)),
       load('plans', () => plansApi.getAll(currentOrgId)),
       load('incidents', () => incidentsApi.getAll(currentOrgId)),
+      load('inventory', () => inventoryApi.list(currentOrgId)),
       load('knowledge', () => knowledgeApi.getAll(currentOrgId)),
       load('tasks', () => tasksApi.getAll(currentOrgId)),
       load('projects', () => projectsApi.getAll(currentOrgId)),
@@ -205,13 +207,13 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
       load('warranty', () => warrantyApi.getAll(currentOrgId)),
     ]).then(([
       assets, passwords, subnets, licenses, contacts, contracts,
-      plans, incidents, knowledgeArticles, tasks, projects, groups, warrantyItems,
+      plans, incidents, inventory, knowledgeArticles, tasks, projects, groups, warrantyItems,
     ]) => {
       if (cancelled) return
       setLoadedAccess(access)
       setData({
         assets, passwords, subnets, licenses, contacts, contracts,
-        plans, incidents, knowledgeArticles, tasks, projects, groups, warrantyItems,
+        plans, incidents, inventory, knowledgeArticles, tasks, projects, groups, warrantyItems,
       })
       setFailedResources(failures)
       if (failures.length) {
@@ -309,7 +311,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
       if (!detail || detail.organizationId !== currentOrgId) return
       const indices = new Map(detail.changes.map(change => [change.id, change.sortIndex]))
       const keys: Record<string, keyof ReturnType<typeof emptyOrgState>> = {
-        assets: 'assets', passwords: 'passwords', networks: 'subnets', licenses: 'licenses', contacts: 'contacts', contracts: 'contracts',
+        assets: 'assets', inventory: 'inventory', passwords: 'passwords', networks: 'subnets', licenses: 'licenses', contacts: 'contacts', contracts: 'contracts',
         plans: 'plans', incidents: 'incidents', knowledge: 'knowledgeArticles', tasks: 'tasks', projects: 'projects', groups: 'groups', warranty: 'warrantyItems',
       }
       if (detail.resource === 'ip-entries') setData(previous => ({ ...previous, subnets: previous.subnets.map(subnet => ({ ...subnet, ips: subnet.ips.map(entry => indices.has(entry.id) ? { ...entry, sortIndex: indices.get(entry.id)! } : entry) })) }))
@@ -331,9 +333,14 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
 
   const updateAsset = useCallback(async (a: Asset) => {
     await guarded(() => assetsApi.update(a.id, a), 'Failed to update asset')
+    if (data.knowledgeArticles.some(article => article.assetIds?.includes(a.id))) {
+      const articles = await knowledgeApi.getAll(currentOrgId).catch(() => null)
+      if (currentOrgRef.current !== currentOrgId) return
+      if (articles) setData(d => ({ ...d, knowledgeArticles: articles }))
+    }
     setData(d => ({ ...d, assets: d.assets.map(x => x.id === a.id ? { ...a, updatedAt: new Date().toISOString() } : x) }))
     toast(tr("Asset \"{{value1}}\" updated", { value1: a.name }))
-  }, [guarded, toast])
+  }, [guarded, toast, currentOrgId, data.knowledgeArticles])
 
   const deleteAsset = useCallback(async (id: string) => {
     const name = data.assets.find(a => a.id === id)?.name
@@ -574,6 +581,13 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
   }, [data.incidents, guarded, toast])
 
   // ── Knowledge ──
+  const articleCommand = async (id: string, command: import('../api/types').ArticleCommand) => {
+    await knowledgeApi.command(id, command)
+    const saved = await knowledgeApi.get(id)
+    if (currentOrgRef.current === currentOrgId)
+      setData(d => ({ ...d, knowledgeArticles: d.knowledgeArticles.map(x => x.id === id ? saved : x) }))
+  }
+
   const addKnowledge = useCallback(async (a: Omit<KnowledgeArticle, 'id' | 'updatedAt'>) => {
     const created = await guarded(() => knowledgeApi.create(currentOrgId, a), 'Failed to save article')
     setData(d => ({ ...d, knowledgeArticles: [created, ...d.knowledgeArticles] }))
@@ -732,6 +746,10 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
     failedResources,
     isLoading: loadOrganizationData && (isLoading || (!!access && loadedAccess !== access)),
     toasts, dismissToast, toast,
+    reloadInventory: async () => {
+      const inventory = await inventoryApi.list(currentOrgId)
+      if (currentOrgRef.current === currentOrgId) setData(d => ({ ...d, inventory }))
+    },
     addAsset, updateAsset, deleteAsset, toggleStarAsset,
     addPassword, importPasswords, reloadPasswords, updatePassword, deletePassword, toggleStarPassword, revealPassword,
     syncNetworkAssets, addSubnet, updateSubnet, deleteSubnet, addIPEntry, reserveIPEntries, updateIPEntry, deleteIPEntry,
@@ -740,7 +758,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
     reloadContracts, addContract, uploadContractDocument, updateContract, deleteContract, toggleStarContract,
     addPlan, updatePlan, deletePlan,
     addIncident, updateIncident, deleteIncident,
-    addKnowledge, updateKnowledge, deleteKnowledge, toggleStarKnowledge,
+    articleCommand, addKnowledge, updateKnowledge, deleteKnowledge, toggleStarKnowledge,
     addTask, updateTask, updateTaskStatus, deleteTask,
     addProject, updateProject, deleteProject,
     addGroup, updateGroup, deleteGroup,

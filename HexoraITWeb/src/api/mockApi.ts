@@ -1,4 +1,4 @@
-import type { AssetFieldChange, AssetRelation } from './types'
+import type { InventoryEntry, InventoryRevision, ArticleSettings, ArticleRecord, ArticleCommand, AssetFieldChange, AssetRelation } from './types'
 import { ApiError } from "./errors"
 import { formatIpAddress, parseIpRange, rangeOffset, subnetAddressKind } from "../lib/ipRange"
 import { MODULE_ID, RESOURCES } from "../lib/permissions"
@@ -29,7 +29,7 @@ type Membership = {
   role: "ReadOnly" | "Member" | "Admin" | "Owner"
   customRoleId?: string
 }
-type ResourceName = "assets" | "passwords" | "subnets" | "licenses" | "contacts" | "contracts" | "plans" | "incidents" | "knowledge" | "projects" | "tasks" | "groups" | "warranties" | "folders" | "files"
+type ResourceName = "inventory" | "assets" | "passwords" | "subnets" | "licenses" | "contacts" | "contracts" | "plans" | "incidents" | "knowledge" | "projects" | "tasks" | "groups" | "warranties" | "folders" | "files"
 const NETWORK_PROJECT_MIME = "application/vnd.hexora.network-project+json"
 type DemoState = {
   users: DemoUser[]
@@ -41,6 +41,8 @@ type DemoState = {
   passwordFolders?: Entity[]
   roles: Entity[]
   privateNotes?: Entity[]
+  inventoryHistory?: Record<string, InventoryRevision[]>
+  articleRecords?: Record<string, ArticleRecord[]>
   dashboards: Record<string, unknown>
   fileContents: Record<string, string>
   organizationAudits?: (OrganizationAudit & Partial<AuditDetails> & { organizationId: string; updates: (AuditUpdate & { authorId: string })[] })[]
@@ -99,6 +101,7 @@ function initialState(): DemoState {
     ],
     deletedOrganizationIds: [],
     resources: {
+      inventory: [],
       assets: [
         {
           id: "a1",
@@ -337,7 +340,11 @@ function initialState(): DemoState {
 function readState(): DemoState {
   try {
     const value = localStorage.getItem(DEMO_STORAGE_KEY)
-    if (value) return JSON.parse(value) as DemoState
+    if (value) {
+      const parsed = JSON.parse(value) as DemoState
+      parsed.resources.inventory ??= []
+      return parsed
+    }
   } catch {
     /* Fall back to a fresh in-memory-compatible state. */
   }
@@ -347,7 +354,7 @@ function readState(): DemoState {
 }
 
 const activityResources: Record<ResourceName, string> = {
-  assets: 'Asset', passwords: 'PasswordEntry', subnets: 'Subnet', licenses: 'License', contacts: 'Contact',
+  inventory: 'InventoryEntry', assets: 'Asset', passwords: 'PasswordEntry', subnets: 'Subnet', licenses: 'License', contacts: 'Contact',
   contracts: 'Contract', plans: 'Plan', incidents: 'Incident', knowledge: 'KnowledgeArticle',
   projects: 'Project', tasks: 'WorkTask', groups: 'Group', warranties: 'WarrantyItem', folders: 'FileFolder', files: 'StoredFile',
 }
@@ -363,7 +370,7 @@ function activityRows(state: DemoState) {
   for (const member of state.memberships) add('UserOrganization', member.organizationId, { ...member, id: member.userId })
   for (const role of state.roles) if (role.organizationId) add('OrganizationRole', role.organizationId, role)
   for (const key of Object.keys(activityResources) as ResourceName[]) {
-    for (const item of state.resources[key]) {
+    for (const item of state.resources[key] ?? []) {
       if (!item.organizationId) continue
       if (key === 'subnets') {
         const { ips, ...subnet } = item
@@ -611,6 +618,146 @@ function dataUrlBlob(value?: string): Blob {
   return new Blob([Uint8Array.from(binary, (char) => char.charCodeAt(0))], {
     type: mimeType,
   })
+}
+
+function demoInventory(state: DemoState, user: DemoUser, method: string, url: URL, body: Record<string, unknown>) {
+  const [, , recordId, action] = url.pathname.split('/')
+  const entries = state.resources.inventory
+  const existing = entries.find(e => e.id === recordId)
+  const org = existing?.organizationId ?? url.searchParams.get('organizationId')
+  if (!org || (recordId && !existing) || (method === 'PUT' && org !== organizationId(url))) throw new ApiError(404, 'Inventory entry not found')
+  const rows = entries.filter(e => e.organizationId === org)
+  const visible = readableAssetIds(state, user, org)
+  const histories = state.inventoryHistory ??= {}
+  if (method === 'GET') {
+    if (!recordId) return rows.filter(r => demoPermission(state, user, org, 'inventory', false, r.id))
+      .sort((a, b) => String(a.number).localeCompare(String(b.number))).map(e => withVisibleLinks(e, visible))
+    if (!demoPermission(state, user, org, 'inventory', false, recordId)) throw new ApiError(404, 'Inventory entry not found')
+    const page = Number(url.searchParams.get('page') ?? 1)
+    if (action !== 'history' || !Number.isInteger(page) || page < 1) throw new ApiError(400, 'Bad request')
+    return (histories[recordId] ?? []).slice((page - 1) * 20, page * 20)
+      .map(r => ({ ...r, assetIds: r.assetIds.filter(id => visible.has(id)) }))
+  }
+  if (!demoPermission(state, user, org, 'inventory', true, recordId)) throw new ApiError(403, 'Access forbidden.')
+  if (method === 'DELETE' && existing) {
+    if ((existing.assetIds as string[]).length || Number(url.searchParams.get('version')) !== existing.version) throw new ApiError(409, 'Inventory conflict')
+    entries.splice(entries.indexOf(existing), 1)
+    delete histories[existing.id]
+    writeState(state)
+    return
+  }
+  const input = body as unknown as InventoryEntry
+  const { fields, receivedOn, unitValue, quantity } = input
+  const number = input.number.trim(), name = input.name.trim()
+  const assetIds = mergeAssetIds(input.assetIds, existing?.assetIds, visible)
+  const key = (s: string) => s.trim().normalize().toUpperCase()
+  if (!name || !number || !Number.isInteger(quantity) || quantity < 1 || quantity > 1000000 || assetIds.length > quantity ||
+      (unitValue != null && (unitValue < 0 || unitValue >= 1e10 || Number(unitValue.toFixed(2)) !== unitValue)) ||
+      fields.length > 40 || fields.some(f => !f.label.trim()) || new Set(fields.map(f => key(f.label))).size !== fields.length)
+    throw new ApiError(400, 'Invalid inventory values')
+  if ((existing && input.version !== existing.version) || rows.some(r => r !== existing &&
+      (key(String(r.number)) === key(number) || (r.assetIds as string[]).some(id => assetIds.includes(id))))) throw new ApiError(409, 'Inventory conflict')
+  const values = { number, name, fields, receivedOn, unitValue, quantity, assetIds }
+  const item = existing ?? { id: id(), organizationId: org }
+  Object.assign(item, values, { version: Number(existing?.version ?? 0) + 1 })
+  if (!existing) entries.push(item)
+  const history = histories[item.id] ??= []
+  history.unshift({ ...values, actor: user.displayName, at: now() })
+  writeState(state)
+  return item.id
+}
+
+function demoArticle(state: DemoState, user: DemoUser, method: string, url: URL, body: Record<string, unknown>) {
+  const [, , articleId, action] = url.pathname.split('/')
+  const articles = state.resources.knowledge
+  const article = articles.find(a => a.id === articleId)
+  const org = articleId ? article?.organizationId : organizationId(url)
+  if (!org) throw new ApiError(404, 'Article not found')
+  const write = (a: Entity) => demoPermission(state, user, org, 'knowledge', true, a.id)
+  const read = (a: Entity) => a.organizationId === org && demoPermission(state, user, org, 'knowledge', false, a.id)
+    && (!a.state || a.state === 'published' || write(a))
+  const visible = readableAssetIds(state, user, org)
+  const result = (a: Entity) => withVisibleLinks(a, visible)
+  if (article && !read(article)) throw new ApiError(404, 'Article not found')
+  if (method === 'GET' && !action) return article ? result(article) : articles.filter(read).map(result).sort(compareDemoOrder)
+  if (article ? !write(article) : !demoPermission(state, user, org, 'knowledge', true)) throw new ApiError(403, 'Access forbidden')
+  const a = article ?? { id: id(), organizationId: org, version: 1, state: 'published', steps: [], starred: false } as Entity
+  const histories = state.articleRecords ??= {}
+  const entries = histories[a.id] ??= []
+  const actor = user.displayName
+  const record = (kind: ArticleRecord['kind'], reason = '') => {
+    const { title, content, category, tags, steps = [], state: status = 'published' } = a
+    const snapshot = structuredClone({ title, content, category, tags, steps, state: status }) as ArticleRecord['snapshot']
+    entries.unshift({ id: id(), version: Number(a.version ?? 1), kind, actor: kind === 'baseline' ? '' : actor, reason, snapshot,
+      at: kind === 'baseline' ? String(a.updatedAt) : now(), confirmations: [] })
+  }
+  const baseline = () => { if (!entries.some(r => r.kind === 'version' || r.kind === 'baseline')) record('baseline') }
+  const revise = (reason: string) => {
+    if (article) a.version = Number(a.version ?? 1) + 1
+    a.updatedAt = now()
+    a.changeToken = id()
+    record('version', reason)
+  }
+  const deadline = () => a.reviewDays ? new Date(Date.parse(String(a.verifiedAt ?? now())) + Number(a.reviewDays) * 86400000).toISOString().slice(0, 10) : null
+  if (article && action === 'history' && method === 'GET') {
+    const page = Number(url.searchParams.get('page') ?? 1)
+    if (!Number.isInteger(page) || page < 1) throw new ApiError(400, 'Invalid page')
+    return entries.slice((page - 1) * 10, page * 10)
+  }
+  if (article && action === 'actions' && method === 'POST') {
+    const command = body as unknown as ArticleCommand
+    if (command.action !== 'confirm' && command.changeToken !== a.changeToken) throw new ApiError(409, 'Reload article')
+    const entry = entries.find(r => r.id === command.recordId)
+    const status = a.state ?? 'published'
+    if (command.action === 'confirm') {
+      if (entry?.kind !== 'run' || entry.confirmations.length !== command.step || !entry.snapshot.steps[command.step]) throw new ApiError(409, 'Invalid step')
+      entry.confirmations.push({ actor, at: now() })
+    } else if (command.action === 'start' && status === 'published' && Array.isArray(a.steps) && a.steps.length) {
+      record('run')
+    } else if (command.action === 'verify' && status === 'published') {
+      a.verifiedAt = now()
+      a.requiresReview = false
+      a.nextReview = deadline()
+      a.changeToken = id()
+      record('verified')
+    } else {
+      baseline()
+      if (command.action === 'restore' && entry && ['version', 'baseline'].includes(entry.kind) && command.reason?.trim())
+        Object.assign(a, structuredClone(entry.snapshot), { state: 'draft' })
+      else if (command.action === 'submit' && status === 'draft') a.state = 'pending'
+      else if (command.action === 'publish' && status === 'pending') Object.assign(a, { state: 'published', verifiedAt: now(), requiresReview: false })
+      else if (command.action === 'retire' && status === 'published') a.state = 'retired'
+      else if (command.action === 'draft' && ['pending', 'retired'].includes(String(status))) a.state = 'draft'
+      else throw new ApiError(400, 'Invalid state')
+      revise(command.reason ?? '')
+    }
+  } else if (article && action === 'star' && method === 'PATCH') {
+    a.starred = !a.starred
+    writeState(state)
+    return { starred: a.starred }
+  } else if (article && method === 'DELETE' && !action) {
+    articles.splice(articles.indexOf(a), 1)
+    delete histories[a.id]
+  } else if (!action && (article ? method === 'PUT' : method === 'POST')) {
+    const settings = body.settings as ArticleSettings | undefined
+    if (a.state === 'retired' || (article && settings && settings.changeToken !== a.changeToken)) throw new ApiError(409, 'Reload article')
+    if (article) baseline()
+    for (const key of ['title', 'content', 'tags', 'category']) if (key in body) a[key] = body[key]
+    if (body.assetIds != null) a.assetIds = mergeAssetIds(body.assetIds, a.assetIds, visible)
+    if (settings) {
+      if (settings.reviewDays != null && (!Number.isInteger(settings.reviewDays) || settings.reviewDays < 1 || settings.reviewDays > 3650))
+        throw new ApiError(400, 'Invalid cycle')
+      a.owner = settings.owner.trim()
+      a.reviewDays = settings.reviewDays
+      a.nextReview = settings.nextReview || deadline()
+      a.steps = settings.steps
+    }
+    if (settings?.draft || a.state === 'pending') a.state = 'draft'
+    revise(settings?.reason ?? '')
+    if (!article) articles.push(a)
+  } else throw new ApiError(400, 'Invalid request')
+  writeState(state)
+  return !article ? result(a) : undefined
 }
 
 async function request<T>(
@@ -1425,8 +1572,11 @@ async function request<T>(
     return undefined as T
   }
 
+  if (route === '/inventory' || route.startsWith('/inventory/')) return demoInventory(state, user, method, url, body) as T
+  if (route === '/knowledge' || route.startsWith('/knowledge/')) return demoArticle(state, user, method, url, body) as T
+
   const resourceMatch = route.match(
-    /^\/(assets|subnets|licenses|contacts|contracts|plans|incidents|knowledge|projects|tasks|groups|warranties)(?:\/([^/]+))?(?:\/(star|document))?$/,
+    /^\/(assets|subnets|licenses|contacts|contracts|plans|incidents|projects|tasks|groups|warranties)(?:\/([^/]+))?(?:\/(star|document))?$/,
   )
   if (resourceMatch) {
     const collection = resourceMatch[1]! as ResourceName
@@ -1478,6 +1628,12 @@ async function request<T>(
     if (!action && method === "PUT") {
       if (collection === 'plans' && body.assetIds != null)
         body.assetIds = mergeAssetIds(body.assetIds, item.assetIds, readableAssetIds(state, user, String(item.organizationId)))
+      if (collection === 'assets' && ['name', 'type', 'ip', 'location', 'serial', 'criticality'].some(key => key in body && body[key] !== item[key])) {
+        for (const article of state.resources.knowledge)
+          if (article.organizationId === item.organizationId && article.state !== 'retired' && !article.requiresReview &&
+              Array.isArray(article.assetIds) && article.assetIds.includes(item.id))
+            Object.assign(article, { requiresReview: true, changeToken: id() })
+      }
       Object.assign(item, body, { updatedAt: now() })
       writeState(state)
       return undefined as T
@@ -1486,7 +1642,7 @@ async function request<T>(
       if (collection === 'assets') {
         const { plans, incidents, tasks, knowledge, files, warranties, subnets } = state.resources
         const linked = state.assetRelations?.some(link => link.sourceId === item.id || link.targetId === item.id) ||
-          [plans, incidents, tasks, knowledge, files].some(records => records.some(record => record.organizationId === item.organizationId &&
+          [plans, incidents, tasks, knowledge, files, state.resources.inventory].some(records => records.some(record => record.organizationId === item.organizationId &&
             Array.isArray(record.assetIds) && record.assetIds.includes(item.id))) ||
           warranties.some(w => w.organizationId === item.organizationId && w.assetId === item.id) ||
           subnets.some(s => s.organizationId === item.organizationId && Array.isArray(s.ips) && s.ips.some(ip => ip.assetId === item.id))
@@ -1512,7 +1668,7 @@ async function request<T>(
 
 function demoPasswordVault(state: DemoState, user: DemoUser, method: string, url: URL, body: Record<string, unknown>) {
   const [, , section, entryId, action] = url.pathname.split('/')
-  const scoped = !section || section === 'folders' || section === 'import' || (section === 'trash' && method === 'GET')
+  const scoped = !section || section === 'folders' || section === 'import' || (section === 'trash' && !entryId)
   const orgId = scoped ? organizationId(url) : ''
   const cutoff = Date.now() - 7 * 86400000
   const current = state.resources.passwords
@@ -1615,6 +1771,16 @@ function demoPasswordVault(state: DemoState, user: DemoUser, method: string, url
   }
 
   if (section === 'trash') {
+    if (!entryId && method === 'POST') {
+      if (!Array.isArray(body) || !body.length || body.length > 1000 || new Set(body).size !== body.length) throw new ApiError(400, 'Invalid selection')
+      const matches = entries.filter(e => !e.deletedAt && body.includes(e.id))
+      if (matches.length !== body.length) return missing()
+      if (!matches.every(writable)) return forbid()
+      const deletedAt = now()
+      for (const entry of matches) entry.deletedAt = deletedAt
+      writeState(state)
+      return
+    }
     if (method === 'GET') return entries.filter(entry => entry.deletedAt && readable(entry))
       .sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt))).map(publicEntry)
     if (method === 'POST' && action === 'restore') {

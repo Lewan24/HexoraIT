@@ -39,6 +39,7 @@ W **Ustawienia → Wygląd** zmienisz język i motyw. W **Ustawienia → Profil*
 | --- | --- |
 | Pulpit | Incydenty, zadania, terminy na najbliższe 30 dni, audyty do realizacji, operacje i zmiany IT, plany, ulubione kontakty i ostatnia aktywność. W trybie dostosowania można przeciągać lub ukrywać kafelki. Układ zapisuje się osobno dla użytkownika w każdej organizacji. |
 | Zasoby | Ewidencja komputerów, serwerów, drukarek i pozostałych urządzeń. |
+| Księga inwentarzowa | Numery, daty przyjęcia, ilości, wartości, dodatkowe pola i historia sprzętu. |
 | Sieci | Dokumentacja sieci, podsieci i adresów IP. |
 | Licencje | Informacje o licencjach oprogramowania i ich terminach. |
 | Pliki | Przechowywanie i przeglądanie plików organizacji. |
@@ -94,6 +95,18 @@ Zmiana statusu na zakończony zachowuje przypisania. Przed usunięciem urządzen
 W karcie urządzenia otwórz **Powiązane elementy** i wybierz **Zarejestruj incydent**. Urządzenie jest już zaznaczone. W polu **Powiązane zasoby** możesz wyszukać kolejne urządzenia po nazwie, adresie IP lub lokalizacji. Przy podobnych nazwach sprawdź adres IP. Systemy spoza ewidencji wpisz w polu **Dotknięte systemy**.
 
 Po zapisie kliknij kafelek incydentu, aby otworzyć szczegóły. Zmiana nazwy urządzenia nie zrywa powiązania. Jeśli chcesz usunąć urządzenie z ewidencji, odznacz je wcześniej w powiązanych incydentach i zapisz zmiany. Jeżeli nie widzisz wszystkich tych wpisów, poproś opiekuna organizacji o sprawdzenie powiązań.
+
+### Księga inwentarzowa i status urządzenia
+
+W **Zasobach** wybierz stan sprzętu **Używany**, **Nieużywany**, **W konserwacji**, **Uszkodzony** lub **W naprawie**. W starszych danych możesz też zobaczyć stan nieokreślony. Po ustaleniu stanu wybierz jedną z pięciu dostępnych opcji.
+
+1. Wybierz **Księga inwentarzowa → Nowy wpis**. Podaj numer unikalny w tej organizacji, nazwę sprzętu i ilość. Data przyjęcia i wartość jednostkowa są opcjonalne. Wartość łączna to iloczyn ilości i wartości jednostkowej.
+2. Przyciskiem **Dodaj pole** dopisz np. numer faktury, dostawcę lub źródło finansowania. Aby powtórzyć układ, wybierz **Skopiuj nazwy pól z innego wpisu**. Wartości wpisz osobno. Można dodać do 40 pól tekstowych.
+3. Zaznacz zasoby i zapisz. Jeden wpis może obejmować kilka urządzeń, maksymalnie tyle, ile wynosi ilość. Urządzenie ma jeden bieżący numer. Aby je przenieść, najpierw odznacz je w starym wpisie i zapisz zmianę.
+4. Wyszukaj wpis po numerze, nazwie, urządzeniu lub dodatkowym polu. W szczegółach kliknij nazwę zasobu. Na karcie urządzenia kliknij numer, aby wrócić do wpisu.
+5. Otwórz **Historia**, aby porównać zmiany wraz z autorem i czasem. Usunięcie wpisu wymaga wcześniejszego odpięcia urządzeń i usuwa również jego historię.
+
+Księga ma osobne uprawnienia. Widoczne powiązania zależą też od uprawnień do poszczególnych zasobów.
 
 ### Od adresu IP do historii urządzenia
 
@@ -154,6 +167,20 @@ Na karcie drukarki otwórz **Dokumentacja** i kliknij tytuł instrukcji. Z podgl
 Aby odpiąć instrukcję, edytuj artykuł, odznacz urządzenie i zapisz zmiany. Artykuł pozostanie w bazie wiedzy. Przed usunięciem urządzenia odłącz je od artykułów, plików, zadań, incydentów, planów, gwarancji i wpisów IP. Przy adresie IP możesz wybrać brak przypisania bez usuwania samego wpisu.
 
 **Efekt:** instrukcja będzie dostępna osobom mającym uprawnienia do tego artykułu. Edytor obsługuje m.in. nagłówki, listy i pogrubienia w składni Markdown, jak w przykładzie powyżej.
+
+### Terminy przeglądów i procedury
+
+W edycji artykułu wpisz właściciela, np. zespół IT. W polu **Przegląd co (dni)** ustaw np. 90. Jeśli to pierwszy przegląd, termin jest liczony od dziś, a dla zweryfikowanego artykułu od ostatniej weryfikacji. Pole **Następny przegląd** pozwala wskazać konkretną datę zamiast wyliczonego terminu. Możesz też pozostawić samą datę bez cyklu.
+
+Na pulpicie kafelek **Przeglądy dokumentacji** pokazuje zmiany powiązanych zasobów, zaległości, terminy na dziś, artykuły do akceptacji i przeglądy na najbliższe 30 dni. Kliknij pozycję lub w bazie wiedzy wybierz filtr **Wymagające uwagi i nadchodzące**. Po sprawdzeniu instrukcji wybierz **Potwierdź aktualność**. Treść pozostaje bez zmian. Data jednorazowa zostaje zastąpiona terminem wynikającym z cyklu lub wyczyszczona, jeśli cyklu nie ma.
+
+Aby przygotować artykuł do akceptacji, zaznacz zapis jako szkic. W szczegółach incydentu z opisanym rozwiązaniem możesz wybrać **Utwórz szkic artykułu**. Sprawdź treść, usuń poufne dane i zweryfikuj powiązania. Szkic widzą osoby z prawem edycji artykułu. Po wybraniu **Przekaż do akceptacji** edytor sprawdza treść oraz zakres dostępu i wybiera **Zatwierdź i opublikuj**. Czytelnicy zobaczą opublikowany artykuł. Wycofanie ukrywa artykuł przed czytelnikami. Przywrócenie starej wersji wymaga uzasadnienia i tworzy nowy szkic.
+
+Aby utworzyć procedurę, wybierz **Dodaj krok**, wpisz instrukcję i osobę odpowiedzialną. Powtórz dla kolejnych kroków. Po publikacji edytor może wybrać **Rozpocznij procedurę**. Potwierdzaj kroki po kolei. W **Wersje i raporty** znajdziesz używaną wersję treści, przypisane osoby, wykonawców i godziny potwierdzeń. Kolejna edycja instrukcji nie zmienia rozpoczętego wykonania.
+
+### Zbiorcze przenoszenie haseł do kosza
+
+Zaznacz pola przy wpisach lub użyj **Zaznacz wszystko** w bieżącym widoku. Możesz też zaznaczać kafelki z wciśniętym Ctrl. Wybierz **Przenieś zaznaczone hasła do kosza** na pasku lub w menu kontekstowym. Sprawdź listę i potwierdź. Jedna operacja obejmuje do 1000 wpisów z prawem zapisu. Jeśli któryś z nich jest już niedostępny, cała operacja zostanie przerwana. Każdy wpis można osobno przywrócić z kosza przez 7 dni.
 
 ### Kopiowanie danych z sejfu haseł
 

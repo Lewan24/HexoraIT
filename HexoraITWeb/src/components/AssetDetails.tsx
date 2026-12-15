@@ -1,3 +1,4 @@
+import AssetStatusBadge from './AssetStatusBadge'
 import AssetHistory from './AssetHistory'
 import AssetIcon from './AssetIcon'
 import AssetRelations from './AssetRelations'
@@ -20,7 +21,7 @@ type Tab = 'overview' | 'history' | 'relations' | 'related' | 'documentation' | 
 
 export default function AssetDetails({ assetId, navigate }: Props) {
   useLocale()
-  const { currentOrg, assets, isLoading, updateAsset, deleteAsset, toggleStarAsset, canWrite, canRead,
+  const { currentOrg, assets, inventory = [], isLoading, updateAsset, deleteAsset, toggleStarAsset, canWrite, canRead,
     knowledgeArticles, addKnowledge, plans, warrantyItems, incidents, addIncident, tasks, addTask, projects, failedResources } = useApp()
   const [creating, setCreating] = useState<'tasks' | 'incidents' | 'knowledge' | null>(null)
   const asset = assets.find(a => a.id === assetId)
@@ -57,12 +58,8 @@ export default function AssetDetails({ assetId, navigate }: Props) {
       <button onClick={() => navigate('assets')} className="text-xs text-blue-400 hover:text-blue-300 transition-colors">{tr("← Back to Assets")}</button>
     </div>
   )
-  const STATUS_STYLES: Record<string, string> = {
-    online: 'bg-green-500/15 text-green-400 border-green-500/30',
-    offline: 'bg-red-500/15 text-red-400 border-red-500/30',
-    maintenance: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
-    unknown: 'bg-navy-500/20 text-ink-muted border-edge-default',
-  }
+  const entry = inventory.find(e => e.assetIds.includes(asset.id))
+
   const saveNotes = async () => {
     setSavingNotes(true)
     try {
@@ -126,10 +123,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
               <h1 className="workspace-title font-mono text-ink-primary">{asset.name}</h1>
-              <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono border ${STATUS_STYLES[asset.status]}`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${asset.status === 'online' ? 'bg-green-400 animate-pulse' : asset.status === 'offline' ? 'bg-red-400' : 'bg-orange-400'}`} />
-                {tr(asset.status)}
-              </span>
+              <AssetStatusBadge status={asset.status} />
               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-mono border bg-blue-500/15 text-blue-300 border-blue-500/30">{tr(asset.type)}</span>
             </div>
             <p className="text-xs text-ink-muted mt-1 font-mono">{asset.ip} · {asset.location}</p>
@@ -175,6 +169,8 @@ export default function AssetDetails({ assetId, navigate }: Props) {
               <InfoRow icon={<User size={12} />} label={tr("Owner")} value={asset.owner} />
               <InfoRow icon={<User size={12} />} label={tr('Technical owner')} value={asset.technicalOwner || '—'} />
               <InfoRow icon={<Tag size={12} />} label={tr('Criticality')} value={tr('criticality-' + (asset.criticality ?? 'Unspecified'))} />
+              {entry && <button className="block max-w-full py-2 text-left text-xs text-ink-link wrap-anywhere hover:underline"
+                onClick={() => navigate('inventory', entry.id)}>{tr('Inventory number')} · {entry.number} →</button>}
               {asset.serial && <InfoRow icon={<Tag size={12} />} label={tr("Serial")} value={asset.serial} mono />}
               <InfoRow icon={<Clock size={12} />} label={tr("Last Updated")} value={asset.updatedAt} />
             </InfoCard>
@@ -182,7 +178,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
             <InfoCard title={tr("Network")} icon={<Network size={14} className="text-cyan-400" />}>
               <InfoRow icon={<Network size={12} />} label={tr("IP Address")} value={asset.ip} mono />
               <InfoRow icon={<Network size={12} />} label={tr("Type")} value={tr(asset.type)} />
-              <InfoRow icon={<Server size={12} />} label={tr("Status")} value={tr(asset.status)} />
+              <InfoRow icon={<Server size={12} />} label={tr("Status")} value={tr('asset-status-' + asset.status)} />
             </InfoCard>
             {/* Notes — editable */}
             <div className="bg-navy-800 border border-edge-subtle rounded-xl p-5">
@@ -217,7 +213,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
             <InfoCard title={tr("Status")} icon={<Server size={14} className="text-green-400" />}>
               <div className="space-y-3">
                 {[
-                  { label: 'Status', value: tr(asset.status), ok: asset.status === 'online' },
+                  { label: 'Status', value: tr('asset-status-' + asset.status), ok: asset.status === 'online' },
                   { label: 'Last Updated', value: asset.updatedAt, ok: true },
                 ].map((s, i) => (
                   <div key={i} className="flex justify-between items-center">

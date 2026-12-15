@@ -19,6 +19,7 @@ const OrganizationDocumentation = lazy(() => import('./components/OrganizationDo
 const OrganizationHub = lazy(() => import('./components/OrganizationHub'))
 const OrganizationCustomization = lazy(() => import('./components/OrganizationCustomization'))
 const Dashboard = lazy(() => import('./components/Dashboard'))
+const InventoryLedger = lazy(() => import('./components/InventoryLedger'))
 const AssetInventory = lazy(() => import('./components/AssetInventory'))
 const AssetDetails = lazy(() => import('./components/AssetDetails'))
 const PasswordVault = lazy(() => import('./components/PasswordVault'))
@@ -92,7 +93,7 @@ function AuthenticatedApp() {
       if (asset) next.searchParams.set('item', asset)
       if (options?.section === 'relations') next.searchParams.set('section', 'relations')
     }
-    if (id && ['incidents', 'tasks', 'licenses', 'warranty', 'contracts', 'plans', 'knowledge', 'contacts'].includes(v)) next.searchParams.set('record', id)
+    if (id && ['inventory', 'incidents', 'tasks', 'licenses', 'warranty', 'contracts', 'plans', 'knowledge', 'contacts'].includes(v)) next.searchParams.set('record', id)
     if (id && v === 'audits') next.searchParams.set('audit', id)
     if (id && v === 'operations') next.searchParams.set('operation', id)
     if (options?.create && ['incidents', 'tasks', 'assets'].includes(v)) next.searchParams.set('create', '1')
@@ -133,6 +134,7 @@ function AuthenticatedApp() {
       case 'contracts':    return <Contracts />
       case 'plans':        return <Plans />
       case 'incidents':    return <IncidentLog />
+      case 'inventory':    return <InventoryLedger />
       case 'knowledge':    return <KnowledgeBase />
       case 'tasks':        return <Tasks />
       case 'groups':       return <Groups />
@@ -145,7 +147,7 @@ function AuthenticatedApp() {
   })()
 
   return (
-    <AppProvider loadOrganizationData={['dashboard', 'assets', 'asset-detail', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'operations'].includes(view)}>
+    <AppProvider loadOrganizationData={['dashboard', 'inventory', 'assets', 'asset-detail', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'operations'].includes(view)}>
       {/* Keep Studio mounted on return so pending local saves can finish. */}
       {auditOpened && <div hidden={!inAudit}>
         <Suspense fallback={(

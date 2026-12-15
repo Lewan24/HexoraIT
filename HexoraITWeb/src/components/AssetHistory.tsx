@@ -9,8 +9,9 @@ const fieldNames: Record<string, string> = {
 }
 function displayValue(field: string, value: string | null) {
   if (value == null || value === '') return tr('No value')
+  if (field === 'Status') return tr('asset-status-' + value)
   if (field === 'Starred') return tr(value === 'true' ? 'Yes' : 'No')
-  return ['Type', 'Status', 'Criticality'].includes(field) ? tr(value) : value
+  return ['Type', 'Criticality'].includes(field) ? tr(value) : value
 }
 
 const button = 'rounded-lg border border-edge-default px-3 py-2 text-sm text-ink-link hover:bg-navy-700 disabled:opacity-50'

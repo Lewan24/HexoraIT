@@ -13,6 +13,7 @@ public static class DocumentationLabels
 
     private static readonly Dictionary<string, string> Polish = new()
     {
+        ["Next review"] = "Następny przegląd", ["Verified"] = "Weryfikacja", ["Procedure steps"] = "Kroki procedury",
         ["operations"] = "Operacje i zmiany IT", ["Number"] = "Numer", ["Template"] = "Szablon", ["Revision"] = "Wersja",
         ["Requester"] = "Wnioskodawca", ["Implementer"] = "Wykonawca", ["Risk"] = "Ryzyko", ["Related asset"] = "Powiązany zasób",
         ["Planned start"] = "Planowany początek", ["Planned end"] = "Planowany koniec", ["Actual start"] = "Rzeczywisty początek", ["Actual end"] = "Rzeczywisty koniec",

@@ -1,6 +1,6 @@
 import type { DashboardLayout } from '../api/types'
 
-export const dashboardSections = ['statistics', 'incidents', 'deadlines', 'tasks', 'audits', 'operations', 'contacts', 'activity', 'plans'] as const
+export const dashboardSections = ['statistics', 'incidents', 'deadlines', 'reviews', 'tasks', 'audits', 'operations', 'contacts', 'activity', 'plans'] as const
 export type DashboardSection = typeof dashboardSections[number]
 
 const previousSections = ['incidents', 'tasks', 'deadlines', 'activity']

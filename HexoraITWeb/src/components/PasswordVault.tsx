@@ -412,8 +412,10 @@ function FolderPicker({ folders, value, onChange, label, busy, excludeId }: {
   </label>
 }
 
-function PasswordTile({ entry, path, onOpen, onEdit, onDelete, onMove, bindDrag, dragging }: {
+function PasswordTile({ entry, checked, toggle, path, onOpen, onEdit, onDelete, onMove, bindDrag, dragging }: {
   entry: PasswordEntry
+  checked: boolean
+  toggle: () => void
   path?: string
   onOpen: () => void
   onEdit: () => void
@@ -443,8 +445,10 @@ function PasswordTile({ entry, path, onOpen, onEdit, onDelete, onMove, bindDrag,
   const starLabel = tr(entry.starred ? 'Unstar' : 'Star')
   const usernameLabel = tr('Copy username')
   const passwordLabel = tr('Copy password')
-  return <li {...contextItem('passwords', entry.id, entry.name)} className={tileClass + (dragging ? ' opacity-60' : '')}>
+  return <li data-context-native-selected={checked || undefined} {...contextItem('passwords', entry.id, entry.name)} className={tileClass + (dragging ? ' opacity-60' : '')}>
     <div className="flex items-start gap-3">
+      {writable && <input type="checkbox" className="relative z-10 mt-3 size-4 shrink-0 accent-blue-500" aria-label={tr('Select {{name}}', { name: entry.name })}
+        data-context-toggle-native="" checked={checked} onChange={toggle} />}
       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-400">
         <KeyRound size={17} aria-hidden="true" />
       </span>
@@ -507,6 +511,7 @@ function VaultDragHandle({ item, bindDrag, onMove }: {
 }
 
 type VaultDialog =
+  | { kind: 'bulkTrash'; ids: string[] }
   | { kind: 'add' | 'import' | 'createFolder' }
   | { kind: 'move'; item: VaultItem }
   | { kind: 'details' | 'edit' | 'deletePassword'; id: string }
@@ -543,9 +548,11 @@ function PasswordVaultWorkspace({ organizationId }: { organizationId: string }) 
   useEffect(() => {
     vaultRegion.current?.closest('.workspace-main')?.scrollTo({ top: 0 })
   }, [folderId, inTrash])
+  const [marked, setMarked] = useState<string[]>([])
   const [lastLocation, setLastLocation] = useState(location.href)
   if (lastLocation !== location.href) {
     setLastLocation(location.href)
+    setMarked([])
     setDialog(null)
     setTrashEntries(null)
     if (new URL(lastLocation).searchParams.get('folder') !== folderId || inTrash) {
@@ -599,6 +606,8 @@ function PasswordVaultWorkspace({ organizationId }: { organizationId: string }) 
       openWorkspacePanel('password', next.id)
     } else setDialog(next)
   }
+  const selectable = entries.filter(e => canWrite('passwords', e.id)).map(e => e.id)
+  const markedIds = selectable.filter(id => marked.includes(id))
   const showMove = (item: VaultItem) => show({ kind: 'move', item })
   const goTo = (id: string | null) => {
     updateWorkspaceParams({ org: organizationId, folder: id, trash: null, password: null })
@@ -793,11 +802,11 @@ function PasswordVaultWorkspace({ organizationId }: { organizationId: string }) 
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <label className="relative min-w-0 flex-1 sm:w-56">
             <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-            <input type="search" value={query} onChange={event => setQuery(event.target.value)} aria-label={tr('Search passwords')}
+            <input type="search" value={query} onChange={event => { setMarked([]); setQuery(event.target.value) }} aria-label={tr('Search passwords')}
               placeholder={tr('Search passwords')} className={passwordInput + ' pl-8'} />
           </label>
           <select aria-label={tr('Category')} className="min-h-9 min-w-0 max-w-40 rounded-lg border border-edge-default bg-navy-800 px-2 text-xs"
-            value={activeCategory} onChange={event => setCategory(event.target.value)}>
+            value={activeCategory} onChange={event => { setMarked([]); setCategory(event.target.value) }}>
             <option value="">{tr('All categories')}</option>
             {categories.map(value => <option key={value} value={value}>{tr(value)}</option>)}
           </select>
@@ -826,9 +835,23 @@ function PasswordVaultWorkspace({ organizationId }: { organizationId: string }) 
           </ul>
         </section>}
         {entries.length > 0 && <section>
-          <h2 className="mb-2 text-sm font-semibold">{tr('Passwords')}</h2>
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <h2 className="text-sm font-semibold">{tr('Passwords')}</h2>
+            {!!selectable.length && <label className="flex items-center gap-2 text-xs text-ink-secondary">
+              <input type="checkbox" className="size-4 accent-blue-500" checked={markedIds.length === selectable.length}
+                onChange={e => setMarked(e.target.checked ? selectable : [])} />{tr('Select all')}
+            </label>}
+            {!!markedIds.length && <>
+              <button type="button" className="text-xs text-ink-secondary hover:underline" data-context-clear-native="" onClick={() => setMarked([])}>{tr('Clear selection')}</button>
+              <button type="button" data-context-bulk-action="passwords" data-context-bulk-count={markedIds.length}
+                data-context-action={tr('Move selected passwords to trash')} disabled={busy}
+                className="ml-auto rounded-lg border border-red-500/30 px-3 py-2 text-xs text-red-400 hover:bg-red-500/10"
+                onClick={() => show({ kind: 'bulkTrash', ids: markedIds })}>{tr('Move selected passwords to trash')} ({markedIds.length})</button>
+            </>}
+          </div>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-            {entries.map(entry => <PasswordTile key={entry.id} entry={entry} path={term ? folderTrail(byId, entry.folderId)
+            {entries.map(entry => <PasswordTile key={entry.id} entry={entry} checked={markedIds.includes(entry.id)}
+              toggle={() => setMarked(markedIds.includes(entry.id) ? markedIds.filter(id => id !== entry.id) : [...markedIds, entry.id])} path={term ? folderTrail(byId, entry.folderId)
               .map(folder => folder.name).join(' / ') || tr('Vault root') : undefined}
               onOpen={() => show({ kind: 'details', id: entry.id })}
               onEdit={() => show({ kind: 'edit', id: entry.id })}
@@ -868,6 +891,21 @@ function PasswordVaultWorkspace({ organizationId }: { organizationId: string }) 
     {dialog?.kind === 'edit' && selected && canWrite('passwords', selected.id) &&
       <PasswordForm initial={selected} folders={folders} allowFolderChange={writable} onClose={() => show({ kind: 'details', id: selected.id })}
         onSave={async data => { await updatePassword({ ...selected, ...data }); show({ kind: 'details', id: selected.id }) }} />}
+    {dialog?.kind === 'bulkTrash' && <PasswordDialog title={tr('Move selected passwords to trash')} busy={busy} onClose={() => show(null)} footer={<>
+      <button className={passwordDialogButton} disabled={busy} onClick={() => show(null)}>{tr('Cancel')}</button>
+      <button className={passwordDialogPrimary} disabled={busy || dialog.ids.length > 1000} onClick={() => void submit(async () => {
+        await passwordsApi.trashMany(organizationId, dialog.ids)
+        setMarked([])
+        await reloadPasswords()
+      }, 'Failed to delete password')}>{tr('Move to trash')}</button>
+    </>}>
+      <p>{tr('Move {{count}} passwords to trash? You can restore them for 7 days.', { count: dialog.ids.length })}</p>
+      <ul className="my-3 max-h-48 list-inside list-disc overflow-auto text-sm text-ink-secondary">
+        {passwords.filter(p => dialog.ids.includes(p.id)).map(p => <li key={p.id} className="wrap-anywhere">{p.name}</li>)}
+      </ul>
+      {dialog.ids.length > 1000 && <p role="alert">{tr('Select at most 1000 passwords.')}</p>}
+      {dialogError && <p role="alert" className="text-red-400">{tr(dialogError)}</p>}
+    </PasswordDialog>}
     {dialog?.kind === 'deletePassword' && selected && canWrite('passwords', selected.id) &&
       <PasswordDialog title={tr('Move to trash')} busy={busy} onClose={() => show(null)} footer={<>
         <button type="button" className={passwordDialogButton} disabled={busy} onClick={() => show(null)}>{tr('Cancel')}</button>

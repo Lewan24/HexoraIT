@@ -120,7 +120,8 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
             </Field>
             <Field label={tr("Status")}>
               <select value={form.status} onChange={e => set('status', e.target.value)} className={input()} disabled={submitting}>
-                {ASSET_STATUSES.map(s => <option key={s} value={s}>{tr(s)}</option>)}
+                {form.status === 'unknown' && <option value="unknown" disabled>{tr('asset-status-unknown')}</option>}
+                {ASSET_STATUSES.map(s => <option key={s} value={s}>{tr('asset-status-' + s)}</option>)}
               </select>
             </Field>
           </div>

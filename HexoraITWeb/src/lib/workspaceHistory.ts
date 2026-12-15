@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 export const workspaceViews = [
   'home', 'audit-studio', 'audits', 'organization-documentation', 'organization-customization', 'dashboard',
-  'assets', 'asset-detail', 'passwords', 'files', 'networks', 'licenses', 'contacts', 'contracts', 'operations',
+  'assets', 'inventory', 'asset-detail', 'passwords', 'files', 'networks', 'licenses', 'contacts', 'contracts', 'operations',
   'plans', 'incidents', 'knowledge', 'tasks', 'settings', 'groups', 'warranty', 'diagram', 'adminpanel',
   'private-notes', 'reports', 'help',
 ] as const
