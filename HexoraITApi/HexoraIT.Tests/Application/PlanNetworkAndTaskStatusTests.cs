@@ -14,6 +14,31 @@ public sealed class PlanNetworkAndTaskStatusTests : IDisposable
     private static CreatePlanDto Plan(List<Guid>? networks = null) => new("Network upgrade", "Details", Priority.Medium, PlanStatus.Planned, new(2026, 12, 1), [], [], 100, networks);
 
     [Fact]
+    public async Task PlansWarrantiesAndIpEntriesKeepDevicesUntilDetached()
+    {
+        var (_, org) = fixture.SeedUserWithOrg();
+        var device = new Asset { OrganizationId = org.Id, Name = "Printer", Type = AssetType.Printer };
+        var subnet = new Subnet { OrganizationId = org.Id, Name = "LAN", Cidr = "10.0.0.0/24" };
+        var ip = new IPEntry { SubnetId = subnet.Id, Ip = "10.0.0.1", AssetId = device.Id };
+        var warranty = new WarrantyItem { OrganizationId = org.Id, Name = "Printer", AssetId = device.Id };
+        fixture.Db.AddRange(device, subnet, ip, warranty);
+        await fixture.Db.SaveChangesAsync();
+        var assets = new AssetService(fixture.Db, fixture.Mapper, fixture.UserContext);
+        (await assets.DeleteAsync(device.Id)).StatusCode.Should().Be(409);
+        warranty.AssetId = null;
+        await fixture.Db.SaveChangesAsync();
+        (await assets.DeleteAsync(device.Id)).StatusCode.Should().Be(409);
+        ip.AssetId = null;
+        await fixture.Db.SaveChangesAsync();
+        (await Plans().CreateAsync(org.Id, Plan() with { AssetIds = [device.Id, device.Id] })).StatusCode.Should().Be(400);
+        var plan = (PlanDto)(await Plans().CreateAsync(org.Id, Plan() with { AssetIds = [device.Id] })).Value!;
+        plan.AssetIds.Should().Equal(device.Id);
+        (await assets.DeleteAsync(device.Id)).StatusCode.Should().Be(409);
+        (await Plans().DeleteAsync(plan.Id)).StatusCode.Should().Be(204);
+        (await assets.DeleteAsync(device.Id)).StatusCode.Should().Be(204);
+    }
+
+    [Fact]
     public async Task TaskLinksRespectOrganizationAndSurviveProjectStatusAndLegacyUpdates()
     {
         var (_, org) = fixture.SeedUserWithOrg();

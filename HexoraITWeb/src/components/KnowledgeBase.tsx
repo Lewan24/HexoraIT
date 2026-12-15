@@ -1,3 +1,5 @@
+import AssetPicker from './AssetPicker'
+import LinkedAsset from './LinkedAsset'
 import { BookOpen, Ellipsis, Loader2, Plus, Search, Star, X } from 'lucide-react'
 import { useEffect, useRef, useState, Fragment, type FormEvent } from 'react'
 import type { KnowledgeArticle } from '../api/types'
@@ -31,7 +33,8 @@ function ArticleTags({ tags }: { tags: string[] }) {
   </ul>
 }
 
-function ArticleDialog({ article, startEditing, writable, close, save, remove, onEditing }: {
+export function ArticleDialog({ initialAssetId, article, startEditing, writable, close, save, remove, onEditing }: {
+  initialAssetId?: string
   article?: KnowledgeArticle
   startEditing: boolean
   writable: boolean
@@ -40,6 +43,10 @@ function ArticleDialog({ article, startEditing, writable, close, save, remove, o
   remove?: () => Promise<void>
   onEditing?: (editing: boolean) => void
 }) {
+  const { assets, canRead } = useApp()
+  const initialIds = article?.assetIds ?? (initialAssetId ? [initialAssetId] : [])
+  const [assetIds, setAssetIds] = useState(initialIds)
+  const linked = assets.filter(a => article?.assetIds?.includes(a.id) && canRead('assets', a.id))
   const dialog = useDialogFocus()
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>(startEditing ? 'edit' : 'view')
   const [draft, setDraft] = useState(() => ({
@@ -54,6 +61,7 @@ function ArticleDialog({ article, startEditing, writable, close, save, remove, o
   const titleField = useRef<HTMLInputElement>(null)
   const editing = mode === 'edit' && writable
   const dirty = editing && (
+    assetIds.length !== initialIds.length || assetIds.some(id => !initialIds.includes(id)) ||
     draft.title !== (article?.title ?? '') ||
     draft.category !== (article?.category ?? '') ||
     draft.content !== (article?.content ?? '') ||
@@ -79,6 +87,7 @@ function ArticleDialog({ article, startEditing, writable, close, save, remove, o
   const cancelEdit = () => {
     if (!mayDiscard()) return
     if (!article) { close(); return }
+    setAssetIds(initialIds)
     setDraft({ title: article.title, category: article.category, content: article.content, tags: article.tags.join(', ') })
     setError('')
     setMode('view')
@@ -104,7 +113,7 @@ function ArticleDialog({ article, startEditing, writable, close, save, remove, o
       return
     }
     void run(async () => {
-      await save({ title: title.trim(), category: category.trim(), content, tags, starred: article?.starred ?? false })
+      await save({ title: title.trim(), category: category.trim(), content, tags, assetIds, starred: article?.starred ?? false })
       if (article) {
         setMode('view')
         onEditing?.(false)
@@ -149,7 +158,11 @@ function ArticleDialog({ article, startEditing, writable, close, save, remove, o
             <input disabled={busy} value={draft.tags} maxLength={10099} className={inputClass}
               onChange={event => setDraft({ ...draft, tags: event.target.value })} />
           </label>
+          <AssetPicker assetIds={assetIds} setAssetIds={setAssetIds} busy={busy} />
         </form> : article && <div className="space-y-4 break-words">
+          {linked.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label={tr('Linked Assets')}>
+            {linked.map(asset => <LinkedAsset key={asset.id} asset={asset} />)}
+          </div>}
           {article.content ? <div>{renderMarkdown(article.content)}</div> : <p className="text-sm text-ink-muted">{tr('No article content.')}</p>}
           {article.tags.length > 0 && <ArticleTags tags={article.tags} />}
         </div>}

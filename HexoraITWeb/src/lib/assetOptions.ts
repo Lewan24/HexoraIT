@@ -1,4 +1,9 @@
-import type { AssetType, AssetStatus } from '../api/types'
-export const ASSET_TYPES: AssetType[] = ['Server', 'Workstation', 'Network', 'Storage', 'AP', 'Printer', 'Phone', 'Camera', 'Recorder']
+import type { AssetStatus } from '../api/types'
+export const ASSET_TYPES = [
+  'Server', 'VirtualMachine', 'Workstation', 'Laptop', 'Tablet', 'Monitor', 'Phone',
+  'Network', 'Switch', 'Router', 'Firewall', 'AP', 'Storage', 'UPS',
+  'Printer', 'CashRegister', 'PaymentTerminal', 'BarcodeScanner', 'Camera', 'Recorder',
+] as const
 export const ASSET_STATUSES: AssetStatus[] = ['online', 'offline', 'maintenance', 'unknown']
 
+export const CRITICALITIES = ['Unspecified', 'Low', 'Medium', 'High', 'Critical'] as const

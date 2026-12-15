@@ -21,7 +21,7 @@ const oldArticle = {
   starred: true,
 }
 
-function workspace({ selectedId = null, writable = false } = {}) {
+function workspace({ selectedId = null, writable = false, assetIds } = {}) {
   const icon = () => null
   const context = vm.createContext({
     React,
@@ -31,7 +31,9 @@ function workspace({ selectedId = null, writable = false } = {}) {
     tr: key => key,
     locale: () => 'en-US',
     useLocale() {},
-    useApp: () => ({ knowledgeArticles: [oldArticle], canWrite: () => writable }),
+    useApp: () => ({ knowledgeArticles: [{ ...oldArticle, assetIds }],
+      assets: [{ id: 'a', name: 'Visible switch' }, { id: 'b', name: 'Restricted switch' }],
+      canRead: (_, id) => id === 'a', canWrite: () => writable }),
     useWorkspaceRecord: () => ({ selectedId }),
     useContextActions: () => () => {},
     useDialogFocus: React.useRef,
@@ -39,6 +41,7 @@ function workspace({ selectedId = null, writable = false } = {}) {
     ContextCommand: icon,
     ContextDelete: icon,
     RecordIndex: icon,
+    LinkedAsset: ({ asset }) => asset.name,
     BookOpen: icon,
     Ellipsis: icon,
     Loader2: icon,
@@ -71,4 +74,11 @@ test('an existing article URL opens the full dialog and permissions gate editing
   const writer = workspace({ selectedId: oldArticle.id, writable: true })
   assert.match(writer, />Edit<\/button>/)
   assert.match(writer, />Delete<\/button>/)
+})
+
+test('article preview lists only readable devices linked by ID', () => {
+  const markup = workspace({ selectedId: oldArticle.id, assetIds: ['a', 'b'] })
+  assert.match(markup, /Visible switch/)
+  assert.doesNotMatch(markup, /Restricted switch/)
+  assert.doesNotMatch(workspace({ selectedId: oldArticle.id }), /Visible switch/)
 })

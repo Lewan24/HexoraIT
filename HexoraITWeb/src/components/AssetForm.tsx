@@ -2,7 +2,7 @@ import { tr, useLocale } from '../i18n'
 import { useState, useEffect, useRef } from 'react'
 import { X, Star, Loader2 } from 'lucide-react'
 import type { Asset, AssetType, AssetStatus } from '../api/types'
-import { ASSET_TYPES, ASSET_STATUSES } from '../lib/assetOptions'
+import { ASSET_TYPES, ASSET_STATUSES, CRITICALITIES } from '../lib/assetOptions'
 
 interface AssetFormProps {
   initial?: Asset
@@ -18,6 +18,8 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
     status: initial?.status ?? 'online' as AssetStatus,
     location: initial?.location ?? '',
     owner: initial?.owner ?? '',
+    technicalOwner: initial?.technicalOwner ?? '',
+    criticality: initial?.criticality ?? 'Unspecified',
     ip: initial?.ip ?? '',
     serial: initial?.serial ?? '',
     notes: initial?.notes ?? '',
@@ -99,7 +101,7 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
 
         {/* Body */}
         <div className="px-6 py-5 space-y-4 max-h-[60vh] overflow-y-auto">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tr("Asset Name *")} error={errors.name}>
               <input ref={firstRef} value={form.name} onChange={e => set('name', e.target.value)}
                 placeholder={tr("e.g. SRV-PROD-03")} maxLength={200} className={input(errors.name)} disabled={submitting} />
@@ -110,7 +112,7 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
             </Field>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tr("Type")}>
               <select value={form.type} onChange={e => set('type', e.target.value)} className={input()} disabled={submitting}>
                 {ASSET_TYPES.map(t => <option key={t} value={t}>{tr(t)}</option>)}
@@ -123,7 +125,7 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
             </Field>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tr("Location *")} error={errors.location}>
               <input value={form.location} onChange={e => set('location', e.target.value)}
                 placeholder={tr("e.g. DC-RACK-A1")} maxLength={500} className={input(errors.location)} disabled={submitting} />
@@ -131,6 +133,18 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
             <Field label={tr("Owner *")} error={errors.owner}>
               <input value={form.owner} onChange={e => set('owner', e.target.value)}
                 placeholder={tr("e.g. John Doe")} maxLength={200} className={input(errors.owner)} disabled={submitting} />
+            </Field>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label={tr('Technical owner')}>
+              <input aria-label={tr('Technical owner')} value={form.technicalOwner} disabled={submitting} maxLength={200}
+                placeholder={tr('Person or team')} onChange={e => set('technicalOwner', e.target.value)} className={input()} />
+            </Field>
+            <Field label={tr('Criticality')}>
+              <select aria-label={tr('Criticality')} value={form.criticality} onChange={e => set('criticality', e.target.value)} className={input()} disabled={submitting}>
+                {CRITICALITIES.map(level => <option key={level} value={level}>{tr('criticality-' + level)}</option>)}
+              </select>
             </Field>
           </div>
 

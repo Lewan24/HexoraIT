@@ -34,7 +34,8 @@ public static class ArchiveSchema
 
     public static readonly ArchiveEntity[] Entities =
     [
-        Entity<Asset>("assets", "SortIndex Name Type Status Location Owner Ip UpdatedAt Starred Tags Notes Serial"),
+        Entity<Asset>("assets", "SortIndex Name Type Status Location Owner Ip UpdatedAt Starred Tags Notes Serial TechnicalOwner Criticality"),
+        Entity<AssetRelation>("asset-relations", "SourceId TargetId Kind"),
         Entity<Subnet>("networks", "SortIndex Name Cidr Vlan Type Gateway Dns Description DhcpStart DhcpEnd"),
         Entity<IPEntry>("ip-entries", "SortIndex SubnetId Ip Label Status AssetId PlainText Notes IsAutoManaged"),
         Entity<PasswordEntry>("passwords", "SortIndex Name Username Category Tags UpdatedAt Strength Starred Notes FolderId"),
@@ -42,7 +43,7 @@ public static class ArchiveSchema
         Entity<License>("licenses", "SortIndex Name Vendor Category Type Seats SeatsUsed PurchaseDate ExpiryDate Cost Currency LicenseKey Notes Starred Status"),
         Entity<Contact>("contacts", "SortIndex Name Company Role Phone Email Description Tags Starred"),
         Entity<Contract>("contracts", "SortIndex Name Vendor Category StartDate EndDate Value Currency AutoRenew Notes Starred Status DocumentName DocumentMimeType DocumentSize"),
-        Entity<KnowledgeArticle>("knowledge", "SortIndex Title Category Content Tags UpdatedAt Starred"),
+        Entity<KnowledgeArticle>("knowledge", "SortIndex Title Category Content Tags UpdatedAt Starred AssetIds"),
         Entity<Project>("projects", "SortIndex Name Description Color CreatedAt"),
         Entity<WorkTask>("tasks", "SortIndex Title Description Priority Status Assignee DueDate Tags CreatedAt ProjectId AssetIds"),
         Entity<Plan>("plans", "SortIndex Title Description Priority Status TargetDate Tags AssetIds SubnetIds EstimatedCost CreatedAt"),
@@ -50,7 +51,7 @@ public static class ArchiveSchema
         Entity<Group>("groups", "SortIndex Name Type Description Purpose Members LinkedAssets Tags CreatedAt"),
         Entity<WarrantyItem>("warranty", "SortIndex Name Vendor SerialNumber PurchaseDate WarrantyEndDate WarrantyType ContactName ContactPhone ContactEmail Notes AssetId Starred Status DocumentName DocumentMimeType DocumentSize"),
         Entity<FileFolder>("folders", "SortIndex Name ParentFolderId CreatedAt"),
-        Entity<StoredFile>("files", "SortIndex Name MimeType Size FolderId UploadedAt"),
+        Entity<StoredFile>("files", "SortIndex Name MimeType Size FolderId UploadedAt AssetIds"),
         Entity<DiagramNode>("diagram-nodes", "SortIndex DeviceType Label Ip AssetId X Y Color"),
         Entity<DiagramEdge>("diagram-edges", "SourceNodeId TargetNodeId Label ConnectionType")
     ];

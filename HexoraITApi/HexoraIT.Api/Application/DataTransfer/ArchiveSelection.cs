@@ -45,6 +45,7 @@ internal static class ArchiveSelection
         foreach (var section in sections)
             switch (section)
             {
+                case "assets": await Load("assets"); await Load("asset-relations"); break;
                 case "networks": await Load("networks"); await Load("ip-entries"); break;
                 case "diagram": await Load("diagram-nodes"); await Load("diagram-edges"); break;
                 case "passwords": await Load("password-folders"); await Load("passwords"); break;
@@ -64,15 +65,16 @@ internal static class ArchiveSelection
             foreach (var record in selected.Values)
                 switch (record.Entity)
                 {
+                    case AssetRelation link: Need("assets", link.SourceId); Need("assets", link.TargetId); break;
                     case IPEntry ip: Need("networks", ip.SubnetId); Need("assets", ip.AssetId); break;
                     case IAssetLinks linked:
                         if (linked is WorkTask task) Need("projects", task.ProjectId);
+                        if (linked is Plan plan) foreach (var id in plan.SubnetIds) Need("networks", id);
+                        if (linked is StoredFile file) Need("folders", file.FolderId);
                         foreach (var id in linked.AssetIds) Need("assets", id);
                         break;
-                    case Plan plan: foreach (var id in plan.AssetIds) Need("assets", id); foreach (var id in plan.SubnetIds) Need("networks", id); break;
                     case Group group: foreach (var id in group.LinkedAssets) Need("assets", id); break;
                     case WarrantyItem warranty: Need("assets", warranty.AssetId); break;
-                    case StoredFile file: Need("folders", file.FolderId); break;
                     case FileFolder folder: Need("folders", folder.ParentFolderId); break;
                     case DiagramNode node: Need("assets", node.AssetId); break;
                     case DiagramEdge edge: Need("diagram-nodes", edge.SourceNodeId); Need("diagram-nodes", edge.TargetNodeId); break;

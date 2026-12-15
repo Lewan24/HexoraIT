@@ -46,6 +46,27 @@ public static class AssetEndpoints
             .Produces(StatusCodes.Status403Forbidden)
             .Produces(StatusCodes.Status404NotFound);
 
+        group.MapGet("/{id:guid}/history", async (Guid id, int? page, IAssetService service, HttpResponse response, CancellationToken token) =>
+        {
+            response.Headers.CacheControl = "no-store";
+            return (await service.GetHistoryAsync(id, page ?? 1, token)).ToHttpResult();
+        }).Produces<AssetHistoryPage>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status404NotFound);
+
+        group.MapGet("/{id:guid}/relations", async (Guid id, IAssetService service, CancellationToken token) =>
+            (await service.GetRelationsAsync(id, token)).ToHttpResult())
+            .Produces<List<AssetRelationDto>>().Produces(StatusCodes.Status404NotFound);
+
+        group.MapPost("/{id:guid}/relations", async (Guid id, CreateAssetRelationDto dto, IAssetService service, CancellationToken token) =>
+            (await service.AddRelationAsync(id, dto, token)).ToHttpResult())
+            .AddEndpointFilter<DataAnnotationsValidationFilter<CreateAssetRelationDto>>()
+            .Produces<AssetRelationDto>(StatusCodes.Status201Created).ProducesValidationProblem()
+            .Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status403Forbidden)
+            .Produces(StatusCodes.Status404NotFound).Produces(StatusCodes.Status409Conflict);
+
+        group.MapDelete("/{id:guid}/relations/{relationId:guid}", async (Guid id, Guid relationId, IAssetService service, CancellationToken token) =>
+            (await service.RemoveRelationAsync(id, relationId, token)).ToHttpResult())
+            .Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
+
         return endpoints;
     }
 

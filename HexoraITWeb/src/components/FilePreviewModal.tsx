@@ -1,3 +1,4 @@
+import { downloadStoredFile } from '../lib/downloadStoredFile'
 import { buildSpreadsheetPreview, MAX_PREVIEW_CELLS, type SpreadsheetPreview } from '../lib/spreadsheetPreview'
 import { tr, useLocale, locale } from '../i18n'
 import { useEffect, useRef, useState } from 'react'
@@ -260,13 +261,7 @@ export default function FilePreviewModal({ file, onClose, canEdit, onSaved }: Pr
 
   const download = async () => {
     try {
-      const blob = await filesApi.downloadFile(file.id)
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = file.name
-      a.click()
-      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      await downloadStoredFile(file)
     } catch {
       setError(true)
     }

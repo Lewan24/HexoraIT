@@ -1,3 +1,8 @@
+import AssetHistory from './AssetHistory'
+import AssetIcon from './AssetIcon'
+import AssetRelations from './AssetRelations'
+import { AssetFiles } from './FileAssetLinks'
+import { ArticleDialog } from './KnowledgeBase'
 import { contextItem } from './ui/contextItems'
 import { TaskModal } from './Tasks'
 import { IncidentModal } from './IncidentLog'
@@ -5,33 +10,32 @@ import AssetForm from './AssetForm'
 import Operations from './Operations'
 import { tr, useLocale } from '../i18n'
 import { useState } from 'react'
-import { ArrowLeft, Edit2, Star, ArrowUpRight, Server, MapPin, User, Clock, HardDrive, Network, Tag, FileText, Link2, Trash2, X, Loader2 } from 'lucide-react'
+import { Paperclip, ArrowLeft, Edit2, Star, ArrowUpRight, Server, MapPin, User, Clock, Network, Tag, FileText, Link2, Trash2, X, Loader2 } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import type { NavigateWorkspace } from '../App'
 import { updateWorkspaceParams, useWorkspaceParam } from '../lib/workspaceHistory'
 
 interface Props { assetId: string | null; navigate: NavigateWorkspace }
-type Tab = 'overview' | 'related' | 'changes'
-
-const TYPE_ICONS: Record<string, React.ReactNode> = {
-  Server: <Server size={16} className="text-blue-400" />,
-  Workstation: <Server size={16} className="text-cyan-400" />,
-  Network: <Network size={16} className="text-green-400" />,
-  Storage: <HardDrive size={16} className="text-orange-400" />,
-}
+type Tab = 'overview' | 'history' | 'relations' | 'related' | 'documentation' | 'files' | 'changes'
 
 export default function AssetDetails({ assetId, navigate }: Props) {
   useLocale()
-  const { assets, isLoading, updateAsset, deleteAsset, toggleStarAsset, canWrite, canRead,
-    plans, warrantyItems, incidents, addIncident, tasks, addTask, projects, failedResources } = useApp()
-  const [creating, setCreating] = useState<'tasks' | 'incidents' | null>(null)
+  const { currentOrg, assets, isLoading, updateAsset, deleteAsset, toggleStarAsset, canWrite, canRead,
+    knowledgeArticles, addKnowledge, plans, warrantyItems, incidents, addIncident, tasks, addTask, projects, failedResources } = useApp()
+  const [creating, setCreating] = useState<'tasks' | 'incidents' | 'knowledge' | null>(null)
   const asset = assets.find(a => a.id === assetId)
   const [editing, setEditing] = useState(false)
   const [section] = useWorkspaceParam('section')
   const modules = ['plans', 'warranty', 'incidents', 'tasks'].filter(key => canRead(key))
   const showRelated = modules.length > 0
+  const showFiles = canRead('files')
+  const showDocumentation = canRead('knowledge')
   const showChanges = canRead('operations')
   const tab: Tab = section === 'related' && showRelated ? 'related'
+    : section === 'history' ? 'history'
+    : section === 'relations' ? 'relations'
+    : section === 'files' && showFiles ? 'files'
+    : section === 'documentation' && showDocumentation ? 'documentation'
     : section === 'changes' && showChanges ? 'changes' : 'overview'
   const [editNotes, setEditNotes] = useState(false)
   const [notes, setNotes] = useState('')
@@ -79,7 +83,11 @@ export default function AssetDetails({ assetId, navigate }: Props) {
   }
   const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Overview', icon: <Server size={13} /> },
+    { id: 'relations', label: 'Dependencies', icon: <Network size={13} /> },
     ...(showRelated ? [{ id: 'related' as const, label: 'Related Items', icon: <Link2 size={13} /> }] : []),
+    ...(showDocumentation ? [{ id: 'documentation' as const, label: 'Documentation', icon: <FileText size={13} /> }] : []),
+    ...(showFiles ? [{ id: 'files' as const, label: 'Files', icon: <Paperclip size={13} /> }] : []),
+    { id: 'history', label: 'History', icon: <Clock size={13} /> },
     ...(showChanges ? [{ id: 'changes' as const, label: 'Related Changes', icon: <FileText size={13} /> }] : []),
   ]
 
@@ -93,7 +101,12 @@ export default function AssetDetails({ assetId, navigate }: Props) {
     ...warrantyItems.filter(w => w.assetId === asset.id && canRead('warranty', w.id))
       .map(w => ({ view: 'warranty' as const, id: w.id, label: tr('Warranty'), title: w.name })),
   ]
-  const incomplete = failedResources.some(key => modules.includes(key))
+  const documentation = tab === 'documentation'
+  const items = documentation ? knowledgeArticles
+    .filter(a => a.assetIds?.includes(asset.id) && canRead('knowledge', a.id))
+    .map(a => ({ view: 'knowledge' as const, id: a.id, label: a.category || tr('Knowledge Base'), title: a.title }))
+    : related
+  const incomplete = documentation ? failedResources.includes('knowledge') : failedResources.some(key => modules.includes(key))
 
   return (
     <div>
@@ -108,7 +121,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
       <div {...contextItem("assets", asset.id, asset.name)} className="flex flex-wrap gap-3 items-start justify-between mb-6">
         <div className="flex min-w-0 [overflow-wrap:anywhere] items-start gap-4">
           <div className="w-12 h-12 rounded-xl bg-navy-700 border border-edge-default flex items-center justify-center flex-shrink-0">
-            {TYPE_ICONS[asset.type] ?? <Server size={22} className="text-blue-400" />}
+            <AssetIcon type={asset.type} size={22} />
           </div>
           <div>
             <div className="flex items-center gap-2.5 flex-wrap">
@@ -149,6 +162,9 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           </button>
         ))}
       </div>
+      {tab === 'history' && <AssetHistory key={asset.id} assetId={asset.id} />}
+      {tab === 'relations' && <AssetRelations key={asset.id} asset={asset} navigate={navigate} />}
+      {tab === 'files' && currentOrg && <AssetFiles key={currentOrg.id + asset.id} orgId={currentOrg.id} assetId={asset.id} />}
       {tab === 'changes' && <Operations assetId={asset.id} />}
       {tab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -157,6 +173,8 @@ export default function AssetDetails({ assetId, navigate }: Props) {
             <InfoCard title={tr("General Information")} icon={<Server size={14} className="text-blue-400" />}>
               <InfoRow icon={<MapPin size={12} />} label={tr("Location")} value={asset.location} />
               <InfoRow icon={<User size={12} />} label={tr("Owner")} value={asset.owner} />
+              <InfoRow icon={<User size={12} />} label={tr('Technical owner')} value={asset.technicalOwner || '—'} />
+              <InfoRow icon={<Tag size={12} />} label={tr('Criticality')} value={tr('criticality-' + (asset.criticality ?? 'Unspecified'))} />
               {asset.serial && <InfoRow icon={<Tag size={12} />} label={tr("Serial")} value={asset.serial} mono />}
               <InfoRow icon={<Clock size={12} />} label={tr("Last Updated")} value={asset.updatedAt} />
             </InfoCard>
@@ -221,28 +239,32 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           </div>
         </div>
       )}
-      {tab === 'related' && (
+      {(tab === 'related' || documentation) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div className="col-span-full flex flex-wrap gap-2 empty:hidden">
-            {(['tasks', 'incidents'] as const).map(key => canWrite(key) && (
+            {(documentation ? ['knowledge'] as const : ['tasks', 'incidents'] as const).map(key => canWrite(key) && (
               <button key={key} type="button" onClick={() => setCreating(key)}
                 className="min-h-11 rounded-lg border border-blue-500/40 bg-blue-500/10 px-4 text-sm font-medium text-ink-link hover:bg-blue-500/20">
-                + {tr(key === 'tasks' ? 'Add Task' : 'Log Incident')}
+                + {tr(key === 'knowledge' ? 'New Article' : key === 'tasks' ? 'Add Task' : 'Log Incident')}
               </button>
             ))}
           </div>
           {incomplete && <p role="alert" className="col-span-full text-sm text-amber-400">{tr("Failed to load organization data")}</p>}
-          {!incomplete && !related.length && <p role="status" className="col-span-full text-sm text-ink-secondary">{tr("No records found.")}</p>}
-          {related.map(item => (
+          {!incomplete && !items.length && <p role="status" className="col-span-full text-sm text-ink-secondary">{tr("No records found.")}</p>}
+          {items.map(item => (
             <button key={item.view + item.id} onClick={() => navigate(item.view, item.id)}
               className="group min-w-0 rounded-xl border border-edge-default bg-navy-800 p-4 text-left transition-colors hover:border-blue-500/60 hover:bg-navy-700 focus-visible:outline-blue-400">
-              <span className="flex items-center justify-between text-xs text-ink-secondary">
+              <span className="flex items-center justify-between wrap-anywhere text-xs text-ink-secondary">
                 {item.label}<ArrowUpRight size={16} className="text-ink-link" />
               </span>
               <span className="mt-2 block text-sm font-medium text-ink-primary [overflow-wrap:anywhere] group-hover:text-ink-link">{item.title}</span>
             </button>
           ))}
         </div>
+      )}
+      {creating === 'knowledge' && documentation && canWrite('knowledge') && (
+        <ArticleDialog initialAssetId={asset.id} startEditing writable close={() => setCreating(null)}
+          save={async data => { await addKnowledge(data); setCreating(null) }} />
       )}
       {creating === 'incidents' && tab === 'related' && canWrite('incidents') && (
         <IncidentModal assetId={asset.id} onClose={() => setCreating(null)}

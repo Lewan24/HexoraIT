@@ -215,7 +215,7 @@ public sealed class DocumentationTests : IDisposable
         var (_, org) = fixture.SeedUserWithOrg();
         var subnet = new Subnet { OrganizationId = org.Id, Name = "Sieć biurowa", Cidr = "192.0.2.0/24", Vlan = 20,
             Gateway = "192.0.2.1", DhcpStart = "192.0.2.150", DhcpEnd = "192.0.2.200" };
-        var printer = new Asset { OrganizationId = org.Id, Name = "Drukarka", Status = AssetStatus.Offline, Ip = "192.0.2.11", Serial = "PRN-200" };
+        var printer = new Asset { OrganizationId = org.Id, Name = "Drukarka", TechnicalOwner = "IT", Criticality = AssetCriticality.High, Status = AssetStatus.Offline, Ip = "192.0.2.11", Serial = "PRN-200" };
         fixture.Db.AddRange(subnet,
             new Asset { OrganizationId = org.Id, Name = "Zapora", Status = AssetStatus.Online, Ip = "192.0.2.1", SortIndex = 1 },
             printer,
@@ -233,7 +233,7 @@ public sealed class DocumentationTests : IDisposable
         var sections = renderer.Snapshot!.Sections;
         sections[0].Records.Select(record => record.Title).Should().Equal("Zapora", "Archiwum", "Drukarka");
         sections[0].Records.SelectMany(record => record.Fields).Select(field => field.Label)
-            .Should().NotContain(["Status", "Updated", "Tags"]).And.Contain("Serial number");
+            .Should().NotContain(["Status", "Updated", "Tags"]).And.Contain(["Serial number", "Technical owner", "Criticality"]);
         var addresses = sections[1].Records.Single().Addresses!;
         addresses.Select(ip => ip.Ip).Should().Equal("192.0.2.2", "192.0.2.11", "192.0.2.100");
         addresses.Should().Contain(ip => ip.Ip == "192.0.2.11" && ip.Label == printer.Name);

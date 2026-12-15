@@ -97,6 +97,7 @@ Trasy pogrupowano według modułów. Parametry w nawiasach klamrowych trzeba zas
 | `PATCH` | `/api/files/folders/{id}/move` |
 | `POST` | `/api/files/upload` |
 | `PATCH`, `DELETE` | `/api/files/{id}` |
+| `PATCH` | `/api/files/{id}/assets` |
 | `GET` | `/api/files/{id}/content` |
 | `GET` | `/api/files/{id}/download` |
 | `PATCH` | `/api/files/{id}/move` |
@@ -121,6 +122,9 @@ Trasy pogrupowano według modułów. Parametry w nawiasach klamrowych trzeba zas
 | `GET`, `POST` | `/api/assets` |
 | `GET`, `PUT`, `DELETE` | `/api/assets/{id}` |
 | `PATCH` | `/api/assets/{id}/star` |
+| `GET` | `/api/assets/{id}/history` |
+| `GET`, `POST` | `/api/assets/{id}/relations` |
+| `DELETE` | `/api/assets/{id}/relations/{relationId}` |
 | `GET`, `PUT` | `/api/diagram` |
 | `GET`, `POST` | `/api/groups` |
 | `GET`, `PUT`, `DELETE` | `/api/groups/{id}` |
@@ -155,11 +159,37 @@ Trasy pogrupowano według modułów. Parametry w nawiasach klamrowych trzeba zas
 | `GET`, `POST` | `/api/warranties/{id}/document` |
 | `PATCH` | `/api/warranties/{id}/star` |
 
+### Typ, odpowiedzialność i historia zasobu
+
+Do dotychczasowych typów dopisano `VirtualMachine`, `Laptop`, `CashRegister`, `PaymentTerminal`, `BarcodeScanner`, `Tablet`, `Monitor`, `Switch`, `Router`, `Firewall` i `UPS`. Numery dotychczasowych wartości pozostają bez zmian.
+
+Pole `owner` zachowuje wcześniejsze znaczenie. `technicalOwner` zawiera nazwę osoby lub zespołu do 200 znaków. `criticality` przyjmuje `Unspecified`, `Low`, `Medium`, `High` lub `Critical`. Przy aktualizacji pominięcie lub przekazanie `null` dla nowych pól zachowuje ich wartości. Aby je wyczyścić, wyślij pusty tekst i `Unspecified`.
+
+`GET /api/assets/{id}/history?page=1` zwraca do 50 zdarzeń od najnowszego. `hasMore` wskazuje kolejną stronę. `activitySince` wyznacza granicę retencji aktywności urządzenia. Historia zawiera autora, czas, nazwy pól (`changedFields`) i porównania (`changes`). Każde porównanie zawiera `field`, `oldValue` i `newValue`. Wartości są tekstem lub `null`, tagi są połączone przecinkiem. Dla notatek zwracana jest wyłącznie nazwa pola. Starsze wpisy mogą nie mieć porównań ani listy pól. Przy zmianie nazwy można wykorzystać wcześniej zapisane etykiety. Porównania podlegają retencji zdarzenia i nie trafiają do ogólnego eksportu dziennika aktywności. Dla obecnie powiązanych, dostępnych operacji IT uwzględniane są również zdarzenia z rejestru operacji, niezależnie od retencji aktywności organizacji. Odpowiedź nie zawiera opisów operacji, komentarzy ani treści rewizji.
+
+### Zależności między urządzeniami
+
+`GET /api/assets/{id}/relations` zwraca relacje przychodzące i wychodzące. Każda zawiera `id`, `sourceId`, `targetId` oraz `kind`. Użytkownik musi mieć odczyt obu urządzeń. Kierunek widoku wynika z porównania identyfikatora bieżącego urządzenia z `sourceId`.
+
+`POST` przyjmuje `targetId` i `kind` o wartości `runsOn`, `dependsOn` lub `connectsThrough`. Przy dodawaniu i odpinaniu `{id}` oznacza źródło, do którego wymagane jest prawo zapisu. Powiązanie z samym sobą, obcą organizacją lub niedostępnym celem zwraca HTTP 400. Powtórzenie tej samej relacji w tym samym kierunku zwraca HTTP 409. `DELETE` usuwa wyłącznie powiązanie.
+
+Każdy typ urządzenia może występować po dowolnej stronie zależności. Zapis relacji w `AssetRelation` jest wspólny dla obu kart. Zarchiwizowanie organizacji zachowuje powiązania. Po przywróceniu są ponownie dostępne.
+
+| Rekord | Źródło przypisania do zasobu |
+| --- | --- |
+| Plan, incydent, zadanie, artykuł i plik | Lista `AssetIds` w rekordzie |
+| Gwarancja lub wpis IP | Jedno opcjonalne `AssetId` w rekordzie |
+| Operacja IT | Główny zasób w `OperationRecord.AssetId` oraz odnośniki do dodatkowych zasobów w `OperationResourceLink`. Historia operacji zachowuje własne rewizje. |
+
+Pełny eksport oraz eksport sekcji zasobów zawierają sekcję `asset-relations`. Import starszego archiwum bez tej sekcji pozostawia listę zależności pustą. Jeżeli zasoby dołączono tylko jako wymagane przez inne sekcje, eksport nie rozszerza ich o kolejne urządzenia.
+
 ### Praca zespołu i operacje IT
 
-Zadanie i incydent mogą zawierać do 1000 różnych identyfikatorów w `assetIds`. API przyjmuje wyłącznie dostępne zasoby tej samej organizacji. Lista i szczegóły zwracają tylko widoczne powiązania. Przy aktualizacji pominięcie pola lub `null` zachowuje relacje, a `[]` odłącza wszystkie widoczne zasoby. Powiązania spoza uprawnień edytującego pozostają bez zmian. Pole tekstowe `affectedSystems` incydentu oraz przypisanie zadania do projektu działają niezależnie. Zmiana statusu zadania przez `PATCH` zachowuje przypisane zasoby.
+Zadanie, artykuł i incydent mogą zawierać do 1000 różnych identyfikatorów w `assetIds`. API przyjmuje wyłącznie dostępne zasoby tej samej organizacji. Lista i szczegóły zwracają tylko widoczne powiązania. Przy aktualizacji pominięcie pola lub `null` zachowuje relacje, a `[]` odłącza wszystkie widoczne zasoby. Powiązania spoza uprawnień edytującego pozostają bez zmian. Pole tekstowe `affectedSystems` incydentu oraz przypisanie zadania do projektu działają niezależnie. Zmiana statusu zadania przez `PATCH` zachowuje przypisane zasoby.
 
-Usunięcie zasobu przypisanego do zadania lub incydentu zwraca HTTP 409. Przed usunięciem należy odpiąć zasób od obu rodzajów wpisów. Przy imporcie archiwum identyfikatory są mapowane na zasoby organizacji docelowej. Starsze wpisy bez pola `AssetIds` otrzymują pustą listę.
+Dla plików `PATCH /api/files/{id}/assets` wymaga pola `assetIds`. `GET /api/files?organizationId={org}&assetId={id}` wyszukuje przypisane pliki niezależnie od folderu. Filtr wyklucza projekty sieciowe.
+
+Próba usunięcia zasobu z zależnościami lub przypisanego do zadania, incydentu, artykułu, pliku, planu, gwarancji lub wpisu IP zwraca HTTP 409. Przed usunięciem należy odpiąć te powiązania. Przy imporcie archiwum identyfikatory są mapowane na zasoby organizacji docelowej. Starsze wpisy bez pola `AssetIds` otrzymują pustą listę.
 
 | Metody | Ścieżka |
 | --- | --- |

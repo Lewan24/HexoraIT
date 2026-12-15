@@ -85,7 +85,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
     try {
       return await fn()
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : tr(failMessage)
+      const message = err instanceof ApiError ? (err.message === 'Asset is still in use.' ? tr(err.message) : err.message) : tr(failMessage)
       toast(message, 'error')
       throw err
     }

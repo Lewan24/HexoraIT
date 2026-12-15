@@ -46,7 +46,7 @@ export function buildSearchResults(data: SearchableData, query: string, translat
 
   push(
     data.assets
-      .filter(a => matches(q, a.name, a.ip, a.location, a.owner, a.serial))
+      .filter(a => matches(q, a.name, a.ip, a.location, a.owner, a.technicalOwner, a.serial))
       .map(a => ({
         id: `asset-${a.id}`, type: 'Asset', label: a.name,
         sub: `${translate(a.type)} · ${a.location}`, view: 'asset-detail' as View, targetId: a.id,

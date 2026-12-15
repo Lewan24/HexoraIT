@@ -62,6 +62,9 @@ namespace HexoraITApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Criticality")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Ip")
                         .IsRequired()
                         .HasColumnType("text");
@@ -102,6 +105,11 @@ namespace HexoraITApi.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("TechnicalOwner")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
                     b.Property<int>("Type")
                         .HasColumnType("integer");
 
@@ -119,6 +127,41 @@ namespace HexoraITApi.Migrations
                     b.HasIndex("OrganizationId", "Name");
 
                     b.ToTable("Assets");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetRelation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceId", "OrganizationId");
+
+                    b.HasIndex("TargetId", "OrganizationId");
+
+                    b.HasIndex("SourceId", "TargetId", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("AssetRelations", t =>
+                        {
+                            t.HasCheckConstraint("CK_AssetRelations_Distinct", "\"SourceId\" <> \"TargetId\"");
+                        });
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditActivityChain", b =>
@@ -1304,6 +1347,10 @@ namespace HexoraITApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AssetIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("Category")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1903,6 +1950,13 @@ namespace HexoraITApi.Migrations
                     b.Property<Guid>("ActorId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AssetChangesJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("ChangedFields")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<DateTime>("OccurredAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1928,6 +1982,8 @@ namespace HexoraITApi.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OrganizationId", "OccurredAt", "Id");
+
+                    b.HasIndex("OrganizationId", "ResourceId", "OccurredAt");
 
                     b.ToTable("OrganizationActivities");
                 });
@@ -2413,6 +2469,10 @@ namespace HexoraITApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AssetIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("BlobPath")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -2766,6 +2826,23 @@ namespace HexoraITApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetRelation", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId", "OrganizationId")
+                        .HasPrincipalKey("Id", "OrganizationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("HexoraITApi.Domain.Entities.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("TargetId", "OrganizationId")
+                        .HasPrincipalKey("Id", "OrganizationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditKey", b =>

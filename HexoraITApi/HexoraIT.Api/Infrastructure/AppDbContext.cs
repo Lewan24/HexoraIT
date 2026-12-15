@@ -129,6 +129,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<OrganizationAuditUpdate> OrganizationAuditUpdates => Set<OrganizationAuditUpdate>();
     public DbSet<OrganizationAuditAttachment> OrganizationAuditAttachments => Set<OrganizationAuditAttachment>();
     public DbSet<Organization> Organizations => Set<Organization>();
+    public DbSet<AssetRelation> AssetRelations => Set<AssetRelation>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<PasswordEntry> Passwords => Set<PasswordEntry>();
     public DbSet<PasswordFolder> PasswordFolders => Set<PasswordFolder>();
@@ -329,6 +330,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
             e.Property(a => a.Action).HasMaxLength(32);
             e.Property(a => a.Resource).HasMaxLength(64);
             e.Property(a => a.ResourceName).HasMaxLength(260);
+            e.Property(a => a.ChangedFields).HasMaxLength(256);
+            e.HasIndex(a => new { a.OrganizationId, a.ResourceId, a.OccurredAt });
             e.Property(a => a.PreviousName).HasMaxLength(260);
             e.HasOne<Organization>().WithMany().HasForeignKey(a => a.OrganizationId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(a => new { a.OrganizationId, a.OccurredAt, a.Id });
@@ -408,9 +411,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
 
         b.Entity<Asset>(e =>
         {
+            e.Property(a => a.TechnicalOwner).HasMaxLength(200);
             e.Property(a => a.Name).HasMaxLength(200).IsRequired();
             e.Property(a => a.Tags).HasJsonStringList();
             e.HasIndex(a => new { a.OrganizationId, a.Name });
+        });
+
+        b.Entity<AssetRelation>(e =>
+        {
+            e.Property(r => r.Kind).HasMaxLength(32);
+            e.HasIndex(r => new { r.SourceId, r.TargetId, r.Kind }).IsUnique();
+            e.HasOne<Asset>().WithMany().HasForeignKey(r => new { r.SourceId, r.OrganizationId })
+                .HasPrincipalKey(a => new { a.Id, a.OrganizationId }).OnDelete(DeleteBehavior.NoAction);
+            e.HasOne<Asset>().WithMany().HasForeignKey(r => new { r.TargetId, r.OrganizationId })
+                .HasPrincipalKey(a => new { a.Id, a.OrganizationId }).OnDelete(DeleteBehavior.NoAction);
+            e.ToTable(t => t.HasCheckConstraint("CK_AssetRelations_Distinct", "\"SourceId\" <> \"TargetId\""));
+            e.HasQueryFilter(r => Assets.Any(a => a.Id == r.SourceId && a.OrganizationId == r.OrganizationId)
+                && Assets.Any(a => a.Id == r.TargetId && a.OrganizationId == r.OrganizationId));
         });
 
         b.Entity<PasswordEntry>(e =>
@@ -477,6 +494,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
 
         b.Entity<KnowledgeArticle>(e =>
         {
+            e.Property(a => a.AssetIds).HasJsonGuidList();
             e.Property(a => a.Tags).HasJsonStringList();
         });
 
@@ -585,6 +603,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
 
         b.Entity<StoredFile>(e =>
         {
+            e.Property(f => f.AssetIds).HasJsonGuidList();
             e.Property(f => f.BlobPath).IsConcurrencyToken();
             e.Property(f => f.Name).HasMaxLength(260).IsRequired();
             e.HasOne<FileFolder>()

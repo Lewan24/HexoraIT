@@ -1,5 +1,7 @@
 namespace HexoraITApi.Domain.Entities;
 
+public enum AssetCriticality { Unspecified, Low, Medium, High, Critical }
+
 public class Asset : BaseEntity
 {
     public string Name { get; set; } = "";
@@ -7,6 +9,8 @@ public class Asset : BaseEntity
     public AssetStatus Status { get; set; }
     public string Location { get; set; } = "";
     public string Owner { get; set; } = "";
+    public string TechnicalOwner { get; set; } = "";
+    public AssetCriticality Criticality { get; set; }
     public string Ip { get; set; } = "";
     public DateTime UpdatedAt { get; set; }
     public bool Starred { get; set; }
@@ -118,7 +122,7 @@ public class Contract : BaseEntity
     public string? DocumentBlobPath { get; set; }
 }
 
-public class Plan : BaseEntity
+public class Plan : BaseEntity, IAssetLinks
 {
     public string Title { get; set; } = "";
     public string Description { get; set; } = "";
@@ -152,8 +156,9 @@ public class Incident : BaseEntity, IAssetLinks
     public List<string> Tags { get; set; } = [];
 }
 
-public class KnowledgeArticle : BaseEntity
+public class KnowledgeArticle : BaseEntity, IAssetLinks
 {
+    public List<Guid> AssetIds { get; set; } = [];
     public string Title { get; set; } = "";
     public string Category { get; set; } = "";
     public string Content { get; set; } = "";

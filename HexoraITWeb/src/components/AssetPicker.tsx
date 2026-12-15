@@ -1,17 +1,20 @@
+import type { Asset } from '../api/types'
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { useApp } from '../context/useApp'
 import { tr } from '../i18n'
 
 interface Props {
+  options?: Asset[]
+  single?: boolean
   assetIds: string[]
   setAssetIds: Dispatch<SetStateAction<string[]>>
   busy: boolean
 }
 
-export default function AssetPicker({ assetIds, setAssetIds, busy }: Props) {
+export default function AssetPicker({ assetIds, setAssetIds, busy, options, single }: Props) {
   const { assets, canRead } = useApp()
   const [assetSearch, setAssetSearch] = useState('')
-  const available = assets.filter(a => canRead('assets', a.id))
+  const available = (options ?? assets).filter(a => canRead('assets', a.id))
   const matches = available.filter(a => [a.name, a.ip, a.location].some(value =>
     value?.toLowerCase().includes(assetSearch.trim().toLowerCase())))
   if (!available.length) return null
@@ -25,7 +28,8 @@ export default function AssetPicker({ assetIds, setAssetIds, busy }: Props) {
         {matches.length === 0 && <p className="text-xs text-ink-muted">{tr('No records found.')}</p>}
         {matches.map(asset => (
           <label key={asset.id} className="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-edge-default bg-navy-700 p-2 text-xs hover:border-blue-400 has-checked:border-blue-500 has-checked:bg-blue-500/10">
-            <input type="checkbox" checked={assetIds.includes(asset.id)} onChange={event => {
+            <input type={single ? 'radio' : 'checkbox'} name={single ? 'targetAsset' : undefined} checked={assetIds.includes(asset.id)} onChange={event => {
+              if (single) { setAssetIds([asset.id]); return }
               const checked = event.target.checked
               setAssetIds(previous => checked ? [...previous, asset.id] : previous.filter(id => id !== asset.id))
             }} />

@@ -1,3 +1,4 @@
+import type { AssetFieldChange, AssetRelation } from './types'
 import { ApiError } from "./errors"
 import { formatIpAddress, parseIpRange, rangeOffset, subnetAddressKind } from "../lib/ipRange"
 import { MODULE_ID, RESOURCES } from "../lib/permissions"
@@ -36,13 +37,14 @@ type DemoState = {
   memberships: Membership[]
   deletedOrganizationIds: string[]
   resources: Record<ResourceName, Entity[]>
+  assetRelations?: AssetRelation[]
   passwordFolders?: Entity[]
   roles: Entity[]
   privateNotes?: Entity[]
   dashboards: Record<string, unknown>
   fileContents: Record<string, string>
   organizationAudits?: (OrganizationAudit & Partial<AuditDetails> & { organizationId: string; updates: (AuditUpdate & { authorId: string })[] })[]
-  organizationActivity?: { organizationId: string; event: OrganizationActivityItem }[]
+  organizationActivity?: { organizationId: string; changes?: AssetFieldChange[]; event: OrganizationActivityItem & { changedFields?: string[] } }[]
 }
 
 const now = () => new Date().toISOString()
@@ -398,11 +400,22 @@ function trackActivity(state: DemoState, previous: DemoState) {
     }
     const oldName = label(oldItem)
     const name = label(item)
-    const add = (action: string, previousName: string | null = null) => emitted.push({
-      organizationId,
-      event: { id: id(), occurredAt, actorId: user.id, actorName: user.displayName, action,
-        resource, resourceId: item.id, resourceName: name, previousName },
-    })
+    const add = (action: string, previousName: string | null = null) => {
+      const fields = resource !== 'Asset' ? [] : action === 'renamed' ? ['name'] : action === 'reordered' ? ['sortIndex'] :
+        action === 'updated' ? ['type', 'status', 'location', 'owner', 'technicalOwner', 'criticality', 'ip', 'serial', 'tags', 'notes', 'starred']
+          .filter(field => JSON.stringify(oldItem?.[field]) !== JSON.stringify(item[field])) : []
+      const fieldName = (field: string) => field.charAt(0).toUpperCase() + field.slice(1)
+      const format = (value: unknown) => value == null ? null : Array.isArray(value) ? value.join(', ') : String(value)
+      emitted.push({
+        organizationId,
+        changes: fields.filter(field => field !== 'notes').map(field => ({
+          field: fieldName(field), oldValue: format(oldItem?.[field]), newValue: format(item[field]),
+        })),
+        event: { id: id(), occurredAt, actorId: user.id, actorName: user.displayName, action,
+          resource, resourceId: item.id, resourceName: name, previousName,
+          ...(resource === 'Asset' ? { changedFields: fields.map(fieldName) } : {}) },
+      })
+    }
     if (!oldRow) { add('created'); continue }
     if (!newRow) { add('deleted'); continue }
     const changes = new Set(Object.keys({ ...oldItem, ...item }).filter(field =>
@@ -411,7 +424,8 @@ function trackActivity(state: DemoState, previous: DemoState) {
     if (changes.delete('isArchived')) { changes.delete('archivedAt'); add(item.isArchived ? 'archived' : 'restored') }
     if (changes.delete('activityRetentionDays')) add('retention-updated')
     if (oldName !== name) {
-      for (const field of ['name', 'title', 'label', 'ip']) changes.delete(field)
+      for (const field of ['name', 'title', 'label']) changes.delete(field)
+      if (resource === 'IPEntry') changes.delete('ip')
       add(resource === 'IPEntry' ? 'address-updated' : 'renamed', oldName)
     }
     if (['folderId', 'parentFolderId', 'subnetId', 'x', 'y'].map(field => changes.delete(field)).some(Boolean)) add('moved')
@@ -542,6 +556,22 @@ function demoPermission(state: DemoState, user: DemoUser, orgId: string, resourc
   const rule = rules.find(rule => rule.resource === resource && rule.resourceId === resourceId) ?? rules.find(rule => rule.resource === resource && rule.resourceId === MODULE_ID)
   return !!rule?.canRead && (!write || rule.canWrite)
 }
+function readableAssetIds(state: DemoState, user: DemoUser, orgId: string) {
+  return new Set(state.resources.assets.filter(a => a.organizationId === orgId &&
+    demoPermission(state, user, orgId, 'assets', false, a.id)).map(a => a.id))
+}
+
+function withVisibleLinks(file: Entity, visible: Set<string>) {
+  return { ...file, assetIds: Array.isArray(file.assetIds) ? file.assetIds.filter(id => visible.has(id)) : [] }
+}
+
+function mergeAssetIds(ids: unknown, existing: unknown, available: Set<string>) {
+  const hidden = Array.isArray(existing) ? existing.filter(id => !available.has(id)) : []
+  if (!Array.isArray(ids) || ids.length + hidden.length > 1000 || new Set(ids).size !== ids.length || ids.some(id => !available.has(id)))
+    throw new ApiError(400, "Invalid asset selection.")
+  return [...hidden, ...ids]
+}
+
 function compareDemoOrder(a: Entity, b: Entity) {
   return Number(a.sortIndex ?? Number.MAX_SAFE_INTEGER) - Number(b.sortIndex ?? Number.MAX_SAFE_INTEGER) || a.id.localeCompare(b.id)
 }
@@ -1149,12 +1179,18 @@ async function request<T>(
   if (route === "/files" && method === "GET") {
     const orgId = organizationId(url)
     const folderId = url.searchParams.get("folderId") ?? undefined
+    const assetId = url.searchParams.get("assetId")
     const networkProjects = url.searchParams.get("networkProjects") === "true"
-    if (!demoPermission(state, user, orgId, 'files')) throw new ApiError(403, "Access forbidden.")
-    return (state.resources.files ?? []).filter(
-      item => item.organizationId === orgId && demoPermission(state, user, orgId, 'files', false, item.id) &&
-        (networkProjects ? item.mimeType === NETWORK_PROJECT_MIME : item.mimeType !== NETWORK_PROJECT_MIME && item.folderId === folderId),
-    ) as T
+    if (assetId && (folderId || networkProjects)) throw new ApiError(400, "Invalid asset selection.")
+    const files = state.resources.files.filter(item => item.organizationId === orgId && demoPermission(state, user, orgId, 'files', false, item.id))
+    if (!files.length && !demoPermission(state, user, orgId, 'files')) throw new ApiError(403, "Access forbidden.")
+    const visible = readableAssetIds(state, user, orgId)
+    if (assetId && !visible.has(assetId)) throw new ApiError(404, "Asset not found")
+    return files.filter(item => {
+      if (networkProjects) return item.mimeType === NETWORK_PROJECT_MIME
+      if (item.mimeType === NETWORK_PROJECT_MIME) return false
+      return assetId ? Array.isArray(item.assetIds) && item.assetIds.includes(assetId) : item.folderId === folderId
+    }).map(item => withVisibleLinks(item, visible)) as T
   }
   const folderMatch = route.match(/^\/files\/folders\/([^/]+)(?:\/(move))?$/)
   if (folderMatch) {
@@ -1173,7 +1209,7 @@ async function request<T>(
     return undefined as T
   }
   const fileMatch = route.match(
-    /^\/files\/([^/]+)(?:\/(content|download|move))?$/,
+    /^\/files\/([^/]+)(?:\/(content|download|move|assets))?$/,
   )
   if (fileMatch) {
     const fileId = fileMatch[1]!
@@ -1187,6 +1223,12 @@ async function request<T>(
       return dataUrlBlob(state.fileContents[fileId]) as T
     if (!demoPermission(state, user, String(file.organizationId), 'files', true, fileId))
       throw new ApiError(403, "Access forbidden.")
+    if (fileMatch[2] === "assets" && method === "PATCH") {
+      if (file.mimeType === NETWORK_PROJECT_MIME) throw new ApiError(404, "File not found.")
+      file.assetIds = mergeAssetIds(body.assetIds, file.assetIds, readableAssetIds(state, user, String(file.organizationId)))
+      writeState(state)
+      return undefined as T
+    }
     if (file.mimeType === NETWORK_PROJECT_MIME && method === "PATCH") {
       if (fileMatch[2] === "move") throw new ApiError(400, "Network projects are stored in the network project library.")
       validateNetworkProjectName(String(body.name ?? "").trim())
@@ -1337,6 +1379,52 @@ async function request<T>(
     }
   }
 
+  const assetHistory = route.match(/^\/assets\/([^/]+)\/history$/)
+  if (assetHistory && method === 'GET') {
+    const device = state.resources.assets.find(a => a.id === assetHistory[1])
+    const org = state.organizations.find(o => o.id === device?.organizationId)
+    if (!device || !org || org.isArchived || !demoPermission(state, user, org.id, 'assets', false, device.id))
+      throw new ApiError(404, 'Asset not found')
+    const page = Number(url.searchParams.get('page') ?? 1)
+    if (!Number.isInteger(page) || page < 1) throw new ApiError(400, 'Invalid activity page.')
+    const days = Number(org.activityRetentionDays ?? 7)
+    const items = retainedActivity(state, org.id, days).filter(({ event }) => event.resource === 'Asset' && event.resourceId === device.id)
+    return { page, hasMore: items.length > page * 50, activitySince: new Date(Date.now() - days * 86400000).toISOString(),
+      items: items.slice((page - 1) * 50, page * 50).map(({ event, changes }) => ({
+        changes: changes ?? [], id: event.id, occurredAt: event.occurredAt, actorName: event.actorName, action: event.action,
+        changedFields: event.changedFields ?? [], operationNumber: null, operationStatus: null,
+      })) } as T
+  }
+
+  const relationRoute = route.match(/^\/assets\/([^/]+)\/relations(?:\/([^/]+))?$/)
+  if (relationRoute) {
+    const source = state.resources.assets.find(a => a.id === relationRoute[1])
+    if (!source) throw new ApiError(404, 'Asset not found')
+    const org = String(source.organizationId)
+    const visible = readableAssetIds(state, user, org)
+    if (!visible.has(source.id)) throw new ApiError(404, 'Asset not found')
+    const relations = state.assetRelations ??= []
+    if (method === 'GET' && !relationRoute[2]) return relations.filter(link =>
+      (link.sourceId === source.id || link.targetId === source.id) && visible.has(link.sourceId) && visible.has(link.targetId)) as T
+    if (!demoPermission(state, user, org, 'assets', true, source.id)) throw new ApiError(403, 'Access forbidden.')
+    if (method === 'POST' && !relationRoute[2]) {
+      const { targetId, kind } = body
+      if (typeof targetId !== 'string' || source.id === targetId || !visible.has(targetId) ||
+        (kind !== 'runsOn' && kind !== 'dependsOn' && kind !== 'connectsThrough')) throw new ApiError(400, 'Invalid asset relation.')
+      if (relations.some(link => link.sourceId === source.id && link.targetId === targetId && link.kind === kind))
+        throw new ApiError(409, 'This relation already exists.')
+      const link: AssetRelation = { id: id(), sourceId: source.id, targetId, kind }
+      relations.push(link)
+      writeState(state)
+      return link as T
+    }
+    const index = relations.findIndex(link => link.id === relationRoute[2] && link.sourceId === source.id && visible.has(link.targetId))
+    if (method !== 'DELETE' || index < 0) throw new ApiError(404, 'Relation not found.')
+    relations.splice(index, 1)
+    writeState(state)
+    return undefined as T
+  }
+
   const resourceMatch = route.match(
     /^\/(assets|subnets|licenses|contacts|contracts|plans|incidents|knowledge|projects|tasks|groups|warranties)(?:\/([^/]+))?(?:\/(star|document))?$/,
   )
@@ -1346,9 +1434,11 @@ async function request<T>(
     const action = resourceMatch[3]
     const items = state.resources[collection]
     if (!entityId && method === "GET") {
+      const org = organizationId(url)
+      const visible = collection === 'plans' ? readableAssetIds(state, user, org) : null
       const result = items
-        .filter((item) => item.organizationId === organizationId(url))
-        .map((item) => entityStatus(collection, item)).sort(compareDemoOrder)
+        .filter((item) => item.organizationId === org)
+        .map((item) => entityStatus(collection, visible ? withVisibleLinks(item, visible) : item)).sort(compareDemoOrder)
       if (collection === "projects")
         for (const project of result)
           project.taskCount = state.resources.tasks.filter(
@@ -1363,6 +1453,7 @@ async function request<T>(
           : collection === "projects"
             ? { taskCount: 0 }
             : {}
+      if (collection === 'plans') body.assetIds = mergeAssetIds(body.assetIds ?? [], [], readableAssetIds(state, user, organizationId(url)))
       const created = entityStatus(collection, {
         ...defaults,
         ...body,
@@ -1385,14 +1476,22 @@ async function request<T>(
     if (action === "document" && method === "GET" && responseType === "blob")
       return dataUrlBlob(state.fileContents[`document:${entityId}`]) as T
     if (!action && method === "PUT") {
+      if (collection === 'plans' && body.assetIds != null)
+        body.assetIds = mergeAssetIds(body.assetIds, item.assetIds, readableAssetIds(state, user, String(item.organizationId)))
       Object.assign(item, body, { updatedAt: now() })
       writeState(state)
       return undefined as T
     }
     if (!action && method === "DELETE") {
-      if (collection === 'assets' && [...state.resources.incidents, ...state.resources.tasks].some(record =>
-        record.organizationId === item.organizationId && Array.isArray(record.assetIds) && record.assetIds.includes(item.id)))
-        throw new ApiError(409, 'Asset is still in use.')
+      if (collection === 'assets') {
+        const { plans, incidents, tasks, knowledge, files, warranties, subnets } = state.resources
+        const linked = state.assetRelations?.some(link => link.sourceId === item.id || link.targetId === item.id) ||
+          [plans, incidents, tasks, knowledge, files].some(records => records.some(record => record.organizationId === item.organizationId &&
+            Array.isArray(record.assetIds) && record.assetIds.includes(item.id))) ||
+          warranties.some(w => w.organizationId === item.organizationId && w.assetId === item.id) ||
+          subnets.some(s => s.organizationId === item.organizationId && Array.isArray(s.ips) && s.ips.some(ip => ip.assetId === item.id))
+        if (linked) throw new ApiError(409, 'Asset is still in use.')
+      }
       state.resources[collection] = items.filter(
         (value) => value.id !== entityId,
       )
@@ -1705,7 +1804,7 @@ async function upload<T>(path: string, file: File): Promise<T> {
     })
     latest.fileContents[item.id] = content
     writeState(latest)
-    return item as T
+    return withVisibleLinks(item, readableAssetIds(latest, user, String(item.organizationId))) as T
   }
   const document = url.pathname.match(
     /^\/(contracts|warranties)\/([^/]+)\/document$/,

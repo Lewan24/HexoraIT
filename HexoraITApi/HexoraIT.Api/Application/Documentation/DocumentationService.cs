@@ -152,8 +152,33 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
             case "operations":
                 return await ReadOperationsAsync(org, selection, options, token);
             case "assets":
-                foreach (var x in await ReadAsync(db.Assets.Where(x => x.OrganizationId == org), selection, x => x.Id, token))
-                    records.Add(Text(R(x, x.Id, x.Name, F("Type", x.Type), F("IP address", x.Ip), F("Location", x.Location), F("Owner", x.Owner), F("Serial number", x.Serial)), "Notes", x.Notes, options.IncludeNotes));
+                var devices = await ReadAsync(db.Assets.Where(x => x.OrganizationId == org), selection, x => x.Id, token);
+                var deviceIds = devices.Select(a => a.Id).ToArray();
+                var relations = await db.AssetRelations.AsNoTracking().Where(r => r.OrganizationId == org &&
+                    (deviceIds.Contains(r.SourceId) || deviceIds.Contains(r.TargetId))).ToListAsync(token);
+                var endpoints = relations.SelectMany(r => new[] { r.SourceId, r.TargetId }).Distinct().ToArray();
+                var names = await db.Assets.Where(a => a.OrganizationId == org && endpoints.Contains(a.Id))
+                    .ToDictionaryAsync(a => a.Id, a => a.Name, token);
+                var outgoing = relations.ToLookup(r => r.SourceId);
+                var incoming = relations.ToLookup(r => r.TargetId);
+                foreach (var x in devices)
+                {
+                    var record = R(x, x.Id, x.Name, F("Type", x.Type), F("IP address", x.Ip), F("Location", x.Location), F("Owner", x.Owner),
+                        F("Technical owner", x.TechnicalOwner), F("Criticality", x.Criticality == AssetCriticality.Unspecified ? null : x.Criticality), F("Serial number", x.Serial));
+                    foreach (var link in outgoing[x.Id].Concat(incoming[x.Id]))
+                    {
+                        var forward = link.SourceId == x.Id;
+                        if (!names.TryGetValue(forward ? link.TargetId : link.SourceId, out var name)) continue;
+                        var label = link.Kind switch
+                        {
+                            "runsOn" => forward ? "Runs on" : "Hosts",
+                            "connectsThrough" => forward ? "Connects through" : "Provides connectivity for",
+                            _ => forward ? "Depends on" : "Required by"
+                        };
+                        record.Fields.Add(F(label, name));
+                    }
+                    records.Add(Text(record, "Notes", x.Notes, options.IncludeNotes));
+                }
                 break;
             case "passwords":
                 foreach (var x in await ReadAsync(db.Passwords.Where(x => x.OrganizationId == org), selection, x => x.Id, token))
@@ -186,8 +211,11 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                 }
                 break;
             case "knowledge":
-                foreach (var x in await ReadAsync(db.KnowledgeArticles.Where(x => x.OrganizationId == org), selection, x => x.Id, token))
-                    records.Add(Text(R(x, x.Id, x.Title, F("Category", x.Category)), "Content", x.Content, options.IncludeKnowledgeContent));
+                var articles = await ReadAsync(db.KnowledgeArticles.Where(x => x.OrganizationId == org), selection, x => x.Id, token);
+                var articleAssets = await AssetNamesAsync(org, articles, token);
+                foreach (var x in articles)
+                    records.Add(Text(R(x, x.Id, x.Title, F("Category", x.Category),
+                        F("Assets", string.Join(", ", x.AssetIds.Where(articleAssets.ContainsKey).Select(id => articleAssets[id])))), "Content", x.Content, options.IncludeKnowledgeContent));
                 break;
             case "warranty":
                 foreach (var x in await ReadAsync(db.WarrantyItems.Where(x => x.OrganizationId == org), selection, x => x.Id, token))
@@ -234,11 +262,14 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                 break;
             case "files":
                 var folders = await db.FileFolders.Where(x => x.OrganizationId == org).AsNoTracking().ToDictionaryAsync(x => x.Id, token);
-                foreach (var x in await ReadAsync(db.StoredFiles.Where(x => x.OrganizationId == org), selection, x => x.Id, token))
+                var files = await ReadAsync(db.StoredFiles.Where(x => x.OrganizationId == org), selection, x => x.Id, token);
+                var fileAssets = await AssetNamesAsync(org, files, token);
+                foreach (var x in files)
                 {
                     var path = new List<string>(); var visited = new HashSet<Guid>(); var parent = x.FolderId;
                     while (parent is { } folderId && folders.TryGetValue(folderId, out var folder) && visited.Add(folderId)) { path.Insert(0, folder.Name); parent = folder.ParentFolderId; }
-                    records.Add(R(x, x.Id, x.Name, F("Folder", string.Join(" / ", path))));
+                    records.Add(R(x, x.Id, x.Name, F("Folder", string.Join(" / ", path)),
+                        F("Assets", string.Join(", ", x.AssetIds.Where(fileAssets.ContainsKey).Select(id => fileAssets[id])))));
                 }
                 break;
             case "networks":

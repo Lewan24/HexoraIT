@@ -52,6 +52,10 @@ public sealed class OperationResourceTests
             asset.Id, null, null, null, null, null, null, 1, 20, default)).Value);
         Assert.Equal(record.Id, Assert.Single(related.Items).Id);
 
+        var inventory = new HexoraITApi.Application.AssetService(fixture.Db, fixture.Mapper, fixture.UserContext);
+        var history = Assert.IsType<HexoraITApi.Domain.Dtos.AssetHistoryPage>((await inventory.GetHistoryAsync(asset.Id, 1)).Value);
+        Assert.Contains(history.Items, item => item.OperationNumber == number && item.Action == "TemplateChanged");
+        Assert.DoesNotContain("Basic procedure", JsonSerializer.Serialize(history));
         var reader = new User { Email = "reader@synthetic.invalid", DisplayName = "Reader" };
         var role = new OrganizationRole { OrganizationId = organization.Id, Name = "Operation reader" };
         role.Permissions.Add(new RolePermission { RoleId = role.Id, Resource = "operations", CanRead = true });
@@ -59,6 +63,7 @@ public sealed class OperationResourceTests
             CustomRoleId = role.Id, Role = OrgRole.Member });
         await fixture.Db.SaveChangesAsync();
         fixture.ActAs(reader.Id);
+        Assert.Equal(404, (await inventory.GetHistoryAsync(asset.Id, 1)).StatusCode);
         var limited = Assert.IsType<OperationDetail>((await service.Detail(organization.Id, record.Id, default)).Value);
         Assert.Empty(limited.RelatedResources!);
         Assert.Equal(403, (await service.List(organization.Id, null, null, null, null, asset.Id,

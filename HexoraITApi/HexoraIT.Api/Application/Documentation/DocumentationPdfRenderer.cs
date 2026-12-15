@@ -187,7 +187,7 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
 
     private static readonly Dictionary<string, (string Label, double Weight)[]> InventoryColumns = new()
     {
-        ["assets"] = [("Name", 3.5), ("Type", 3), ("IP address", 2.8), ("Location", 2.9), ("Owner", 3.2), ("Serial number", 2.6)],
+        ["assets"] = [("Name", 3.5), ("Type", 3), ("IP address", 2.8), ("Location", 2.9), ("Owner", 3.2), ("Technical owner", 3.2), ("Criticality", 2.6), ("Serial number", 2.6)],
         ["contacts"] = [("Name", 2.5), ("Company", 2.5), ("Role", 2.8), ("Phone", 2.6), ("Email", 4.6)],
         ["licenses"] = [("Name", 4), ("Vendor", 3), ("License model", 3), ("Seats used / total", 2.5), ("Expiry date", 2.5)],
         ["files"] = [("Name", 7), ("Folder", 5)],

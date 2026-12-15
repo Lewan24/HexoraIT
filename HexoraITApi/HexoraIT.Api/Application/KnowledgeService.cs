@@ -30,13 +30,17 @@ public sealed class KnowledgeService(AppDbContext db, AppMapper mapper, ICurrent
         var page = query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id)
             .Skip(window.Offset).Take(window.PageSize);
         var items = await mapper.Project(page).ToListAsync(cancellationToken);
+        await AssetLinks.FilterAsync(db, items.Select(a => a.AssetIds), cancellationToken);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(totalCount, window));
     }
 
     public async Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var item = await db.KnowledgeArticles.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
-        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.ToDto(item));
+        if (item is null) return new(StatusCodes.Status404NotFound);
+        var dto = mapper.ToDto(item);
+        await AssetLinks.FilterAsync(db, [dto.AssetIds], cancellationToken);
+        return new(StatusCodes.Status200OK, dto);
     }
 
     public async Task<ApiOperationResult> CreateAsync(Guid organizationId, CreateKnowledgeArticleDto dto, CancellationToken cancellationToken = default)
@@ -45,6 +49,8 @@ public sealed class KnowledgeService(AppDbContext db, AppMapper mapper, ICurrent
             return new(StatusCodes.Status403Forbidden);
         var item = mapper.Create(dto);
         item.OrganizationId = organizationId;
+        if (!await AssetLinks.SetAsync(db, item, dto.AssetIds, cancellationToken))
+            return new(StatusCodes.Status400BadRequest, "Invalid asset selection.");
         item.UpdatedAt = DateTime.UtcNow;
         db.KnowledgeArticles.Add(item);
         await db.SaveChangesAsync(cancellationToken);
@@ -57,6 +63,8 @@ public sealed class KnowledgeService(AppDbContext db, AppMapper mapper, ICurrent
         if (item is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "knowledge", write: true, item.Id))
             return new(StatusCodes.Status403Forbidden);
+        if (!await AssetLinks.SetAsync(db, item, dto.AssetIds, cancellationToken))
+            return new(StatusCodes.Status400BadRequest, "Invalid asset selection.");
         mapper.Update(dto, item);
         item.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);

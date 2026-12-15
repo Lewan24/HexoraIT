@@ -32,15 +32,18 @@ W [karcie zasobu](../HexoraITWeb/src/components/AssetDetails.tsx) wykorzystano i
 
 Wykorzystać istniejące relacje operacji, gwarancji, adresów IP i planów. Najpierw porównać [modele API](../HexoraITApi/HexoraIT.Api/Domain/Entities/Core.cs), [operacje](../HexoraITApi/HexoraIT.Api/Domain/Entities/Operations.cs) i [typy frontendu](../HexoraITWeb/src/api/types.ts).
 
-- [ ] Ustalić jedno źródło danych dla każdego rodzaju relacji. Zdefiniować kierunek, dopuszczalne typy rekordów, zasady archiwizacji i usuwania. Blokować duplikaty oraz połączenia między organizacjami.
+- [x] Ujednolicić [zasady powiązań zasobów](api/overview.md#zależności-między-urządzeniami). Blokować duplikaty oraz połączenia między organizacjami.
+- [x] Rozszerzyć ewidencję do 20 typów zasobów i dodać przejście z kolumny Zasób w module Sieci do karty urządzenia.
 - [x] Powiązać incydenty z zasobami przez identyfikatory. Dotychczasowe nazwy systemów pozostają w oddzielnym polu. Użytkownik wybiera urządzenia z ewidencji, bez automatycznego dopasowania nazw.
 - [x] Rejestrować incydent z karty urządzenia przez istniejący formularz i wyświetlać go na kartach wszystkich wskazanych zasobów. Zachować powiązania po zmianie nazwy i przy edycji przez osoby z ograniczonym dostępem.
 - [x] Udostępnić nawigację w obie strony dla istniejących przypisań planów i gwarancji. Źródłami powiązań pozostają `Plan.AssetIds` i `WarrantyItem.AssetId`. Otwarcie zasobu zachowuje niezapisane zmiany planu.
 - [x] Udostępnić zakładanie zadania z karty urządzenia i przejście z podglądu zadania do przypisanych zasobów. Zachować projekt oraz powiązania po zmianie statusu.
-- [ ] Dodać wybór zasobów w artykułach i plikach oraz nawigację w obie strony.
-- [ ] Dodać relacje między zasobami, np. „działa na” i „zależy od”. Pokazać również zależności odwrotne.
-- [ ] Zbudować oś czasu z dostępnych zdarzeń organizacji i operacji. Dla nowych zmian zapisywać autora, czas i zmienione pola z pominięciem sekretów. Oznaczyć początek dostępnej historii.
-- [ ] Dodać właściciela technicznego i krytyczność. Zachować dotychczasowy opis właściciela przy migracji.
+- [x] Powiązać artykuły bazy wiedzy z zasobami przez identyfikatory. Udostępnić zakładkę Dokumentacja, tworzenie artykułu z karty urządzenia i przejście z artykułu do urządzeń.
+- [x] Udostępnić wybór zasobów w module Pliki, przejście do urządzeń oraz podgląd i pobieranie przypisanych plików z karty urządzenia. Zachować powiązania przy zmianie nazwy, folderu i zawartości.
+- [x] Udostępnić zakładkę Zależności i relacje „działa na”, „zależy od” i „łączy się przez”. Wyświetlać relację odwrotną z tego samego wpisu oraz uwzględniać zależności w dokumentacji i archiwum organizacji.
+- [x] Zbudować oś czasu z dostępnych zdarzeń organizacji i operacji. Dla nowych zmian zapisywać autora, czas i zmienione pola z pominięciem sekretów. Oznaczyć początek dostępnej historii.
+- [x] Pokazać poprzednie i nowe wartości zmienionych pól zasobu, w tym kolejne lokalizacje. Dla notatek pozostawić tylko nazwę pola.
+- [x] Dodać właściciela technicznego i krytyczność. Zachować dotychczasowy opis właściciela przy migracji.
 
 **Odbiór.** Po zmianie nazwy serwera jego incydent, instrukcja i zadanie pozostają dostępne z karty. Odpięcie instrukcji zachowuje artykuł. Użytkownik bez dostępu do artykułu nie widzi jego tytułu ani śladu w liczniku.
 

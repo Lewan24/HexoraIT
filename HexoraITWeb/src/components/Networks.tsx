@@ -1,3 +1,4 @@
+import LinkedAsset from './LinkedAsset'
 import RecordIndex from './RecordIndex'
 import { tr, useLocale } from '../i18n'
 import { useCallback, useMemo, useState } from 'react'
@@ -320,7 +321,7 @@ function SubnetRow({ subnet, assets, onEdit, onDelete, onAddIP, onEditIP, onDele
   onDeleteIP: (entryId: string) => Promise<void>
 }) {
   useLocale()
-  const { canWrite, reserveIPEntries } = useApp()
+  const { canRead, canWrite, reserveIPEntries } = useApp()
   const writable = canWrite('networks', subnet.id)
   const [expanded, setExpanded] = useState(false)
   const [savedOnly, setSavedOnly] = useState(false)
@@ -403,7 +404,7 @@ function SubnetRow({ subnet, assets, onEdit, onDelete, onAddIP, onEditIP, onDele
             <span className={`w-1.5 h-1.5 rounded-full ${sc.dot}`} />{tr(sc.label)}
           </span>}
         </td>
-        <td className="px-4 py-2.5 font-mono text-blue-400 text-[11px]">{assignedAsset?.name ?? '—'}</td>
+        <td className="px-4 py-2.5 font-mono text-blue-400 text-[11px]">{assignedAsset && canRead('assets', assignedAsset.id) ? <LinkedAsset asset={assignedAsset} newTab={false} /> : '—'}</td>
         <td className="px-4 py-2.5 text-ink-muted">{entry?.notes || '—'}</td>
         <td className="px-4 py-2.5">
           {writable && <div className="flex gap-1">

@@ -1,4 +1,4 @@
-export type AssetType = 'Server' | 'Workstation' | 'Network' | 'Storage' | 'AP' | 'Printer' | 'Phone' | 'Camera' | 'Recorder'
+export type AssetType = typeof import('../lib/assetOptions').ASSET_TYPES[number]
 export type AssetStatus = 'online' | 'offline' | 'maintenance' | 'unknown'
 export type PasswordStrength = 'strong' | 'medium' | 'weak'
 export type IPEntryStatus = 'used' | 'reserved' | 'free'
@@ -52,7 +52,34 @@ export interface DashboardLayout { maxItems?: number; sectionOrder: string[]; hi
 
 export interface OrderedRecord { id: string; sortIndex?: number | null }
 
+export type RelationKind = 'runsOn' | 'dependsOn' | 'connectsThrough'
+export interface AssetRelation { id: string; sourceId: string; targetId: string; kind: RelationKind }
+
+export interface AssetFieldChange {
+  field: string
+  oldValue: string | null
+  newValue: string | null
+}
+
+export interface AssetHistoryPage {
+  activitySince: string
+  page: number
+  hasMore: boolean
+  items: {
+    id: string
+    occurredAt: string
+    actorName: string | null
+    action: string
+    changedFields: string[]
+    changes?: AssetFieldChange[]
+    operationNumber: string | null
+    operationStatus: string | null
+  }[]
+}
+
 export interface Asset extends OrderedRecord {
+  technicalOwner?: string
+  criticality?: typeof import('../lib/assetOptions').CRITICALITIES[number]
   id: string; name: string; type: AssetType; status: AssetStatus; location: string
   owner: string; ip: string; updatedAt: string; starred: boolean; tags: string[]; notes: string; serial?: string
 }
@@ -112,6 +139,7 @@ export interface Incident extends OrderedRecord {
 }
 
 export interface KnowledgeArticle extends OrderedRecord {
+  assetIds?: string[]
   id: string; title: string; category: string; content: string
   tags: string[]; updatedAt: string; starred: boolean
 }
@@ -142,6 +170,6 @@ export interface WarrantyItem extends OrderedRecord {
 }
 
 export interface FileFolder extends OrderedRecord { id: string; name: string; parentFolderId?: string; createdAt: string }
-export interface StoredFile extends OrderedRecord { id: string; name: string; mimeType: string; size: number; folderId?: string; uploadedAt: string }
+export interface StoredFile extends OrderedRecord { assetIds?: string[]; id: string; name: string; mimeType: string; size: number; folderId?: string; uploadedAt: string }
 
 export interface Toast { id: string; message: string; type: 'success' | 'error' | 'info' }

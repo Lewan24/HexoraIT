@@ -3,12 +3,66 @@ using HexoraITApi.Application;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 
 namespace HexoraIT.Tests.Application;
 
 public sealed class ContentModuleServiceTests : IDisposable
 {
     private readonly TestFixture _fixture = new();
+
+    [Fact]
+    public async Task ArticleEditorOnlySeesAndDetachesPermittedDevices()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var visible = new Asset { OrganizationId = org.Id, Name = "Visible" };
+        var hidden = new Asset { OrganizationId = org.Id, Name = "Hidden" };
+        var article = new KnowledgeArticle { OrganizationId = org.Id, Title = "Guide", AssetIds = [visible.Id, hidden.Id] };
+        var role = new OrganizationRole
+        {
+            OrganizationId = org.Id, Name = "Editor",
+            Permissions = [
+                new() { Resource = "knowledge", CanRead = true, CanWrite = true },
+                new() { Resource = "assets", ResourceId = visible.Id, CanRead = true }
+            ]
+        };
+        _fixture.Db.AddRange(visible, hidden, article, role);
+        (await _fixture.Db.UserOrganizations.SingleAsync()).CustomRoleId = role.Id;
+        await _fixture.Db.SaveChangesAsync();
+        var service = new KnowledgeService(_fixture.Db, _fixture.Mapper, _fixture.UserContext);
+        (await service.GetByIdAsync(article.Id)).Value.Should().BeOfType<KnowledgeArticleDto>().Subject.AssetIds.Should().Equal(visible.Id);
+        var page = await service.GetAllAsync(org.Id, null);
+        page.Value.Should().BeOfType<List<KnowledgeArticleDto>>().Subject.Single().AssetIds.Should().Equal(visible.Id);
+        var edit = new UpdateKnowledgeArticleDto("Guide", "", "", [], []);
+        (await service.UpdateAsync(article.Id, edit with { AssetIds = [hidden.Id] })).StatusCode.Should().Be(400);
+        (await service.UpdateAsync(article.Id, edit)).StatusCode.Should().Be(204);
+        article.AssetIds.Should().Equal(hidden.Id);
+    }
+
+    [Fact]
+    public async Task ArticleLinksSurviveRenameAndLegacyEditUntilExplicitlyDetached()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var asset = new Asset { OrganizationId = org.Id, Name = "Original" };
+        _fixture.Db.Assets.Add(asset);
+        await _fixture.Db.SaveChangesAsync();
+        var service = new KnowledgeService(_fixture.Db, _fixture.Mapper, _fixture.UserContext);
+        var data = new CreateKnowledgeArticleDto("Guide", "IT", "Text", [], [asset.Id]);
+        (await service.CreateAsync(org.Id, data with { AssetIds = [asset.Id, asset.Id] })).StatusCode.Should().Be(400);
+        (await service.CreateAsync(org.Id, data with { AssetIds = [Guid.NewGuid()] })).StatusCode.Should().Be(400);
+        var created = (await service.CreateAsync(org.Id, data)).Value.Should().BeOfType<KnowledgeArticleDto>().Subject;
+        asset.Name = "Renamed";
+        await _fixture.Db.SaveChangesAsync();
+        var edit = new UpdateKnowledgeArticleDto(data.Title, data.Category, data.Content, []);
+        (await service.UpdateAsync(created.Id, edit)).StatusCode.Should().Be(204);
+        var list = (await service.GetAllAsync(org.Id, null)).Value.Should().BeOfType<List<KnowledgeArticleDto>>().Subject;
+        list.Single().AssetIds.Should().Equal(asset.Id);
+        var assets = new AssetService(_fixture.Db, _fixture.Mapper, _fixture.UserContext);
+        (await assets.DeleteAsync(asset.Id)).StatusCode.Should().Be(409);
+        (await service.UpdateAsync(created.Id, edit with { AssetIds = [] })).StatusCode.Should().Be(204);
+        (await assets.DeleteAsync(asset.Id)).StatusCode.Should().Be(204);
+        (await service.GetByIdAsync(created.Id)).Value.Should().BeOfType<KnowledgeArticleDto>().Subject.AssetIds.Should().BeEmpty();
+    }
 
     [Fact]
     public async Task IncidentLinksSurviveRenameAndLegacyEditUntilExplicitlyDetached()

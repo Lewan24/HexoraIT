@@ -63,21 +63,23 @@ Nie wszystkie pozycje muszą być widoczne na Twoim koncie. Brak przycisku dodaw
 **Cel:** zarejestrowanie nowego laptopa. Dodawanie wymaga prawa zapisu do modułu **Zasoby**.
 
 1. Wybierz właściwą organizację i otwórz **Zasoby**.
-2. Sprawdź w wyszukiwarce, czy laptop jest już na liście. Możesz szukać po nazwie, IP, lokalizacji lub właścicielu; dostępne są też filtry typu i statusu.
+2. Sprawdź w wyszukiwarce, czy laptop jest już na liście. Możesz szukać po nazwie, IP, lokalizacji, właścicielu lub opiekunie technicznym. Dostępne są też filtry typu, statusu i krytyczności.
 3. Kliknij **Dodaj zasób**.
 4. Wypełnij formularz, np.:
    - nazwa zasobu: `LAP-BIURO-015`;
-   - typ: stacja robocza;
+   - typ: **Laptop**;
    - status: wybierz wartość odpowiadającą stanowi urządzenia;
    - lokalizacja: `Biuro Warszawa`;
    - właściciel: `Anna Kowalska`;
+   - opiekun techniczny: `Zespół wsparcia`;
+   - krytyczność: **Średnia**;
    - opcjonalnie: adres IP, numer seryjny, tagi i notatki.
 5. Kliknij **Utwórz zasób**. Nazwa, lokalizacja i właściciel są wymagane.
 6. Odszukaj wpis i otwórz jego szczegóły, klikając nazwę lub ikonę oka. Ikona ołówka służy do edycji.
 7. Jeśli masz dostęp do planów lub gwarancji, otwórz **Powiązane elementy**. Kliknij kafelek, aby otworzyć przypisany plan lub gwarancję. Przycisk Wstecz w przeglądarce przywróci kartę zasobu.
 8. W formularzu planu lub szczegółach gwarancji kliknij nazwę powiązanego urządzenia z ikoną strzałki. Zasób otworzy się w nowej karcie. Możesz wrócić do formularza bez utraty wpisanych zmian.
 
-Pole „Właściciel” w formularzu urządzenia opisuje osobę odpowiedzialną za sprzęt. Nie nadaje uprawnień w systemie.
+Pole **Właściciel** zachowuje dotychczasowy opis osoby odpowiedzialnej za sprzęt. W polu **Opiekun techniczny** wpisz osobę lub zespół, który utrzymuje urządzenie. Żadne z tych pól nie nadaje uprawnień. **Krytyczność** określa wpływ awarii na pracę firmy. Jeżeli nie dokonano jeszcze oceny, pozostaw **Nieokreślona**.
 
 **Efekt:** urządzenie pojawi się w ewidencji organizacji. Osoba mająca tylko odczyt może wyszukać i obejrzeć wpis, ale nie utworzy ani nie zmieni urządzenia.
 
@@ -92,6 +94,38 @@ Zmiana statusu na zakończony zachowuje przypisania. Przed usunięciem urządzen
 W karcie urządzenia otwórz **Powiązane elementy** i wybierz **Zarejestruj incydent**. Urządzenie jest już zaznaczone. W polu **Powiązane zasoby** możesz wyszukać kolejne urządzenia po nazwie, adresie IP lub lokalizacji. Przy podobnych nazwach sprawdź adres IP. Systemy spoza ewidencji wpisz w polu **Dotknięte systemy**.
 
 Po zapisie kliknij kafelek incydentu, aby otworzyć szczegóły. Zmiana nazwy urządzenia nie zrywa powiązania. Jeśli chcesz usunąć urządzenie z ewidencji, odznacz je wcześniej w powiązanych incydentach i zapisz zmiany. Jeżeli nie widzisz wszystkich tych wpisów, poproś opiekuna organizacji o sprawdzenie powiązań.
+
+### Od adresu IP do historii urządzenia
+
+W module **Sieci** rozwiń podsieć. W wierszu adresu IP kliknij nazwę w kolumnie **Zasób**. Szczegóły urządzenia otworzą się w tej samej karcie. Aby otworzyć je w nowej karcie, kliknij nazwę środkowym przyciskiem myszy. Jeśli widzisz kreskę, do wpisu nie przypisano dostępnego urządzenia. Sama etykieta adresu nie tworzy powiązania.
+
+W zakładce **Historia** zobaczysz zdarzenia od najnowszego, wraz z datą, autorem i nazwami zmienionych pól. Przy nowych zmianach po lewej stronie strzałki widnieje poprzednia wartość, a po prawej nowa, np. **Serwerownia → Magazyn B**. Puste pole oznaczono jako **Brak wartości**. Historia nie odtwarza wartości, których wcześniej nie zapisywano. Zmiana notatek pojawi się jako **Notatki**, bez ich treści. Starsze wpisy mogą nie zawierać listy pól. Data nad osią czasu określa początek okresu przechowywania aktywności organizacji.
+
+Historia obejmuje też zdarzenia z obecnie powiązanych operacji IT, do których masz dostęp. Mogą być starsze od aktywności urządzenia. Szczegóły operacji znajdziesz w zakładce **Powiązane zmiany**.
+
+### Jak sprawdzić, które urządzenia zależą od serwera
+
+1. Na karcie maszyny wirtualnej wybierz **Zależności → Dodaj relację**.
+2. Wybierz **Działa na**. Wyszukaj serwer po nazwie, adresie IP lub lokalizacji. Zaznacz go, sprawdź kierunek i kliknij **Dodaj relację**.
+3. Kliknij kafelek serwera. W jego zakładce **Zależności** zobaczysz tę samą maszynę z opisem **Hostuje**. Przycisk Wstecz przywraca poprzednią kartę.
+
+| Na pierwszym urządzeniu | Na drugim urządzeniu |
+| --- | --- |
+| Działa na | Hostuje |
+| Zależy od | Wymagany przez |
+| Łączy się przez | Zapewnia połączenie dla |
+
+Wystarczy dodać relację raz. Obie karty korzystają z jednego wpisu. Zobaczysz go tylko wtedy, gdy masz dostęp do obu urządzeń. Dodawanie i usuwanie wymaga prawa zapisu do urządzenia źródłowego.
+
+Aby rozłączyć urządzenia, kliknij **Usuń powiązanie** na kafelku i potwierdź. Oba urządzenia pozostaną w ewidencji. Przed usunięciem urządzenia odłącz wszystkie jego zależności.
+
+### Pliki przypisane do urządzenia
+
+W module **Pliki** otwórz folder z dokumentem i kliknij ikonę łańcucha **Powiązane zasoby**. Zaznacz urządzenia i wybierz **Zapisz zmiany**. Kliknięcie nazwy już przypisanego urządzenia otwiera jego kartę w nowej karcie przeglądarki.
+
+Na karcie urządzenia wybierz **Pliki**. Możesz pobrać dokumenty ze wszystkich dostępnych folderów, a dla obsługiwanych formatów otworzyć podgląd. Zmiana nazwy, przeniesienie do innego folderu i aktualizacja zawartości zachowują przypisania.
+
+Aby odpiąć plik bez usuwania go, w module **Pliki** otwórz **Powiązane zasoby**, odznacz urządzenie i zapisz zmiany. Przypisanie wymaga prawa zapisu do pliku i odczytu urządzenia. Nie zmienia uprawnień do dokumentu. Biblioteka projektów sieciowych jest oddzielna.
 
 ### Przykład 2: przeczytaj i utwórz instrukcję w bazie wiedzy
 
@@ -112,7 +146,12 @@ Po zapisie kliknij kafelek incydentu, aby otworzyć szczegóły. Zmiana nazwy ur
    ```
 
 5. Opcjonalnie dodaj tagi oddzielone przecinkami, np. `drukarka, wsparcie`.
-6. Kliknij **Utwórz artykuł**. Aby zmienić istniejący wpis, otwórz kafelek, wybierz **Edytuj**, wprowadź poprawki i kliknij **Zapisz zmiany**.
+6. W polu **Powiązane zasoby** zaznacz drukarki, których dotyczy instrukcja. Możesz wyszukiwać urządzenia po nazwie, adresie IP lub lokalizacji.
+7. Kliknij **Utwórz artykuł**. Aby zmienić istniejący wpis, otwórz kafelek, wybierz **Edytuj**, wprowadź poprawki i kliknij **Zapisz zmiany**.
+
+Na karcie drukarki otwórz **Dokumentacja** i kliknij tytuł instrukcji. Z podglądu artykułu możesz otworzyć kartę każdego przypisanego urządzenia w nowej karcie przeglądarki. Jeśli wybierzesz **Dokumentacja → Nowy artykuł**, bieżące urządzenie będzie już zaznaczone.
+
+Aby odpiąć instrukcję, edytuj artykuł, odznacz urządzenie i zapisz zmiany. Artykuł pozostanie w bazie wiedzy. Przed usunięciem urządzenia odłącz je od artykułów, plików, zadań, incydentów, planów, gwarancji i wpisów IP. Przy adresie IP możesz wybrać brak przypisania bez usuwania samego wpisu.
 
 **Efekt:** instrukcja będzie dostępna osobom mającym uprawnienia do tego artykułu. Edytor obsługuje m.in. nagłówki, listy i pogrubienia w składni Markdown, jak w przykładzie powyżej.
 

@@ -2,7 +2,7 @@ import { http, qs } from './http'
 import type { PasswordImportEntry } from '../lib/passwordImport'
 import type { PasswordFolder } from './types'
 import type {
-  CreateOrganizationInput, OrganizationInput, Asset, PasswordEntry, Subnet, IPEntry, IpReservationTarget, License, Contact, Contract,
+  CreateOrganizationInput, OrganizationInput, Asset, AssetHistoryPage, AssetRelation, RelationKind, PasswordEntry, Subnet, IPEntry, IpReservationTarget, License, Contact, Contract,
   Plan, Incident, KnowledgeArticle, Task, Group, WarrantyItem,
   Organization, OrganizationSummary,
   OrgMember, OrgMembership,
@@ -77,6 +77,11 @@ export const organizationActivityApi = {
 }
 
 export const assetsApi = {
+  history: (id: string, page: number) => http.get<AssetHistoryPage>(`/assets/${id}/history?page=${page}`),
+  relations: (id: string) => http.get<AssetRelation[]>(`/assets/${id}/relations`),
+  addRelation: (id: string, targetId: string, kind: RelationKind) =>
+    http.post<AssetRelation>(`/assets/${id}/relations`, { targetId, kind }),
+  removeRelation: (id: string, relationId: string) => http.delete<void>(`/assets/${id}/relations/${relationId}`),
   getAll: (organizationId: string) => http.getAllPages<Asset>(`/assets${qs({ organizationId })}`),
   create: (organizationId: string, data: Omit<Asset, 'id' | 'updatedAt'>) =>
     http.post<Asset>(`/assets${qs({ organizationId })}`, data),
@@ -229,6 +234,9 @@ export const filesApi = {
 
   getFiles: (organizationId: string, folderId?: string, networkProjects = false) =>
     http.getAllPages<StoredFile>(`/files${qs({ organizationId, folderId, networkProjects: networkProjects ? 'true' : undefined })}`),
+  forAsset: (organizationId: string, assetId: string) =>
+    http.getAllPages<StoredFile>(`/files${qs({ organizationId, assetId })}`),
+  setAssets: (id: string, assetIds: string[]) => http.patch<void>(`/files/${id}/assets`, { assetIds }),
   upload: (organizationId: string, file: File, folderId?: string, networkProject = false) =>
     http.upload<StoredFile>(`/files/upload${qs({ organizationId, folderId, networkProject: networkProject ? 'true' : undefined })}`, file),
   replace: (id: string, file: File, revision?: string) => http.upload<StoredFile>(`/files/${id}/replace${qs({ revision })}`, file),

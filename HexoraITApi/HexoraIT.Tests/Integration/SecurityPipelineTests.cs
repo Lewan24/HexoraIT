@@ -57,7 +57,7 @@ public sealed class SecurityPipelineTests
     [Theory]
     [InlineData("/api/organizations/{organizationId:guid}/private-notes", 4)]
     [InlineData("/api/dashboard-layout", 3)]
-    [InlineData("/api/files", 13)]
+    [InlineData("/api/files", 14)]
     public void PersonalizationAndFileMinimalApis_AuthorizeEveryOperation(string routePrefix, int expectedCount)
     {
         using var factory = new SecurityWebApplicationFactory();
@@ -128,6 +128,7 @@ public sealed class SecurityPipelineTests
         using var factory = new SecurityWebApplicationFactory();
         var user = new User { Email = "upload@test.local", DisplayName = "Uploader", PasswordHash = [1], PasswordSalt = [1] };
         var organization = new Organization { Name = "Uploads" };
+        var device = new Asset { OrganizationId = organization.Id, Name = "Printer" };
         var contract = new Contract { OrganizationId = organization.Id, Name = "Contract" };
         var warranty = new WarrantyItem { OrganizationId = organization.Id, Name = "Warranty" };
         string token;
@@ -135,7 +136,7 @@ public sealed class SecurityPipelineTests
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await db.Database.EnsureCreatedAsync();
-            db.AddRange(user, organization, contract, warranty);
+            db.AddRange(user, organization, contract, warranty, device);
             db.UserOrganizations.Add(new UserOrganization { UserId = user.Id, OrganizationId = organization.Id, Role = OrgRole.Owner });
             await db.SaveChangesAsync();
             token = scope.ServiceProvider.GetRequiredService<IJwtTokenService>()
@@ -163,6 +164,8 @@ public sealed class SecurityPipelineTests
         (await download.Content.ReadAsByteArrayAsync()).Should().Equal(bytes);
         if (module == "files")
         {
+            using var link = await client.PatchAsJsonAsync($"/api/files/{id}/assets", new { assetIds = new[] { device.Id } });
+            link.StatusCode.Should().Be(HttpStatusCode.NoContent);
             using var preview = await client.GetAsync($"/api/files/{id}/content");
             preview.StatusCode.Should().Be(HttpStatusCode.OK);
             preview.Headers.CacheControl!.NoStore.Should().BeTrue();
@@ -171,6 +174,8 @@ public sealed class SecurityPipelineTests
             edit.Add(new ByteArrayContent("%PDF-1.7\nedited"u8.ToArray()), "file", "document.pdf");
             using var save = await client.PostAsync($"/api/files/{id}/replace?revision={version}", edit);
             save.StatusCode.Should().Be(HttpStatusCode.OK);
+            var linked = await client.GetFromJsonAsync<List<StoredFileDto>>($"/api/files?organizationId={organization.Id}&assetId={device.Id}");
+            linked!.Single().AssetIds.Should().Equal(device.Id);
             using var stale = await client.PostAsync($"/api/files/{id}/replace?revision={version}", edit);
             stale.StatusCode.Should().Be(HttpStatusCode.Conflict);
             using var saved = await client.GetAsync($"/api/files/{id}/content");
@@ -188,7 +193,7 @@ public sealed class SecurityPipelineTests
         var endpoints = factory.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>()
             .Endpoints.OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
             .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith("/api/files", StringComparison.Ordinal) == true).ToList();
-        endpoints.Should().HaveCount(13);
+        endpoints.Should().HaveCount(14);
         endpoints.Should().AllSatisfy(endpoint => endpoint.Metadata.GetMetadata<IAuthorizeData>().Should().NotBeNull());
         foreach (var route in new[] { "/api/files/upload", "/api/files/{id:guid}/replace" })
             endpoints.Single(endpoint => endpoint.RoutePattern.RawText == route)
@@ -299,10 +304,10 @@ public sealed class SecurityPipelineTests
             .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith("/api/assets", StringComparison.Ordinal) == true)
             .ToList();
 
-        endpoints.Should().HaveCount(6);
+        endpoints.Should().HaveCount(10);
         endpoints.SelectMany(endpoint =>
                 endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()?.HttpMethods ?? [])
-            .Should().BeEquivalentTo(new[] { "GET", "GET", "POST", "PUT", "DELETE", "PATCH" });
+            .Should().BeEquivalentTo(new[] { "GET", "GET", "POST", "PUT", "DELETE", "PATCH", "GET", "POST", "DELETE", "GET" });
         endpoints.Should().AllSatisfy(endpoint =>
             endpoint.Metadata.GetMetadata<IAuthorizeData>().Should().NotBeNull());
     }
