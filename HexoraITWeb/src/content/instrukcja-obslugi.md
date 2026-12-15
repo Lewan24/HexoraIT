@@ -96,6 +96,30 @@ W karcie urządzenia otwórz **Powiązane elementy** i wybierz **Zarejestruj inc
 
 Po zapisie kliknij kafelek incydentu, aby otworzyć szczegóły. Zmiana nazwy urządzenia nie zrywa powiązania. Jeśli chcesz usunąć urządzenie z ewidencji, odznacz je wcześniej w powiązanych incydentach i zapisz zmiany. Jeżeli nie widzisz wszystkich tych wpisów, poproś opiekuna organizacji o sprawdzenie powiązań.
 
+### Lokalizacje i przenoszenie urządzeń
+
+1. W **Zasobach** wybierz **Lokalizacje**. W oknie wybierz **Wszystkie lokalizacje → Dodaj lokalizację**. Po zapisaniu budynku wybierz **Dodaj miejsce podrzędne**, aby utworzyć pokój. Możesz użyć od jednego do pięciu poziomów.
+2. Wyszukaj miejsce albo rozwiń gałąź drzewa. Licznik przy budynku obejmuje także dostępny sprzęt z jego pomieszczeń. Kliknij **Pokaż zasoby**. Aby usunąć filtr, kliknij jego nazwę z krzyżykiem.
+3. Przy tworzeniu i edycji urządzenia wybierz miejsce z listy albo pozostaw **Bez lokalizacji**. Dotychczasowy opis tekstowy pozostanie przy zapisie innych zmian. Po przypisaniu lub wyczyszczeniu pola pierwotny opis pozostaje w danych archiwalnych.
+4. Aby zbiorczo przypisać sprzęt, wybierz **Lokalizacje → Dotychczasowe opisy** lub **Nieprzypisane**. Zaznacz do 200 urządzeń i kliknij **Przenieś do lokalizacji**. Wybierz cel lub **Bez lokalizacji**, sprawdź podgląd i potwierdź. Potrzebujesz prawa zapisu każdego urządzenia.
+5. Przeniesienie oznacza powiązane instrukcje do przeglądu. Sama zmiana nazwy miejsca aktualizuje ścieżki bez takiego oznaczenia. Usunąć można tylko puste miejsce bez podlokalizacji.
+
+### Parametry i zdjęcia sprzętu
+
+W formularzu zasobu wybierz typ urządzenia. W sekcji **Parametry techniczne** skorzystaj z podpowiedzi, np. **Procesor** i **RAM** dla laptopa, lub dodaj własne pole. Możesz zapisać do 40 par nazw i wartości. Zmiana typu nie usuwa wpisanych parametrów. Numer i wartość jednostkowa pochodzą z księgi inwentarzowej.
+
+W module **Pliki** powiąż zdjęcie z urządzeniem. Na karcie pojawią się miniatury maksymalnie trzech dostępnych zdjęć JPEG, PNG lub WebP do 8 MiB każde. Kliknij miniaturę, aby otworzyć podgląd. Pozostałe załączniki znajdziesz na karcie w zakładce plików.
+
+### Etykiety QR i spis z natury
+
+1. Otwórz HexoraIT pod adresem HTTPS dostępnym także z telefonu. Na karcie sprzętu wybierz ikonę **Etykieta QR PDF**. W **Zasobach** możesz też zaznaczyć do 200 urządzeń i pobrać **Etykiety QR PDF**. Jedna etykieta ma 64 × 32 mm. Przy większym wyborze na stronie A4 mieszczą się 24 etykiety, po trzy w rzędzie. Drukuj w skali 100%. Przed drukiem całej serii sprawdź jedną etykietę telefonem.
+2. Kod otwiera kartę przez identyfikator urządzenia w danej organizacji. Dostęp wymaga zalogowania i uprawnień. Obok kodu jest nazwa, dostępny numer księgi i skrócony identyfikator. Zmiana adresu aplikacji lub import do nowej organizacji może wymagać ponownego wydruku.
+3. W **Zasobach** zaznacz urządzenia lub zastosuj filtr lokalizacji. Bez zaznaczenia spis obejmuje wszystkie wyniki filtrów ze wszystkich stron. Wybierz **Spis z natury → Rozpocznij spis**. Limit wynosi 2000 urządzeń fizycznych. Maszyny wirtualne są pomijane.
+4. Na telefonie zaloguj się na to samo konto i otwórz **Spis z natury** w tej samej organizacji. Wybierz **Miejsce sprawdzenia**, jeśli chcesz wykrywać różnice lokalizacji. Domyślne ustawienie potwierdza tylko obecność. Kliknij **Skanuj kod QR** i zezwól na dostęp do aparatu. Obraz jest przetwarzany na urządzeniu. Po odczycie aparat się wyłącza. Kolejny skan tego samego sprzętu nie zwiększa wyniku.
+5. Bez aparatu wyszukaj sprzęt po nazwie, numerze księgi, numerze seryjnym lub ID. Sprzęt spoza listy można dodać jako dodatkowy. Przy pomyłce kliknij **Cofnij** i potwierdź ponownie. Zamknięcie okna pozostawia spis do wznowienia.
+6. Wybierz **Sprawdź wyniki**. Kliknij licznik, aby zobaczyć daną grupę. Po sprawdzeniu wybierz **Zamknij spis → Pobierz CSV**. Zamkniętego spisu nie można edytować. Aby skorygować przypisanie, wybierz **Skoryguj lokalizację** i potwierdź zmianę. Raport zachowuje poprzedni stan.
+7. Zamknięte raporty należą do konta i organizacji. Widoczne są tylko wiersze zasobów nadal dostępnych dla użytkownika. Pobierz CSV przed usuwaniem sprzętu lub przenoszeniem danych do innej organizacji. Archiwum organizacji nie obejmuje prywatnych spisów. W demo dane pozostają w tej samej przeglądarce.
+
 ### Księga inwentarzowa i status urządzenia
 
 W **Zasobach** wybierz stan sprzętu **Używany**, **Nieużywany**, **W konserwacji**, **Uszkodzony** lub **W naprawie**. W starszych danych możesz też zobaczyć stan nieokreślony. Po ustaleniu stanu wybierz jedną z pięciu dostępnych opcji.

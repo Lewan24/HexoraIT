@@ -8,8 +8,8 @@ Przy wznowieniu projektu skorzystaj z [planu na kolejne rozmowy](kontynuacja.md)
 
 | Priorytet | Etapy | Oczekiwany rezultat |
 |---|---|---|
-| Odbiór | 1, 2 i 5 oraz rozszerzenia | Etapy 1 i 2 sprawdzone. Etap 5, księga, statusy i sejf czekają na weryfikację użytkownika. |
-| Najbliższe | 6–8 | Administrator lokalizuje sprzęt, wykonuje spis i śledzi naprawy. |
+| Odbiór | 1, 2, 5 i 6 | Użytkownik potwierdził działanie. |
+| Najbliższe | 7–8 | Etap 7 zaimplementowany lokalnie. Następnie naprawy i koszty sprzętu. |
 | Następne | 9–11 | Administrator pilnuje odnowień, sprawdza odtwarzanie danych i wykrywa braki dokumentacji. |
 | Dalsze | 12–13 | Administrator odtwarza przebieg połączeń i przygotowuje plan przywrócenia usług. |
 | Odłożone | 3 i 4 | Cykliczne obowiązki, Mój dzień, kalendarz i powiadomienia pozostają poza planem wdrożenia. |
@@ -55,7 +55,7 @@ Wykorzystać istniejące relacje operacji, gwarancji, adresów IP i planów. Naj
 - [x] Pięć statusów użytkowania i naprawy sprzętu.
 - [x] Zbiorcze przenoszenie zaznaczonych haseł do kosza.
 
-**Decyzja użytkownika z 15 grudnia 2026 r.** Etapy 3 i 4 odłożono. Etap 5 i powyższe rozszerzenia czekają na odbiór. Przed kolejnym etapem wymagana jest akceptacja.
+**Decyzja użytkownika z 15 grudnia 2026 r.** Etapy 3 i 4 odłożono. Użytkownik zaakceptował etap 5 i zlecił rozpoczęcie etapu 6.
 
 ## 3. Cykliczne obowiązki administratora – odłożone
 
@@ -78,20 +78,21 @@ Wrócić do planowania dopiero po potwierdzeniu potrzeby wspólnego widoku termi
 
 ## 6. Lokalizacje i karta sprzętu
 
-- [ ] Dodać strukturę lokalizacji organizacji, np. obiekt → budynek → piętro → pomieszczenie → miejsce. Pozwolić pominąć zbędne poziomy.
-- [ ] Pokazać dotychczasowe tekstowe lokalizacje i ich liczebność. Umożliwić ręczne przyporządkowanie do nowych miejsc z podglądem zmian. Zachować oryginalny opis i historię.
-- [ ] Dodać widok sprzętu w lokalizacji, filtry, listę urządzeń bez przyporządkowania i przenoszenie wielu zaznaczonych urządzeń. Zapisać poprzednie i nowe miejsce oraz datę.
-- [ ] Umożliwić przypięcie zdjęcia sprzętu z modułu Pliki i zdefiniowanie pól według typu urządzenia, np. RAM i procesor laptopa. Numer oraz wartość nadal pobierać z księgi.
-- [ ] Przy przeniesieniu korzystać z istniejącego oznaczania dokumentacji do przeglądu. Sama zmiana nazwy pomieszczenia nie oznacza fizycznego przeniesienia.
+- [x] Dodać strukturę lokalizacji organizacji, np. obiekt → budynek → piętro → pomieszczenie → miejsce. Pozwolić pominąć zbędne poziomy.
+- [x] Pokazać dotychczasowe tekstowe lokalizacje i ich liczebność. Umożliwić ręczne przyporządkowanie do nowych miejsc z podglądem zmian. Zachować oryginalny opis i historię.
+- [x] Dodać widok sprzętu w lokalizacji, filtry, listę urządzeń bez przyporządkowania i przenoszenie wielu zaznaczonych urządzeń. Zapisać poprzednie i nowe miejsce oraz datę.
+- [x] Umożliwić przypięcie zdjęcia sprzętu z modułu Pliki i zdefiniowanie pól według typu urządzenia, np. RAM i procesor laptopa. Numer oraz wartość nadal pobierać z księgi.
+- [x] Przy przeniesieniu korzystać z istniejącego oznaczania dokumentacji do przeglądu.
+- [x] Rozbudować listę ścieżek o rozwijane drzewo. Dodać zmianę nazwy miejsca z aktualizacją ścieżek bez oznaczania instrukcji do przeglądu.
 
 **Odbiór.** Dwa laptopy przeniesione jednym działaniem są widoczne w nowym pokoju. Każdy ma historię obu lokalizacji. Numer z księgi i wcześniejsze wpisy historii pozostają bez zmian.
 
 ## 7. Etykiety QR i inwentaryzacja z telefonu
 
-- [ ] Generować pojedyncze etykiety i arkusze PDF dla wybranych zasobów. Na etykiecie podać nazwę urządzenia i dostępny numer inwentarzowy. Kod prowadzi do konkretnego zasobu przez trwały identyfikator, także gdy kilka urządzeń dzieli jeden numer inwentarzowy.
-- [ ] Rozpoczynać spis dla lokalizacji lub wybranych urządzeń. Zachować listę oczekiwaną na dzień rozpoczęcia. Oddzielić sprzęt fizyczny od maszyn wirtualnych.
-- [ ] Umożliwić skanowanie telefonem, ręczne wyszukanie i wznowienie spisu. Rozróżniać urządzenia potwierdzone, brakujące, dodatkowe i znalezione w innym miejscu.
-- [ ] Pokazać rozbieżności przed zmianą ewidencji, wymagać potwierdzenia korekt i zapisać zamknięty raport PDF lub CSV.
+- [x] Generować pojedyncze etykiety i arkusze PDF dla wybranych zasobów. Na etykiecie podać nazwę urządzenia i dostępny numer inwentarzowy. Kod prowadzi do konkretnego zasobu przez trwały identyfikator, także gdy kilka urządzeń dzieli jeden numer inwentarzowy.
+- [x] Rozpoczynać spis dla lokalizacji lub wybranych urządzeń. Zachować listę oczekiwaną na dzień rozpoczęcia. Oddzielić sprzęt fizyczny od maszyn wirtualnych.
+- [x] Umożliwić skanowanie telefonem, ręczne wyszukanie i wznowienie spisu. Rozróżniać urządzenia potwierdzone, brakujące, dodatkowe i znalezione w innym miejscu.
+- [x] Pokazać rozbieżności przed zmianą ewidencji, wymagać potwierdzenia korekt i zapisać zamknięty raport PDF lub CSV.
 
 **Odbiór.** Powtórny skan nie zawyża wyniku. Dwa urządzenia z jednym numerem można sprawdzić oddzielnie. Skan bez uprawnień nie ujawnia danych. Raport zachowuje stan sprzed korekty.
 

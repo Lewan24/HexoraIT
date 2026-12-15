@@ -34,7 +34,8 @@ public static class ArchiveSchema
 
     public static readonly ArchiveEntity[] Entities =
     [
-        Entity<Asset>("assets", "SortIndex Name Type Status Location Owner Ip UpdatedAt Starred Tags Notes Serial TechnicalOwner Criticality"),
+        Entity<AssetLocation>("asset-locations", "Name ParentId"),
+        Entity<Asset>("assets", "SortIndex Name Type Status Location LocationId OriginalLocation Specifications Owner Ip UpdatedAt Starred Tags Notes Serial TechnicalOwner Criticality"),
         Entity<InventoryEntry>("inventory", "SortIndex Name Number ReceivedOn UnitValue Quantity Fields AssetIds Revisions Version"),
         Entity<AssetRelation>("asset-relations", "SourceId TargetId Kind"),
         Entity<Subnet>("networks", "SortIndex Name Cidr Vlan Type Gateway Dns Description DhcpStart DhcpEnd"),

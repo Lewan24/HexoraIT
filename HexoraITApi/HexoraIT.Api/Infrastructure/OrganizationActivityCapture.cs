@@ -113,7 +113,7 @@ internal static class OrganizationActivityCapture
         return string.Join(",", changed.Where(name => name is
             nameof(Asset.Type) or nameof(Asset.Status) or nameof(Asset.Location) or nameof(Asset.Owner) or
             nameof(Asset.TechnicalOwner) or nameof(Asset.Criticality) or nameof(Asset.Ip) or nameof(Asset.Serial) or
-            nameof(Asset.Tags) or nameof(Asset.Notes) or nameof(Asset.Starred)).Order());
+            nameof(Asset.Specifications) or nameof(Asset.Tags) or nameof(Asset.Notes) or nameof(Asset.Starred)).Order());
     }
 
     private static IEnumerable<string> Actions(EntityEntry entry, string? nameProperty, HashSet<string> changes)

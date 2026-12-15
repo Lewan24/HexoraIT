@@ -2,7 +2,7 @@ import { http, qs } from './http'
 import type { PasswordImportEntry } from '../lib/passwordImport'
 import type { InventoryEntry, InventoryRevision, InventoryValues, PasswordFolder, ArticleRecord, ArticleCommand } from './types'
 import type {
-  CreateOrganizationInput, OrganizationInput, Asset, AssetHistoryPage, AssetRelation, RelationKind, PasswordEntry, Subnet, IPEntry, IpReservationTarget, License, Contact, Contract,
+  CreateOrganizationInput, OrganizationInput, Asset, AssetLocation, AssetHistoryPage, AssetRelation, RelationKind, PasswordEntry, Subnet, IPEntry, IpReservationTarget, License, Contact, Contract,
   Plan, Incident, KnowledgeArticle, Task, Group, WarrantyItem,
   Organization, OrganizationSummary,
   OrgMember, OrgMembership,
@@ -76,7 +76,17 @@ export const organizationActivityApi = {
   export: (id: string) => http.getBlob(`/organizations/${id}/activity/export`),
 }
 
+const locationsUrl = (organizationId: string) => `/assets/locations${qs({ organizationId })}`
 export const assetsApi = {
+  renameLocation: (org: string, id: string, name: string) =>
+    http.put<void>(`/assets/locations/${id}${qs({ organizationId: org })}`, { name }),
+  deleteLocation: (org: string, id: string) =>
+    http.delete<void>(`/assets/locations/${id}${qs({ organizationId: org })}`),
+  locations: (org: string) => http.get<AssetLocation[]>(locationsUrl(org)),
+  createLocation: (org: string, name: string, parentId: string | null) =>
+    http.post<AssetLocation>(locationsUrl(org), { name, parentId }),
+  move: (org: string, assetIds: string[], locationId: string | null) =>
+    http.patch<void>(locationsUrl(org), { assetIds, locationId }),
   history: (id: string, page: number) => http.get<AssetHistoryPage>(`/assets/${id}/history?page=${page}`),
   relations: (id: string) => http.get<AssetRelation[]>(`/assets/${id}/relations`),
   addRelation: (id: string, targetId: string, kind: RelationKind) =>

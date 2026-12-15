@@ -23,11 +23,20 @@ test('runtime configuration is present locally and mandatory in the container', 
     read('../index.html'), read('../public/env.js'), read('../docker-entrypoint.sh'),
     read('../Dockerfile'), read('../vite.config.ts'),
   ])
-  assert.match(index, /<script type="module" src="\/env\.js"><\/script>/)
+  assert.match(index, /<head>[\s\S]*<script src="\/env\.js"><\/script>[\s\S]*<\/head>/)
+  assert.ok(index.indexOf('/env.js') < index.indexOf('type="module"'))
   assert.match(defaultEnvironment, /window\.__ENV__/)
   assert.match(entrypoint, /HEXORAIT_API_BASE_URL is required/)
   assert.match(dockerfile, /RUN npm ci/)
   assert.match(vite, /process\.env\.HOST \?\? ["']127\.0\.0\.1["']/)
+})
+
+test('camera is limited to the main application origin', async () => {
+  const nginx = await read('../nginx.conf')
+  assert.match(nginx, /camera=\(self\), microphone=\(\), geolocation=\(\)/)
+  for (const route of ['location ^~ /audit-studio/', 'location = /share']) {
+    assert.match(nginx.split(route)[1].split('}')[0], /camera=\(\)/)
+  }
 })
 
 test('file write controls and client-side upload limits follow backend permissions', async () => {

@@ -305,10 +305,10 @@ public sealed class SecurityPipelineTests
             .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith("/api/assets", StringComparison.Ordinal) == true)
             .ToList();
 
-        endpoints.Should().HaveCount(10);
+        endpoints.Should().HaveCount(15);
         endpoints.SelectMany(endpoint =>
                 endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()?.HttpMethods ?? [])
-            .Should().BeEquivalentTo(new[] { "GET", "GET", "POST", "PUT", "DELETE", "PATCH", "GET", "POST", "DELETE", "GET" });
+            .Should().BeEquivalentTo(new[] { "GET", "GET", "POST", "PUT", "DELETE", "PATCH", "GET", "POST", "DELETE", "GET", "GET", "POST", "PATCH", "PUT", "DELETE" });
         endpoints.Should().AllSatisfy(endpoint =>
             endpoint.Metadata.GetMetadata<IAuthorizeData>().Should().NotBeNull());
     }
@@ -501,6 +501,87 @@ public sealed class SecurityPipelineTests
         using var verificationScope = factory.Services.CreateScope();
         (await verificationScope.ServiceProvider.GetRequiredService<AppDbContext>().Assets.CountAsync())
             .Should().Be(0);
+    }
+
+    [Fact]
+    public async Task LocationsMoveOnlyAssetsFromTheSelectedOrganization()
+    {
+        using var factory = new SecurityWebApplicationFactory();
+        var user = new User { Email = "places@test.local", DisplayName = "Places", PasswordHash = [1], PasswordSalt = [1] };
+        var org = new Organization { Name = "HQ" };
+        var other = new Organization { Name = "Other" };
+        var local = new Asset { OrganizationId = org.Id, Name = "PC", Location = "Old" };
+        var foreign = new Asset { OrganizationId = other.Id, Name = "Laptop" };
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.EnsureCreatedAsync();
+        db.AddRange(user, org, other, local, foreign,
+            new UserOrganization { UserId = user.Id, OrganizationId = org.Id, Role = OrgRole.Owner });
+        await db.SaveChangesAsync();
+        var token = scope.ServiceProvider.GetRequiredService<IJwtTokenService>()
+            .CreateToken(user.Id, user.Email, user.SystemRole, user.SecurityStamp);
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var url = $"/api/assets/locations?organizationId={org.Id}";
+        (await client.GetAsync($"/api/assets/locations?organizationId={other.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var created = await client.PostAsJsonAsync(url, new CreateAssetLocationDto("101", null));
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        var room = (await client.GetFromJsonAsync<AssetLocationDto[]>(url))!.Single();
+        (await client.PatchAsJsonAsync(url, new MoveAssetsDto([local.Id, foreign.Id], room.Id))).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.PatchAsJsonAsync(url, new MoveAssetsDto([local.Id], room.Id))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await db.Entry(local).ReloadAsync();
+        local.Location.Should().Be("101");
+        local.OriginalLocation.Should().Be("Old");
+        var item = $"/api/assets/locations/{room.Id}?organizationId={org.Id}";
+        (await client.PutAsJsonAsync(item, new RenameLocationDto("102"))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await db.Entry(local).ReloadAsync();
+        local.Location.Should().Be("102");
+        (await client.DeleteAsync(item)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await client.PatchAsJsonAsync(url, new MoveAssetsDto([local.Id], null))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.DeleteAsync(item)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task StocktakeRejectsForeignAndVirtualAssetsAndPreservesClosedResults()
+    {
+        using var factory = new SecurityWebApplicationFactory();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.EnsureCreatedAsync();
+        var owner = new User { Email = "count@test.local", DisplayName = "Counter", PasswordHash = [1], PasswordSalt = [1] };
+        var org = new Organization { Name = "Office" };
+        var other = new Organization { Name = "Elsewhere" };
+        var pc = new Asset { OrganizationId = org.Id, Name = "Laptop", Type = AssetType.Laptop };
+        var extra = new Asset { OrganizationId = org.Id, Name = "Display", Type = AssetType.Monitor };
+        var vm = new Asset { OrganizationId = org.Id, Name = "VM", Type = AssetType.VirtualMachine };
+        var foreign = new Asset { OrganizationId = other.Id, Name = "Hidden" };
+        db.AddRange(owner, org, other, pc, extra, vm, foreign,
+            new UserOrganization { UserId = owner.Id, OrganizationId = org.Id, Role = OrgRole.Owner });
+        await db.SaveChangesAsync();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var list = $"/api/stocktakes?organizationId={org.Id}";
+        (await client.GetAsync(list)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        var token = scope.ServiceProvider.GetRequiredService<IJwtTokenService>()
+            .CreateToken(owner.Id, owner.Email, owner.SystemRole, owner.SecurityStamp);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        (await client.GetAsync($"/api/stocktakes?organizationId={other.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        foreach (var invalid in new[] { vm.Id, foreign.Id, pc.Id })
+            (await client.PostAsJsonAsync(list, new StartCount([pc.Id, invalid]))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var start = await client.PostAsJsonAsync(list, new StartCount([pc.Id]));
+        start.StatusCode.Should().Be(HttpStatusCode.OK);
+        var id = (await client.GetFromJsonAsync<CountHeader[]>(list))!.Single().Id;
+        var sheet = $"/api/stocktakes/{id}?organizationId={org.Id}";
+        var denied = await client.PatchAsJsonAsync(sheet, new CountAction(1, "scan", foreign.Id));
+        denied.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await denied.Content.ReadAsStringAsync()).Should().NotContain(foreign.Name);
+        (await client.PatchAsJsonAsync(sheet, new CountAction(1, "scan", extra.Id))).StatusCode.Should().Be(HttpStatusCode.OK);
+        var rows = (await client.GetFromJsonAsync<CountSheet>(sheet))!.Rows;
+        rows.Single(r => !r.Expected).AssetId.Should().Be(extra.Id);
+        (await client.PatchAsJsonAsync(sheet, new CountAction(2, "undo", extra.Id))).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.PatchAsJsonAsync(sheet, new CountAction(3, "close"))).StatusCode.Should().Be(HttpStatusCode.OK);
+        var closed = (await client.GetFromJsonAsync<CountSheet>(sheet))!;
+        closed.ClosedAt.Should().NotBeNull();
+        closed.Rows.Single().SeenAt.Should().BeNull();
     }
 
     [Fact]

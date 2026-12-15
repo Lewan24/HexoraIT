@@ -136,7 +136,7 @@ public sealed class ArchivePackage : IAsyncDisposable
         var count = 0;
         foreach (var schema in ArchiveSchema.Entities)
         {
-            if ((schema.Type == typeof(PasswordFolder) || schema.Type == typeof(AssetRelation) || schema.Type == typeof(KnowledgeRecord) || schema.Type == typeof(InventoryEntry)) && !manifest.Records.ContainsKey(schema.Kind)) continue;
+            if ((schema.Type == typeof(PasswordFolder) || schema.Type == typeof(AssetRelation) || schema.Type == typeof(AssetLocation) || schema.Type == typeof(KnowledgeRecord) || schema.Type == typeof(InventoryEntry)) && !manifest.Records.ContainsKey(schema.Kind)) continue;
             if (!manifest.Records.TryGetValue(schema.Kind, out var items) || items is null) Invalid("Missing data section.");
             count += items!.Count;
             if (count > ArchiveSchema.MaxRecords) Invalid("Too many records in the archive.", 413);
@@ -148,6 +148,10 @@ public sealed class ArchivePackage : IAsyncDisposable
                 var keys = item!.Data.Keys.ToHashSet(StringComparer.Ordinal);
                 if (schema.Type == typeof(KnowledgeArticle) && !keys.Contains(nameof(KnowledgeArticle.State)))
                     fields.ExceptWith("Owner State ReviewDays NextReview VerifiedAt RequiresReview Version Steps".Split(' '));
+                if (schema.Type == typeof(Asset) && !keys.Contains(nameof(Asset.Specifications)))
+                    fields.Remove(nameof(Asset.Specifications));
+                if (schema.Type == typeof(Asset) && !keys.Contains(nameof(Asset.LocationId)) && !keys.Contains(nameof(Asset.OriginalLocation)))
+                    fields.ExceptWith([nameof(Asset.LocationId), nameof(Asset.OriginalLocation)]);
                 if (schema.Type == typeof(Asset) && !keys.Contains(nameof(Asset.TechnicalOwner)) && !keys.Contains(nameof(Asset.Criticality)))
                     fields.ExceptWith([nameof(Asset.TechnicalOwner), nameof(Asset.Criticality)]);
                 if (schema.Type == typeof(Subnet) && !keys.Contains(nameof(Subnet.DhcpStart)) && !keys.Contains(nameof(Subnet.DhcpEnd)))
@@ -198,6 +202,15 @@ public sealed class ArchivePackage : IAsyncDisposable
 
     public void ValidateRelations()
     {
+        var places = Records.Select(r => r.Entity).OfType<AssetLocation>().ToDictionary(p => p.Id);
+        var paths = new Dictionary<Guid, string>();
+        var uniquePaths = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var id in places.Keys)
+        {
+            var path = AssetLocation.Path(id, places);
+            if (path is null || !uniquePaths.Add(path)) Invalid("Invalid or duplicate location.");
+            paths.Add(id, path!);
+        }
         var inventoryNumbers = new HashSet<string>();
         var assigned = new HashSet<Guid>();
         var relations = new HashSet<(Guid Source, Guid Target, string Kind)>();
@@ -213,6 +226,13 @@ public sealed class ArchivePackage : IAsyncDisposable
                 case KnowledgeRecord entry:
                     Reference("knowledge", entry.ArticleId);
                     if (!KnowledgeService.ValidRecord(entry)) Invalid("Invalid article history.");
+                    break;
+                case Asset device when !InventoryService.ValidFields(device.Specifications):
+                    Invalid("Invalid asset specifications.");
+                    break;
+                case Asset { LocationId: Guid locationId } asset:
+                    if (!paths.TryGetValue(locationId, out var path) || asset.Location != path || asset.OriginalLocation is null)
+                        Invalid("Invalid asset location.");
                     break;
                 case AssetRelation link:
                     Reference("assets", link.SourceId);

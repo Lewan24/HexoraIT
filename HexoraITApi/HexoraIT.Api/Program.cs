@@ -64,6 +64,7 @@ builder.Services.AddScoped<IContactService, ContactService>();
 builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddScoped<IIncidentService, IncidentService>();
 builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<StocktakeService>();
 builder.Services.AddScoped<IKnowledgeService, KnowledgeService>();
 builder.Services.AddScoped<ILicenseService, LicenseService>();
 builder.Services.AddScoped<IPlanService, PlanService>();

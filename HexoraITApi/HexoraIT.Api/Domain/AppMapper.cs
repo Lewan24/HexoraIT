@@ -15,9 +15,15 @@ public sealed partial class AppMapper
 
     public partial AssetDto ToDto(Asset source);
     public partial IQueryable<AssetDto> Project(IQueryable<Asset> query);
+    [MapperIgnoreTarget(nameof(Asset.Specifications))]
+    [MapperIgnoreTarget(nameof(Asset.LocationId))]
+    [MapperIgnoreTarget(nameof(Asset.OriginalLocation))]
     [MapperIgnoreTarget(nameof(Asset.TechnicalOwner))]
     [MapperIgnoreTarget(nameof(Asset.Criticality))]
     public partial Asset Create(CreateAssetDto source);
+    [MapperIgnoreTarget(nameof(Asset.Specifications))]
+    [MapperIgnoreTarget(nameof(Asset.LocationId))]
+    [MapperIgnoreTarget(nameof(Asset.OriginalLocation))]
     [MapperIgnoreTarget(nameof(Asset.TechnicalOwner))]
     [MapperIgnoreTarget(nameof(Asset.Criticality))]
     public partial void Update(UpdateAssetDto source, Asset target);

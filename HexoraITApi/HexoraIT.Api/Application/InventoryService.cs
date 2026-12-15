@@ -15,6 +15,9 @@ public sealed class InventoryService(AppDbContext db, ICurrentUserContext user)
     internal static bool Valid(string? number, string? name, decimal? price, int quantity, List<InventoryField>? fields) =>
         !string.IsNullOrWhiteSpace(number) && number.Length <= 100 && !string.IsNullOrWhiteSpace(name) && name.Length <= 200 &&
         quantity is >= 1 and <= 1000000 && (price is null || price is >= 0 and < 10000000000m && decimal.Round(price.Value, 2) == price) &&
+        ValidFields(fields);
+
+    internal static bool ValidFields(List<InventoryField>? fields) =>
         fields is { Count: <= 40 } && fields.All(f => f != null && !string.IsNullOrWhiteSpace(f.Label) &&
             f.Label.Length <= 80 && f.Value is { Length: <= 1000 }) &&
         fields.Select(f => Key(f.Label)).Distinct().Count() == fields.Count;

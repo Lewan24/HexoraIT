@@ -102,6 +102,8 @@ Trasy pogrupowano według modułów. Parametry w nawiasach klamrowych trzeba zas
 | `GET` | `/api/files/{id}/download` |
 | `PATCH` | `/api/files/{id}/move` |
 | `POST` | `/api/files/{id}/replace` |
+| `GET`, `POST` | `/api/stocktakes` |
+| `GET`, `PATCH` | `/api/stocktakes/{id}` |
 | `GET`, `POST` | `/api/inventory` |
 | `PUT`, `DELETE` | `/api/inventory/{id}` |
 | `GET` | `/api/inventory/{id}/history` |
@@ -126,6 +128,8 @@ Trasy pogrupowano według modułów. Parametry w nawiasach klamrowych trzeba zas
 | Metody | Ścieżka |
 | --- | --- |
 | `GET`, `POST` | `/api/assets` |
+| `GET`, `POST`, `PATCH` | `/api/assets/locations` |
+| `PUT`, `DELETE` | `/api/assets/locations/{id}` |
 | `GET`, `PUT`, `DELETE` | `/api/assets/{id}` |
 | `PATCH` | `/api/assets/{id}/star` |
 | `GET` | `/api/assets/{id}/history` |
@@ -170,6 +174,10 @@ Trasy pogrupowano według modułów. Parametry w nawiasach klamrowych trzeba zas
 Do dotychczasowych typów dopisano `VirtualMachine`, `Laptop`, `CashRegister`, `PaymentTerminal`, `BarcodeScanner`, `Tablet`, `Monitor`, `Switch`, `Router`, `Firewall` i `UPS`. Numery dotychczasowych wartości pozostają bez zmian.
 
 Pole `owner` zachowuje wcześniejsze znaczenie. `technicalOwner` zawiera nazwę osoby lub zespołu do 200 znaków. `criticality` przyjmuje `Unspecified`, `Low`, `Medium`, `High` lub `Critical`. Przy aktualizacji pominięcie lub przekazanie `null` dla nowych pól zachowuje ich wartości. Aby je wyczyścić, wyślij pusty tekst i `Unspecified`.
+
+`/api/assets/locations?organizationId=…` wymaga dostępu do zasobów organizacji. GET zwraca miejsca z polami `id`, `parentId`, `name`, `path`. POST przyjmuje nazwę (do 96 znaków) i opcjonalne `parentId`. Ścieżka może mieć do pięciu poziomów. PATCH przyjmuje listę `assetIds` (1–200 różnych identyfikatorów) oraz `locationId`. Wymaga zapisu każdego urządzenia. Wartość null usuwa przypisanie i czyści opis. PUT na `/api/assets/locations/{id}?organizationId=…` przyjmuje `name` i zmienia ścieżki w całej gałęzi bez wymuszania przeglądu instrukcji. Wymaga zapisu wszystkich powiązanych zasobów. DELETE usuwa puste miejsce, w razie zależności zwraca 409.
+
+POST i PUT zasobu przyjmują `locationId`. Ścieżkę wyznacza serwer. Aby wyczyścić pole, przekaż `locationId: null` i pusty `location`. Zachowanie niezmienionego starego opisu jest dozwolone. Nowy dowolny tekst bez identyfikatora zwraca 400. Opcjonalne `specifications` zawiera do 40 par `label` i `value` z unikalnymi nazwami do 80 znaków i wartościami do 1000 znaków.
 
 `GET /api/assets/{id}/history?page=1` zwraca do 50 zdarzeń od najnowszego. `hasMore` wskazuje kolejną stronę. `activitySince` wyznacza granicę retencji aktywności urządzenia. Historia zawiera autora, czas, nazwy pól (`changedFields`) i porównania (`changes`). Każde porównanie zawiera `field`, `oldValue` i `newValue`. Wartości są tekstem lub `null`, tagi są połączone przecinkiem. Dla notatek zwracana jest wyłącznie nazwa pola. Starsze wpisy mogą nie mieć porównań ani listy pól. Przy zmianie nazwy można wykorzystać wcześniej zapisane etykiety. Porównania podlegają retencji zdarzenia i nie trafiają do ogólnego eksportu dziennika aktywności. Dla obecnie powiązanych, dostępnych operacji IT uwzględniane są również zdarzenia z rejestru operacji, niezależnie od retencji aktywności organizacji. Odpowiedź nie zawiera opisów operacji, komentarzy ani treści rewizji.
 
@@ -234,6 +242,12 @@ W żądaniach zapisu artykułu opcjonalne `settings` zawiera `owner`, `reviewDay
 `GET /api/knowledge/{id}/history?page=1` zwraca po 10 zapisów z migawkami treści. `POST /api/knowledge/{id}/actions` przyjmuje `action` i `changeToken`. Dozwolone akcje to `submit`, `publish`, `retire`, `draft`, `verify`, `restore`, `start` i `confirm`. Przywracanie wymaga `recordId` i `reason`, tworzy nową wersję roboczą i zachowuje bieżące powiązania. Potwierdzenie kroku wskazuje wykonanie przez `recordId` oraz numer `step` liczony od zera. Każde wykonanie ma własny zapis treści i kroków. Konflikt wersji lub numeru kroku zwraca 409.
 
 Zmiana IP, nazwy, lokalizacji, typu, numeru seryjnego lub krytyczności zasobu ustawia `requiresReview` raz dla każdego powiązanego niewycofanego artykułu. Potwierdzenie aktualności zapisuje weryfikację, zeruje flagę i wylicza kolejny termin według cyklu. Eksport sekcji wiedzy obejmuje również `knowledge-records`.
+
+### Spis z natury
+
+Wszystkie operacje wymagają parametru `organizationId`, uwierzytelnienia i zapisu w module zasobów. Spisy należą do użytkownika. GET kolekcji zwraca daty i identyfikatory. POST przyjmuje `assetIds` z 1–2000 różnymi identyfikatorami dostępnych urządzeń fizycznych. Zapisuje nazwę i lokalizację każdego egzemplarza. Jeden użytkownik może mieć jeden otwarty spis w organizacji.
+
+GET szczegółów zwraca wiersze ograniczone do aktualnie dostępnych urządzeń. PATCH wymaga `version` i `action`. Akcje `scan` oraz `undo` wymagają `assetId`. Opcjonalne `foundId` określa miejsce sprawdzenia. Skan urządzenia spoza listy dodaje wiersz z `expected=false` do limitu 4000 wierszy. Powtórzenie skanu przy aktualnej wersji nie zmienia wyniku. Akcja `close` blokuje dalsze zmiany. Konflikt wersji lub zamknięty spis zwraca 409. Korekty ewidencji wykonuje odrębna operacja przeniesienia zasobu. PDF i CSV generuje przeglądarka.
 
 ### Księga, statusy i hasła
 

@@ -7,6 +7,9 @@ public class Asset : BaseEntity
     public string Name { get; set; } = "";
     public AssetType Type { get; set; }
     public AssetStatus Status { get; set; }
+    public List<InventoryField> Specifications { get; set; } = [];
+    public Guid? LocationId { get; set; }
+    public string? OriginalLocation { get; set; }
     public string Location { get; set; } = "";
     public string Owner { get; set; } = "";
     public string TechnicalOwner { get; set; } = "";

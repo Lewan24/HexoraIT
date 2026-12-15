@@ -165,6 +165,7 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                 {
                     var record = R(x, x.Id, x.Name, F("Type", x.Type), F("IP address", x.Ip), F("Location", x.Location), F("Owner", x.Owner),
                         F("Technical owner", x.TechnicalOwner), F("Criticality", x.Criticality == AssetCriticality.Unspecified ? null : x.Criticality), F("Serial number", x.Serial));
+                    foreach (var spec in x.Specifications) record.Fields.Add(F(spec.Label, spec.Value));
                     foreach (var link in outgoing[x.Id].Concat(incoming[x.Id]))
                     {
                         var forward = link.SourceId == x.Id;

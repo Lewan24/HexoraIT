@@ -279,6 +279,48 @@ test('one directed dependency is visible on both devices and can only be removed
   assert.deepEqual(await mockApi.request('GET', path(host)), [])
 })
 
+test('stocktake resumes after a scan and prevents double counting and edits after close', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const url = '/stocktakes?organizationId=' + org
+  const [device, extra] = await mockApi.request('GET', '/assets?organizationId=' + org)
+  const sheet = await mockApi.request('POST', url, JSON.stringify({ assetIds: [device.id] }))
+  const endpoint = '/stocktakes/' + sheet.id + '?organizationId=' + org
+  const update = (version, action, assetId) => mockApi.request('PATCH', endpoint, JSON.stringify({ version, action, assetId }))
+  await update(1, 'scan', device.id)
+  assert.equal((await mockApi.request('GET', url))[0].id, sheet.id)
+  assert.equal((await update(2, 'scan', device.id)).version, 2)
+  await update(2, 'scan', extra.id)
+  const saved = await mockApi.request('GET', endpoint)
+  assert.equal(saved.rows.filter(r => r.expected && r.seenAt).length, 1)
+  assert.equal(saved.rows.filter(r => !r.expected).length, 1)
+  await update(3, 'close')
+  await assert.rejects(update(4, 'undo', device.id), { status: 409 })
+})
+
+test('location selection, rename and clearing preserve original descriptions and hardware fields', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const url = '/assets/locations?organizationId=' + org
+  const [device] = await mockApi.request('GET', '/assets?organizationId=' + org)
+  const site = await mockApi.request('POST', url, JSON.stringify({ name: 'HQ' }))
+  const room = await mockApi.request('POST', url, JSON.stringify({ name: '101', parentId: site.id }))
+  const endpoint = '/assets/locations/' + site.id + '?organizationId=' + org
+  const specifications = [{ label: 'RAM', value: '16 GB' }]
+  await mockApi.request('PUT', '/assets/' + device.id, JSON.stringify({ locationId: room.id, specifications }))
+  await mockApi.request('PUT', endpoint, JSON.stringify({ name: 'Office' }))
+  const read = async () => (await mockApi.request('GET', '/assets?organizationId=' + org)).find(a => a.id === device.id)
+  assert.equal((await read()).location, 'Office › 101')
+  await assert.rejects(mockApi.request('DELETE', endpoint))
+  await mockApi.request('PATCH', url, JSON.stringify({ assetIds: [device.id], locationId: null }))
+  const saved = await read()
+  assert.equal(saved.location, '')
+  assert.equal(saved.originalLocation, device.location)
+  assert.deepEqual(saved.specifications, specifications)
+})
+
 test('device history includes field names without copying notes and respects device scope', async () => {
   localStorage.clear()
   await signIn('admin@hexorait.local', 'DemoAdmin123!')
@@ -292,8 +334,10 @@ test('device history includes field names without copying notes and respects dev
   assert.ok(history.items[0].actorName)
   assert.doesNotMatch(JSON.stringify(history), /SECRET_BODY/)
   assert.deepEqual(history.items[0].changes.map(c => c.field), ['Type', 'TechnicalOwner', 'Criticality'])
-  for (const location of ['Rack A', 'Rack B']) {
-    await mockApi.request('PUT', '/assets/' + device.id, JSON.stringify({ location }))
+  await assert.rejects(mockApi.request('PUT', '/assets/' + device.id, JSON.stringify({ location: 'Free text' })), { status: 400 })
+  for (const name of ['Rack A', 'Rack B']) {
+    const place = await mockApi.request('POST', '/assets/locations?organizationId=' + org, JSON.stringify({ name }))
+    await mockApi.request('PUT', '/assets/' + device.id, JSON.stringify({ locationId: place.id }))
   }
   const moves = await mockApi.request('GET', '/assets/' + device.id + '/history')
   assert.deepEqual(moves.items[0].changes, [{ field: 'Location', oldValue: 'Rack A', newValue: 'Rack B' }])

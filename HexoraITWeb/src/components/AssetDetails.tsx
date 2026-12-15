@@ -1,3 +1,4 @@
+import LabelButton from './LabelButton'
 import AssetStatusBadge from './AssetStatusBadge'
 import AssetHistory from './AssetHistory'
 import AssetIcon from './AssetIcon'
@@ -12,6 +13,7 @@ import Operations from './Operations'
 import { tr, useLocale } from '../i18n'
 import { useState } from 'react'
 import { Paperclip, ArrowLeft, Edit2, Star, ArrowUpRight, Server, MapPin, User, Clock, Network, Tag, FileText, Link2, Trash2, X, Loader2 } from 'lucide-react'
+import { money } from '../lib/inventoryMoney'
 import { useApp } from '../context/useApp'
 import type { NavigateWorkspace } from '../App'
 import { updateWorkspaceParams, useWorkspaceParam } from '../lib/workspaceHistory'
@@ -130,6 +132,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
+          <LabelButton devices={[asset]} compact />
           <button aria-label={tr(asset.starred ? "Unstar" : "Star")} data-context-action={tr(asset.starred ? "Unstar" : "Star")} disabled={!canWrite("assets", asset.id)} onClick={() => toggleStarAsset(asset.id)}
             className={`p-2 rounded-lg border transition-all ${asset.starred ? 'bg-yellow-500/10 border-yellow-500/30 text-yellow-400' : 'bg-navy-800 border-edge-default text-ink-muted hover:text-yellow-400 hover:border-yellow-500/30'}`}>
             <Star size={15} fill={asset.starred ? 'currentColor' : 'none'} />
@@ -165,15 +168,21 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           <div className="lg:col-span-2 space-y-4">
             {/* General info */}
             <InfoCard title={tr("General Information")} icon={<Server size={14} className="text-blue-400" />}>
-              <InfoRow icon={<MapPin size={12} />} label={tr("Location")} value={asset.location} />
+              <InfoRow icon={<MapPin size={12} />} label={tr("Location")} value={asset.location || tr("No location")} />
               <InfoRow icon={<User size={12} />} label={tr("Owner")} value={asset.owner} />
               <InfoRow icon={<User size={12} />} label={tr('Technical owner')} value={asset.technicalOwner || '—'} />
               <InfoRow icon={<Tag size={12} />} label={tr('Criticality')} value={tr('criticality-' + (asset.criticality ?? 'Unspecified'))} />
               {entry && <button className="block max-w-full py-2 text-left text-xs text-ink-link wrap-anywhere hover:underline"
                 onClick={() => navigate('inventory', entry.id)}>{tr('Inventory number')} · {entry.number} →</button>}
+              {entry && <InfoRow icon={<Tag size={12} />} label={tr('Unit value')} value={money(entry.unitValue)} mono />}
               {asset.serial && <InfoRow icon={<Tag size={12} />} label={tr("Serial")} value={asset.serial} mono />}
               <InfoRow icon={<Clock size={12} />} label={tr("Last Updated")} value={asset.updatedAt} />
             </InfoCard>
+            {!!asset.specifications?.length && <InfoCard title={tr('Specifications')} icon={<Server size={14} className="text-ink-link" />}>
+              {asset.specifications.map(s => <div key={s.label} className="grid grid-cols-2 gap-3 py-2 text-xs wrap-anywhere">
+                <span className="text-ink-muted">{s.label}</span><span className="text-ink-primary">{s.value}</span>
+              </div>)}
+            </InfoCard>}
             {/* Technical details */}
             <InfoCard title={tr("Network")} icon={<Network size={14} className="text-cyan-400" />}>
               <InfoRow icon={<Network size={12} />} label={tr("IP Address")} value={asset.ip} mono />
@@ -210,6 +219,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           </div>
           {/* Right sidebar */}
           <div className="space-y-4">
+            {currentOrg && canRead('files') && <AssetFiles key={currentOrg.id + asset.id} orgId={currentOrg.id} assetId={asset.id} photosOnly />}
             <InfoCard title={tr("Status")} icon={<Server size={14} className="text-green-400" />}>
               <div className="space-y-3">
                 {[

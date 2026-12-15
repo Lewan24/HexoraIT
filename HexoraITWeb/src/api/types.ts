@@ -77,7 +77,11 @@ export interface AssetHistoryPage {
   }[]
 }
 
+export interface AssetLocation { id: string; name: string; path: string; parentId: string | null }
 export interface Asset extends OrderedRecord {
+  specifications?: InventoryValues['fields']
+  locationId?: string | null
+  originalLocation?: string | null
   technicalOwner?: string
   criticality?: typeof import('../lib/assetOptions').CRITICALITIES[number]
   id: string; name: string; type: AssetType; status: AssetStatus; location: string

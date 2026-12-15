@@ -9,6 +9,10 @@ namespace HexoraITApi.Application;
 
 public interface IAssetService
 {
+    Task<ApiOperationResult> LocationsAsync(Guid organizationId, CancellationToken token);
+    Task<ApiOperationResult> CreateLocationAsync(Guid organizationId, CreateAssetLocationDto dto, CancellationToken token);
+    Task<ApiOperationResult> EditLocationAsync(Guid organizationId, Guid id, string? name, CancellationToken token);
+    Task<ApiOperationResult> MoveAsync(Guid organizationId, MoveAssetsDto dto, CancellationToken token);
     Task<ApiOperationResult> GetAllAsync(Guid? organizationId, PaginationParameters? pagination, CancellationToken cancellationToken = default);
     Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ApiOperationResult> CreateAsync(Guid organizationId, CreateAssetDto dto, CancellationToken cancellationToken = default);
@@ -21,7 +25,7 @@ public interface IAssetService
     Task<ApiOperationResult> ToggleStarAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
-public sealed class AssetService(
+public sealed partial class AssetService(
     AppDbContext db,
     AppMapper mapper,
     ICurrentUserContext userContext) : IAssetService
@@ -72,9 +76,16 @@ public sealed class AssetService(
         if (!await userContext.HasPermissionAsync(organizationId, "assets", write: true))
             return new(StatusCodes.Status403Forbidden);
 
+        if (dto.Specifications != null && !InventoryService.ValidFields(dto.Specifications)) return new(400);
         if (!Enum.IsDefined(dto.Status) || !Enum.IsDefined(dto.Type) || dto.Criticality is { } level && !Enum.IsDefined(level))
             return new(StatusCodes.Status400BadRequest);
+        var path = await ResolveLocationAsync(organizationId, dto.LocationId, cancellationToken);
+        if (path is null || (dto.LocationId is null && !string.IsNullOrEmpty(dto.Location))) return new(400);
         var asset = mapper.Create(dto);
+        asset.Specifications = dto.Specifications ?? [];
+        asset.Location = path;
+        asset.LocationId = dto.LocationId;
+        if (dto.LocationId.HasValue) asset.OriginalLocation = "";
         asset.TechnicalOwner = dto.TechnicalOwner?.Trim() ?? "";
         asset.Criticality = dto.Criticality ?? AssetCriticality.Unspecified;
         asset.OrganizationId = organizationId;
@@ -97,22 +108,26 @@ public sealed class AssetService(
         if (!await userContext.HasPermissionAsync(asset.OrganizationId, "assets", write: true, asset.Id))
             return new(StatusCodes.Status403Forbidden);
 
+        if (dto.Specifications != null && !InventoryService.ValidFields(dto.Specifications)) return new(400);
         if (!Enum.IsDefined(dto.Status) || !Enum.IsDefined(dto.Type) || dto.Criticality is { } level && !Enum.IsDefined(level))
             return new(StatusCodes.Status400BadRequest);
-        if (asset.Ip != dto.Ip || asset.Name != dto.Name || asset.Location != dto.Location ||
-            asset.Type != dto.Type || asset.Serial != dto.Serial || asset.Criticality != (dto.Criticality ?? asset.Criticality))
+        var path = asset.LocationId == dto.LocationId && dto.LocationId.HasValue
+            ? asset.Location : await ResolveLocationAsync(asset.OrganizationId, dto.LocationId, cancellationToken);
+        if (path is null) return new(400);
+        if (dto.LocationId is null && !string.IsNullOrEmpty(dto.Location))
         {
-            // Flag the linked documents in the same transaction, even when the asset editor cannot see them.
-            var scoped = db.KnowledgeArticles.IgnoreQueryFilters().Where(a => a.OrganizationId == asset.OrganizationId &&
-                a.State != "retired" && !a.RequiresReview);
-            if (db.Database.IsNpgsql()) scoped = scoped.Where(a => EF.Functions.JsonContains(a.AssetIds, JsonSerializer.Serialize(new[] { id })));
-            foreach (var article in (await scoped.ToListAsync(cancellationToken)).Where(a => a.AssetIds.Contains(id)))
-            {
-                article.RequiresReview = true;
-                article.ChangeToken = Guid.NewGuid();
-            }
+            // Keep an untouched legacy description until it is explicitly cleared or mapped.
+            if (asset.LocationId.HasValue || dto.Location != asset.Location) return new(400);
+            path = asset.Location;
         }
-        mapper.Update(dto, asset);
+        var moved = asset.LocationId != dto.LocationId || asset.Location != path;
+        if (moved) asset.OriginalLocation ??= asset.Location;
+        if (asset.Ip != dto.Ip || asset.Name != dto.Name || moved ||
+            asset.Type != dto.Type || asset.Serial != dto.Serial || asset.Criticality != (dto.Criticality ?? asset.Criticality))
+            await MarkForReviewAsync(asset.OrganizationId, [id], cancellationToken);
+        asset.Specifications = dto.Specifications ?? asset.Specifications;
+        mapper.Update(dto with { Location = path }, asset);
+        asset.LocationId = dto.LocationId;
         asset.TechnicalOwner = dto.TechnicalOwner?.Trim() ?? asset.TechnicalOwner;
         asset.Criticality = dto.Criticality ?? asset.Criticality;
         asset.UpdatedAt = DateTime.UtcNow;

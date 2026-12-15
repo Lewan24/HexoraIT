@@ -18,6 +18,29 @@ public static class AssetEndpoints
             .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status403Forbidden);
 
+        group.MapGet("/locations", async (Guid organizationId, IAssetService service, CancellationToken token) =>
+            (await service.LocationsAsync(organizationId, token)).ToHttpResult())
+            .Produces<List<AssetLocationDto>>().Produces(403);
+
+        group.MapPost("/locations", async (Guid organizationId, CreateAssetLocationDto dto, IAssetService service, CancellationToken token) =>
+            (await service.CreateLocationAsync(organizationId, dto, token)).ToHttpResult())
+            .AddEndpointFilter<DataAnnotationsValidationFilter<CreateAssetLocationDto>>()
+            .Produces<AssetLocationDto>(201).Produces(400).Produces(403).Produces(409);
+
+        group.MapPut("/locations/{id:guid}", async (Guid organizationId, Guid id, RenameLocationDto dto, IAssetService service, CancellationToken token) =>
+            (await service.EditLocationAsync(organizationId, id, dto.Name, token)).ToHttpResult())
+            .AddEndpointFilter<DataAnnotationsValidationFilter<RenameLocationDto>>()
+            .Produces(204).Produces(400).Produces(403).Produces(404).Produces(409);
+
+        group.MapDelete("/locations/{id:guid}", async (Guid organizationId, Guid id, IAssetService service, CancellationToken token) =>
+            (await service.EditLocationAsync(organizationId, id, null, token)).ToHttpResult())
+            .Produces(204).Produces(403).Produces(404).Produces(409);
+
+        group.MapPatch("/locations", async (Guid organizationId, MoveAssetsDto dto, IAssetService service, CancellationToken token) =>
+            (await service.MoveAsync(organizationId, dto, token)).ToHttpResult())
+            .AddEndpointFilter<DataAnnotationsValidationFilter<MoveAssetsDto>>()
+            .Produces(204).Produces(400).Produces(403).Produces(404).Produces(409);
+
         group.MapGet("/{id:guid}", GetByIdAsync)
             .Produces<AssetDto>()
             .Produces(StatusCodes.Status404NotFound);

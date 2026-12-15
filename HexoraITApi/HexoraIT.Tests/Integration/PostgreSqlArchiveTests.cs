@@ -3,6 +3,7 @@ using HexoraIT.Tests.Fakes;
 using HexoraITApi.Application;
 using HexoraITApi.Application.DataTransfer;
 using HexoraITApi.Domain.Entities;
+using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Infrastructure;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
@@ -101,6 +102,7 @@ public sealed class PostgreSqlArchiveTests
             var relation = await setup.AssetRelations.SingleAsync(r => r.OrganizationId == target.Id);
             relation.SourceId.Should().Be(imported.Id);
             relation.TargetId.Should().Be((await setup.Assets.SingleAsync(a => a.OrganizationId == target.Id && a.Name == "Router")).Id);
+            await VerifyLaptopMoveAsync(setup, inventory, ledger, target.Id);
             var browser = new FileExplorerService(setup, new HexoraITApi.Domain.AppMapper(), new DbCurrentUserContext(setup, provider),
                 storage, NullLogger<FileExplorerService>.Instance);
             var page = await browser.GetFilesAsync(target.Id, null, null, assetId: imported.Id);
@@ -124,6 +126,53 @@ public sealed class PostgreSqlArchiveTests
         {
             await using var cleanup = new NpgsqlCommand($"DROP DATABASE \"{name}\" WITH (FORCE)", connection);
             await cleanup.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task VerifyLaptopMoveAsync(AppDbContext db, AssetService assets, InventoryService ledger, Guid org)
+    {
+        var site = (AssetLocationDto)(await assets.CreateLocationAsync(org, new("HQ", null), default)).Value!;
+        var room = (AssetLocationDto)(await assets.CreateLocationAsync(org, new("Office", site.Id), default)).Value!;
+        var devices = new[] { "Laptop A", "Laptop B" }.Select(name => new Asset
+        {
+            Name = name, OrganizationId = org, Type = AssetType.Laptop, Location = "Old",
+            Specifications = [new("RAM", "32 GB")]
+        }).ToArray();
+        db.AddRange(devices);
+        await db.SaveChangesAsync();
+        var ids = devices.Select(a => a.Id).ToList();
+        (await ledger.SaveAsync(org, null, new("IT/002", "Laptops", null, 2500m, 2, [], ids), default)).StatusCode.Should().Be(200);
+        var counts = new StocktakeService(db, new DbCurrentUserContext(db, new FakeCurrentUserIdProvider
+            { UserId = (await db.UserOrganizations.SingleAsync(m => m.OrganizationId == org)).UserId }));
+        var sheet = (CountSheet)(await counts.StartAsync(org, new(ids.ToArray()), default)).Value!;
+        (await counts.StartAsync(org, new(ids.ToArray()), default)).StatusCode.Should().Be(409);
+        var scan = new CountAction(1, "scan", ids[0], room.Id);
+        var seen = (CountSheet)(await counts.ChangeAsync(org, sheet.Id, scan, default)).Value!;
+        seen.Rows.Count(r => r.SeenAt != null).Should().Be(1);
+        (await counts.ChangeAsync(org, sheet.Id, scan, default)).StatusCode.Should().Be(409);
+        db.ChangeTracker.Clear();
+        var repeated = (CountSheet)(await counts.ChangeAsync(org, sheet.Id, scan with { Version = 2 }, default)).Value!;
+        repeated.Version.Should().Be(2);
+        repeated.Rows.Count(r => r.SeenAt != null).Should().Be(1);
+        (await counts.ChangeAsync(org, sheet.Id, new(2, "close"), default)).StatusCode.Should().Be(200);
+        (await counts.ChangeAsync(org, sheet.Id, new(3, "undo", ids[0]), default)).StatusCode.Should().Be(409);
+        (await assets.MoveAsync(org, new(ids.ToArray(), room.Id), default)).StatusCode.Should().Be(204);
+        db.ChangeTracker.Clear();
+        (await assets.EditLocationAsync(org, site.Id, "Main", default)).StatusCode.Should().Be(204);
+        db.ChangeTracker.Clear();
+        var report = (CountSheet)(await counts.GetAsync(org, sheet.Id, default)).Value!;
+        report.Rows.Should().HaveCount(2).And.OnlyContain(r => r.Location == "Old");
+        report.Rows.Single(r => r.AssetId == ids[0]).Found.Should().Be("HQ › Office");
+        var entry = await db.InventoryEntries.SingleAsync(e => e.OrganizationId == org && e.Number == "IT/002");
+        entry.AssetIds.Should().BeEquivalentTo(ids);
+        entry.UnitValue.Should().Be(2500m);
+        foreach (var id in ids)
+        {
+            var device = (AssetDto)(await assets.GetByIdAsync(id)).Value!;
+            device.Location.Should().Be("Main › Office");
+            device.Specifications!.Single().Value.Should().Be("32 GB");
+            var history = (AssetHistoryPage)(await assets.GetHistoryAsync(id, 1)).Value!;
+            history.Items.SelectMany(i => i.Changes).Should().Contain(new AssetFieldChange("Location", "Old", "HQ › Office"));
         }
     }
 }

@@ -71,7 +71,25 @@ export function FileAssetsDialog({ file, orgId, close, saved }: {
   </div>
 }
 
-export function AssetFiles({ orgId, assetId }: { orgId: string; assetId: string }) {
+function Photo({ file, open }: { file: StoredFile; open: () => void }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    let active = true
+    let src = ''
+    filesApi.getContent(file.id).then(({ blob }) => {
+      if (!active || blob.size > 8 * 1024 * 1024) return
+      src = URL.createObjectURL(blob)
+      setUrl(src)
+    }).catch(() => { /* Keep the preview action available. */ })
+    return () => { active = false; if (src) URL.revokeObjectURL(src) }
+  }, [file.id])
+  return <button className="block min-w-0 overflow-hidden rounded-lg bg-navy-700 text-xs text-ink-link" onClick={open}>
+    {url ? <img src={url} alt={file.name} className="aspect-square w-full object-contain" onError={() => setUrl('')} /> :
+      <span className="block truncate p-2">{file.name}</span>}
+  </button>
+}
+
+export function AssetFiles({ orgId, assetId, photosOnly = false }: { orgId: string; assetId: string; photosOnly?: boolean }) {
   const { canRead, canWrite, toast } = useApp()
   const [files, setFiles] = useState<StoredFile[]>()
   const [failed, setFailed] = useState(false)
@@ -83,9 +101,22 @@ export function AssetFiles({ orgId, assetId }: { orgId: string; assetId: string 
     return () => { active = false }
   }, [orgId, assetId])
 
+  if (photosOnly && (!files || failed)) return null
   if (failed) return <p role="alert" className="text-sm text-amber-400">{tr('Failed to load files')}</p>
   if (!files) return <p role="status">{tr('Loading…')}</p>
   const visible = files.filter(f => canRead('files', f.id) && f.assetIds?.includes(assetId))
+  if (photosOnly) {
+    const photos = visible.filter(f => ['image/png', 'image/jpeg', 'image/webp'].includes(f.mimeType) && f.size <= 8 * 1024 * 1024).slice(0, 3)
+    if (!photos.length) return null
+    const photo = photos.find(p => p.id === previewId)
+    return <section className="rounded-xl border border-edge-default bg-navy-800 p-4">
+      <h3 className="mb-3 text-sm font-medium text-ink-primary">{tr('Equipment photos')}</h3>
+      <div className="grid grid-cols-3 gap-2">
+        {photos.map(f => <Photo key={f.id} file={f} open={() => setPreviewId(f.id)} />)}
+      </div>
+      {photo && <FilePreviewModal key={photo.id} file={photo} canEdit={false} onClose={() => setPreviewId(undefined)} onSaved={() => {}} />}
+    </section>
+  }
   if (!visible.length) return <p role="status" className="text-sm text-ink-secondary">{tr('No records found.')}</p>
   const preview = visible.find(f => f.id === previewId)
   return <>

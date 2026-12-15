@@ -73,6 +73,10 @@ namespace HexoraITApi.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("LocationId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -85,6 +89,9 @@ namespace HexoraITApi.Migrations
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("OriginalLocation")
+                        .HasColumnType("text");
+
                     b.Property<string>("Owner")
                         .IsRequired()
                         .HasColumnType("text");
@@ -94,6 +101,12 @@ namespace HexoraITApi.Migrations
 
                     b.Property<int?>("SortIndex")
                         .HasColumnType("integer");
+
+                    b.Property<string>("Specifications")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'");
 
                     b.Property<bool>("Starred")
                         .HasColumnType("boolean");
@@ -124,9 +137,49 @@ namespace HexoraITApi.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("LocationId", "OrganizationId");
+
                     b.HasIndex("OrganizationId", "Name");
 
                     b.ToTable("Assets");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetLocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(96)
+                        .HasColumnType("character varying(96)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("SortIndex")
+                        .HasColumnType("integer");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ParentId", "OrganizationId");
+
+                    b.HasIndex("OrganizationId", "ParentId", "Name")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("OrganizationId", "ParentId", "Name"), false);
+
+                    b.ToTable("AssetLocations");
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetRelation", b =>
@@ -2606,6 +2659,41 @@ namespace HexoraITApi.Migrations
                     b.ToTable("RolePermissions");
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.Stocktake", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Rows")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "OrganizationId")
+                        .IsUnique()
+                        .HasFilter("\"ClosedAt\" IS NULL");
+
+                    b.ToTable("Stocktakes");
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.StoredFile", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2967,6 +3055,29 @@ namespace HexoraITApi.Migrations
                         .HasForeignKey("OrganizationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("HexoraITApi.Domain.Entities.AssetLocation", null)
+                        .WithMany()
+                        .HasForeignKey("LocationId", "OrganizationId")
+                        .HasPrincipalKey("Id", "OrganizationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetLocation", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HexoraITApi.Domain.Entities.AssetLocation", null)
+                        .WithMany()
+                        .HasForeignKey("ParentId", "OrganizationId")
+                        .HasPrincipalKey("Id", "OrganizationId")
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.Navigation("Organization");
                 });
@@ -3461,6 +3572,15 @@ namespace HexoraITApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.Stocktake", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.UserOrganization", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.StoredFile", b =>

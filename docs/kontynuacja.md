@@ -14,12 +14,12 @@ Jeśli nowa rozmowa nie ma dostępu do repozytorium, dołącz te trzy pliki. Do 
 |---|---|---|
 | 1–2. Karta zasobu, powiązania, historia i nawigacja | Użytkownik potwierdził działanie | Zachować w testach regresji |
 | 3–4. Cykliczne obowiązki, Mój dzień, kalendarz i powiadomienia | Odłożone | Pominąć do zmiany decyzji |
-| 5. Dokumentacja i procedury oraz dodatkowe prace przy księdze, statusach i sejfie | Zaimplementowane i przetestowane lokalnie | Czekają na weryfikację użytkownika |
-| 6–13. Plan dla pojedynczego administratora | Kierunek zaakceptowany, implementacja nierozpoczęta | Po potwierdzeniu odbioru i poleceniu kontynuacji zacząć od 6.1 |
+| 5. Dokumentacja i procedury | Użytkownik potwierdził działanie | Zachować w regresji |
+| 6. Lokalizacje i karta sprzętu | Użytkownik potwierdził działanie | Zachować w regresji |
+| 7. QR i spis | Zaimplementowano lokalnie | Próba wydruku i skanowania telefonem |
+| 8–13. Plan dla pojedynczego administratora | Kierunek zaakceptowany | Następnie naprawy, koszty i wycofywanie |
 
-Akceptacja roadmapy dotyczy kolejności prac. Jeżeli użytkownik w nowej rozmowie potwierdzi odbiór i zleci dalszą pracę, uwzględnij tę decyzję bez ponownego pytania.
-
-## Krótki scenariusz odbioru bieżących zmian
+## Regresja etapu 5
 
 1. **Baza wiedzy.** Ustaw cykl 90 dni i wcześniejszą ręczną datę. Sprawdź termin na pulpicie. Zmień IP powiązanego zasobu dwukrotnie. Powinien pozostać jeden otwarty przegląd. Potwierdź aktualność i sprawdź nową datę oraz niezmienioną treść.
 2. **Procedury.** Utwórz szkic z rozwiązania incydentu, dodaj kroki, opublikuj i rozpocznij wykonanie. Zmień instrukcję. Raport rozpoczętej procedury powinien zachować poprzednią treść i kroki.
@@ -41,13 +41,17 @@ Akceptacja roadmapy dotyczy kolejności prac. Jeżeli użytkownik w nowej rozmow
 
 Etapy 9 i 10 można przyspieszyć na życzenie użytkownika. Plan zakłada samodzielną pracę administratora. Kartoteka pracowników, współpraca zespołowa, synchronizacja z innymi systemami i AI pozostają poza tym zakresem.
 
-## Najbliższa praca po odbiorze
+## Etap 6 zakończony
 
-- [ ] **6.1. Model i zgodność danych.** Prześledzić użycie `Asset.Location` w [modelu](../HexoraITApi/HexoraIT.Api/Domain/Entities/Core.cs), [serwisie zasobów](../HexoraITApi/HexoraIT.Api/Application/AssetService.cs), historii, archiwum, PDF, wyszukiwarce i demo. Zaprojektować identyfikatory miejsc w obrębie organizacji, obsługę pustych poziomów i blokadę cykli. Zachować odczyt starych opisów.
-- [ ] **6.2. Widok lokalizacji.** Dodać drzewo, liczebność, filtry, listę nieprzypisanych urządzeń i przejście do karty zasobu. Ograniczyć wyniki i liczniki do dostępnych rekordów.
-- [ ] **6.3. Przyporządkowanie i przenosiny.** Pokazać podgląd mapowania starych opisów. Obsłużyć przeniesienie grupy urządzeń, historię poprzedniego i nowego miejsca oraz pojedynczy przegląd powiązanej instrukcji. Sprawdzić osobno zmianę nazwy pomieszczenia.
-- [ ] **6.4. Karta sprzętu.** Wykorzystać istniejące powiązania z plikami, dodać zdjęcia oraz pola dla typów urządzeń. Numer i wartość pobierać z księgi.
-- [ ] **6.5. Odbiór.** Przenieść dwa laptopy jednym działaniem, sprawdzić historię, zachowanie numerów, odczyt starego archiwum i ponowny import. Sprawdzić odmowę dostępu do obcej organizacji i działanie przy ograniczonych uprawnieniach.
+- [x] **6.1. Model i zgodność danych.** Prześledzić użycie `Asset.Location` w [modelu](../HexoraITApi/HexoraIT.Api/Domain/Entities/Core.cs), [serwisie zasobów](../HexoraITApi/HexoraIT.Api/Application/AssetService.cs), historii, archiwum, PDF, wyszukiwarce i demo. Zaprojektować identyfikatory miejsc w obrębie organizacji, obsługę pustych poziomów i blokadę cykli. Zachować odczyt starych opisów.
+- [x] **6.2. Widok lokalizacji.** Osobne okno z wyszukiwaniem, drzewem, licznikami, filtrem opisów i nieprzypisanych.
+- [x] **6.3. Przenosiny.** Wybór z listy albo pusta lokalizacja. Przenoszenie zbiorcze z podglądem, zmiana nazwy miejsca bez przeglądu i usuwanie pustych miejsc.
+- [x] **6.4. Karta sprzętu.** Zdjęcia z powiązanych plików, sugerowane i własne parametry, numer i wartość z księgi.
+- [x] **6.5. Odbiór.** Użytkownik potwierdził wygląd i działanie.
+
+## Etap 7 i punkt wznowienia
+
+W Zasobach dostępne są PDF etykiet i spis z natury. Wykonano testy usług i przeglądarki z symulacją aparatu. Do weryfikacji pozostaje fizyczna etykieta na telefonie po HTTPS z rzeczywistym API. Sprawdź dwa urządzenia z jednym numerem, powtórny skan, wznowienie na telefonie, raport CSV i korektę po zamknięciu. Następny zakres opisuje etap 8 roadmapy.
 
 ## Jak zakończyć kolejną sesję
 

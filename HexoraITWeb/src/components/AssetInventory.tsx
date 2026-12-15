@@ -1,7 +1,10 @@
+import StocktakeDialog from './StocktakeDialog'
+import LabelButton from './LabelButton'
 import AssetStatusBadge from './AssetStatusBadge'
 import AssetIcon from './AssetIcon'
 import { contextItem } from './ui/contextItems'
 import RecordIndex from './RecordIndex'
+import AssetLocations from './AssetLocations'
 import AssetForm from './AssetForm'
 import { ASSET_TYPES, ASSET_STATUSES, CRITICALITIES } from '../lib/assetOptions'
 import { tr, useLocale } from '../i18n'
@@ -82,9 +85,10 @@ interface Props { navigate: (v: View, id?: string) => void }
 
 export default function AssetInventory({ navigate }: Props) {
   useLocale()
-  const { assets, inventory = [], isLoading, addAsset, updateAsset, deleteAsset, toggleStarAsset, canWrite } = useApp()
+  const { currentOrg, assets, inventory = [], isLoading, addAsset, updateAsset, deleteAsset, toggleStarAsset, canWrite } = useApp()
 
   const [query, setQuery] = useState('')
+  const [place, setPlace] = useState('')
   const [typeFilter, setTypeFilter] = useState('All')
   const [criticality, setCriticality] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
@@ -101,6 +105,8 @@ export default function AssetInventory({ navigate }: Props) {
   const numbers = new Map(inventory.flatMap(e => e.assetIds.map(id => [id, e.number] as const)))
   const filtered = assets
     .filter(a =>
+      (!place || (place === '-' ? !a.locationId : place.startsWith(':') ? !a.locationId && a.location === place.slice(1) :
+        !!a.locationId && (a.location === place.slice(1) || a.location.startsWith(place.slice(1) + ' › ')))) &&
       (typeFilter === 'All' || a.type === typeFilter) &&
       (criticality === 'All' || (a.criticality ?? 'Unspecified') === criticality) &&
       (statusFilter === 'All' || a.status === statusFilter) &&
@@ -174,6 +180,13 @@ export default function AssetInventory({ navigate }: Props) {
           <h1 className="workspace-title text-ink-primary">{tr("Asset Inventory")}</h1>
           <p className="text-xs text-ink-muted mt-0.5 font-mono">{assets.length}  {tr("assets ·")} <span className="text-green-400">{onlineCount}  {tr('asset-status-online')}</span> · {assets.filter(a => a.status === 'offline').length}  {tr('asset-status-offline')}</p>
         </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {currentOrg && canWrite('assets') && <StocktakeDialog org={currentOrg.id} key={'count-' + currentOrg.id}
+            scope={selected.size ? assets.filter(a => selected.has(a.id)) : filtered} selected={!!selected.size} />}
+          {!!selected.size && <LabelButton devices={assets.filter(a => selected.has(a.id))} />}
+          {currentOrg && <AssetLocations key={currentOrg.id} org={currentOrg.id} selected={selected} filter={place}
+            onFilter={value => { setPlace(value); setPage(1); setSelected(new Set()) }} />}
+
         <button
           onClick={openCreate}
           disabled={!canWrite('assets')}
@@ -181,6 +194,7 @@ export default function AssetInventory({ navigate }: Props) {
           style={{ boxShadow: '0 1px 12px rgba(37,99,235,0.3)' }}
         >
           <Plus size={15} />  {tr("Add Asset")} </button>
+        </div>
       </div>
 
       {/* Toolbar */}
@@ -232,12 +246,12 @@ export default function AssetInventory({ navigate }: Props) {
           <div className="py-12 text-center">
             <Server size={28} className="text-ink-muted mx-auto mb-3 opacity-40" />
             <p className="text-sm text-ink-muted">{tr("No assets match your filter")}</p>
-            <button onClick={() => { setQuery(''); setTypeFilter('All'); setStatusFilter('All'); setCriticality('All') }} className="text-xs text-blue-400 hover:text-blue-300 mt-2 transition-colors">{tr("Clear filters")}</button>
+            <button onClick={() => { setQuery(''); setTypeFilter('All'); setStatusFilter('All'); setCriticality('All'); setPlace('') }} className="text-xs text-blue-400 hover:text-blue-300 mt-2 transition-colors">{tr("Clear filters")}</button>
           </div>
         ) : paged.map(asset => (
           <div key={asset.id} {...contextItem("assets", asset.id, asset.name)} data-context-native-selected={selected.has(asset.id) || undefined} className="bg-navy-800 border border-edge-subtle rounded-xl p-4 flex items-center gap-3">
             <div className="flex-1 min-w-0">
-              {canWrite('assets', asset.id) && <span hidden data-context-toggle-native="" onClick={() => toggleSelect(asset.id)} />}
+              {canWrite('assets', asset.id) && <input type="checkbox" className="float-left mr-2 mt-1" aria-label={asset.name} checked={selected.has(asset.id)} data-context-toggle-native="" onChange={() => toggleSelect(asset.id)} />}
               <div className="flex items-center gap-2 mb-1">
                 <button data-context-action={tr("View")} onClick={() => navigate('asset-detail', asset.id)} className="font-mono text-ink-link font-medium text-sm"><RecordIndex index={asset.sortIndex} />{asset.name}</button>
                 {numbers.has(asset.id) && <span className="block text-xs text-ink-muted wrap-anywhere">{numbers.get(asset.id)}</span>}
@@ -304,15 +318,14 @@ export default function AssetInventory({ navigate }: Props) {
                 <tr><td colSpan={8} className="py-16 text-center">
                   <Server size={28} className="text-ink-muted mx-auto mb-3 opacity-40" />
                   <p className="text-sm text-ink-muted">{tr("No assets match your filter")}</p>
-                  <button onClick={() => { setQuery(''); setTypeFilter('All'); setStatusFilter('All'); setCriticality('All') }} className="text-xs text-blue-400 hover:text-blue-300 mt-2 transition-colors">{tr("Clear filters")}</button>
+                  <button onClick={() => { setQuery(''); setTypeFilter('All'); setStatusFilter('All'); setCriticality('All'); setPlace('') }} className="text-xs text-blue-400 hover:text-blue-300 mt-2 transition-colors">{tr("Clear filters")}</button>
                 </td></tr>
               ) : paged.map(asset => (
                 <tr key={asset.id} {...contextItem("assets", asset.id, asset.name)} data-context-native-selected={selected.has(asset.id) || undefined} className={`group hover:bg-navy-700/50 transition-colors ${selected.has(asset.id) ? 'bg-blue-500/5' : ''}`}>
                   <td className="pl-4 pr-2 py-3">
-                    <div data-context-toggle-native={canWrite("assets", asset.id) || undefined} onClick={() => toggleSelect(asset.id)}
-                      className={`w-4 h-4 rounded border flex items-center justify-center cursor-pointer transition-all ${selected.has(asset.id) ? 'bg-blue-500 border-blue-500' : 'border-edge-strong group-hover:border-blue-500/40'}`}>
-                      {selected.has(asset.id) && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4L3.5 6.5L9 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-                    </div>
+                    <input type="checkbox" className="size-4 accent-blue-500" aria-label={asset.name} checked={selected.has(asset.id)}
+                      disabled={!canWrite('assets', asset.id)} data-context-toggle-native={canWrite('assets', asset.id) || undefined}
+                      onChange={() => toggleSelect(asset.id)} />
                   </td>
                   <td className="px-3 py-3">
                     <button data-context-action={tr("View")} onClick={() => navigate('asset-detail', asset.id)} className="font-mono text-ink-link hover:text-blue-300 font-medium transition-colors"><RecordIndex index={asset.sortIndex} />{asset.name}</button>

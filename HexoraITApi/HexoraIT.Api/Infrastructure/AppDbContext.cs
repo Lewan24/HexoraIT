@@ -142,6 +142,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<OrganizationAuditAttachment> OrganizationAuditAttachments => Set<OrganizationAuditAttachment>();
     public DbSet<Organization> Organizations => Set<Organization>();
     public DbSet<AssetRelation> AssetRelations => Set<AssetRelation>();
+    public DbSet<Stocktake> Stocktakes => Set<Stocktake>();
+    public DbSet<AssetLocation> AssetLocations => Set<AssetLocation>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<PasswordEntry> Passwords => Set<PasswordEntry>();
     public DbSet<PasswordFolder> PasswordFolders => Set<PasswordFolder>();
@@ -422,8 +424,31 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
             e.Property(o => o.Initials).HasMaxLength(8);
         });
 
+        b.Entity<Stocktake>(e =>
+        {
+            e.Property(x => x.Rows).HasJsonRecords();
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasOne<UserOrganization>().WithMany().HasForeignKey(x => new { x.UserId, x.OrganizationId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.UserId, x.OrganizationId }).IsUnique().HasFilter("\"ClosedAt\" IS NULL");
+            e.HasQueryFilter(x => x.UserId == CurrentUserId && Organizations.Any(o => o.Id == x.OrganizationId));
+        });
+
+        b.Entity<AssetLocation>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(96).IsRequired();
+            e.HasIndex(x => new { x.OrganizationId, x.ParentId, x.Name }).IsUnique().AreNullsDistinct(false);
+            e.HasOne<AssetLocation>().WithMany().HasForeignKey(x => new { x.ParentId, x.OrganizationId })
+                .HasPrincipalKey(x => new { x.Id, x.OrganizationId }).OnDelete(DeleteBehavior.NoAction);
+        });
+
         b.Entity<Asset>(e =>
         {
+            e.Property(a => a.Specifications).HasJsonRecords();
+            e.Property(a => a.Specifications).HasDefaultValueSql("'[]'");
+            e.Property(a => a.LocationId).IsConcurrencyToken();
+            e.HasOne<AssetLocation>().WithMany().HasForeignKey(a => new { a.LocationId, a.OrganizationId })
+                .HasPrincipalKey(x => new { x.Id, x.OrganizationId }).OnDelete(DeleteBehavior.NoAction);
             e.Property(a => a.TechnicalOwner).HasMaxLength(200);
             e.Property(a => a.Name).HasMaxLength(200).IsRequired();
             e.Property(a => a.Tags).HasJsonStringList();
