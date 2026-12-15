@@ -4,6 +4,12 @@ API używa tras z prefiksem `/api`. W Dockerze frontend i API działają pod tym
 
 [OpenAPI 2.0.0 w repozytorium](openapi/v2.json) zawiera metody, parametry i dostępne schematy żądań oraz odpowiedzi. Uruchomione API udostępnia interfejs `/swagger` i dokument `/swagger/v2/swagger.json` w środowiskach `Development` i `Testing`. [Aktualizowanie specyfikacji](../development.md#aktualizacja-openapi)
 
+## Usługi i dokumentacja organizacji
+
+Opcjonalne pole `service` w `/api/contracts` opisuje domenę, certyfikat, hosting lub abonament. Podczas aktualizacji prześlij bieżące `serviceVersion`. Potwierdzenie odnowienia wymaga `confirmRenewal: true`, późniejszego `endDate` i zaktualizowania lub wyczyszczenia poprzednich terminów. Po odpowiedzi 409 pobierz aktualny wpis i sprawdź historię `renewals`.
+
+Eksport PDF obsługuje maksymalnie 21 sekcji. Klucz `contracts` obejmuje zwykłe umowy. Usługi wybiera się przez `services`. Klucze `inventory`, `locations` i `stocktakes` oznaczają księgę, lokalizacje oraz zamknięte spisy autora. W spisach `itemIds` odnosi się do identyfikatorów spisów.
+
 ## Uwierzytelnianie i żądania
 
 - `POST /api/auth/login` przyjmuje JSON z polami `email` i `password`. Token z pola `token` przekaż do chronionych tras w nagłówku `Authorization: Bearer <token>`.

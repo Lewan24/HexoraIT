@@ -540,9 +540,12 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
 
   const updateContract = useCallback(async (c: Contract) => {
     await guarded(() => contractsApi.update(c.id, c), 'Failed to update contract')
-    setData(d => ({ ...d, contracts: d.contracts.map(x => x.id === c.id ? c : x) }))
+    const updated = await guarded(() => contractsApi.get(c.id), 'Failed to reload contracts data')
+    if (currentOrgRef.current === currentOrgId)
+      setData(d => ({ ...d, contracts: d.contracts.map(x => x.id === c.id ? updated : x) }))
     toast(tr("Contract \"{{value1}}\" updated", { value1: c.name }))
-  }, [guarded, toast])
+    return updated
+  }, [guarded, toast, currentOrgId])
 
   const deleteContract = useCallback(async (id: string) => {
     const name = data.contracts.find(c => c.id === id)?.name

@@ -423,3 +423,25 @@ test('bulk trash rejects a stale selection without partial changes and never ret
   assert.equal(removed.length, 2)
   assert.doesNotMatch(JSON.stringify(removed), /SECRET_VALUE/)
 })
+
+test('service renewal preserves price history and has its own PDF selection', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const created = await mockApi.request('POST', '/contracts?organizationId=' + org, JSON.stringify({
+    name: 'TLS example.test', startDate: '2025-01-01', endDate: '2026-01-01', value: 120, currency: 'PLN',
+    autoRenew: true, service: { kind: 'Certificate', billing: 'Yearly', issuer: 'Demo CA' },
+  }))
+  const url = '/contracts/' + created.id
+  const renewal = JSON.stringify({ ...created, confirmRenewal: true, endDate: '2027-01-01', value: 145 })
+  await mockApi.request('PUT', url, renewal)
+  await assert.rejects(mockApi.request('PUT', url, renewal), { status: 409 })
+  const saved = await mockApi.request('GET', url)
+  assert.deepEqual(saved.renewals.map(r => [r.oldCost, r.newCost]), [[120, 145]])
+  const docs = '/organizations/' + org + '/documentation/'
+  const { sections } = await mockApi.request('GET', docs + 'options')
+  for (const key of ['locations', 'inventory', 'services', 'stocktakes'])
+    assert.equal(sections.filter(s => s.key === key).length, 1)
+  assert.ok((await mockApi.request('GET', docs + 'items/services')).some(s => s.id === created.id))
+  assert.ok(!(await mockApi.request('GET', docs + 'items/contracts')).some(s => s.id === created.id))
+})

@@ -1003,6 +1003,19 @@ namespace HexoraITApi.Migrations
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Renewals")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'");
+
+                    b.Property<string>("Service")
+                        .HasColumnType("jsonb");
+
+                    b.Property<int>("ServiceVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
                     b.Property<int?>("SortIndex")
                         .HasColumnType("integer");
 

@@ -511,6 +511,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
 
         b.Entity<Contract>(e =>
         {
+            e.Property(x => x.Service).HasColumnType("jsonb").HasConversion(
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                v => JsonSerializer.Deserialize<ExternalService>(v, (JsonSerializerOptions?)null));
+            e.Property(x => x.Renewals).HasJsonRecords();
+            e.Property(x => x.Renewals).HasDefaultValueSql("'[]'");
+            e.Property(x => x.ServiceVersion).IsConcurrencyToken();
             e.Property(c => c.Value).HasColumnType("decimal(18,2)");
         });
 

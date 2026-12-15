@@ -20,7 +20,7 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
         {
             if (key == "operations" && !await user.HasPermissionAsync(organizationId, "operations")) continue;
             var count = await ItemQuery(organizationId, key).CountAsync(token);
-            sections.Add(new(key, count, count > 0 && DocumentationCatalog.Defaults.Contains(key) && !hidden.Contains(key)));
+            sections.Add(new(key, count, count > 0 && DocumentationCatalog.Defaults.Contains(key) && !hidden.Contains(key switch { "locations" => "assets", "services" => "contracts", _ => key })));
         }
         return new(200, new DocumentationOptionsDto(sections));
     }
@@ -100,7 +100,12 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
         "passwords" => db.Passwords.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Name, SortIndex = x.SortIndex }),
         "licenses" => db.Licenses.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Name, SortIndex = x.SortIndex }),
         "contacts" => db.Contacts.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Name, SortIndex = x.SortIndex }),
-        "contracts" => db.Contracts.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Name, SortIndex = x.SortIndex }),
+        "locations" => db.AssetLocations.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Name, SortIndex = null }),
+        "inventory" => db.InventoryEntries.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Number + " — " + x.Name, SortIndex = x.SortIndex }),
+        "stocktakes" => db.Stocktakes.Where(x => x.OrganizationId == org && x.UserId == user.UserId && x.ClosedAt != null)
+            .Select(x => new DocumentationItemRow { Id = x.Id, Name = x.StartedAt.Date.ToString() + " · " + x.Id.ToString().Substring(0, 8), SortIndex = null }),
+        "services" => db.Contracts.Where(x => x.OrganizationId == org && x.Service != null).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Name, SortIndex = x.SortIndex }),
+        "contracts" => db.Contracts.Where(x => x.OrganizationId == org && x.Service == null).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Name, SortIndex = x.SortIndex }),
         "knowledge" => db.KnowledgeArticles.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Title, SortIndex = x.SortIndex }),
         "warranty" => db.WarrantyItems.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Name, SortIndex = x.SortIndex }),
         "files" => db.StoredFiles.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Name, SortIndex = x.SortIndex }),
@@ -151,6 +156,53 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
         {
             case "operations":
                 return await ReadOperationsAsync(org, selection, options, token);
+            case "inventory":
+                var entries = await ReadAsync(db.InventoryEntries.Where(e => e.OrganizationId == org), selection, e => e.Id, token);
+                var linkedIds = entries.SelectMany(e => e.AssetIds).Distinct().ToArray();
+                var linked = await db.Assets.Where(a => a.OrganizationId == org && linkedIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, token);
+                foreach (var e in entries)
+                {
+                    var record = R(e, e.Id, e.Name, F("Inventory number", e.Number), F("Received on", e.ReceivedOn),
+                        F("Quantity", e.Quantity), F("Assets", string.Join(", ", e.AssetIds.Where(linked.ContainsKey).Select(id => linked[id]))));
+                    if (options.IncludeFinancials && e.UnitValue.HasValue)
+                    {
+                        record.Fields.Add(F("Unit value", e.UnitValue));
+                        record.Fields.Add(F("Total value", e.UnitValue * e.Quantity));
+                    }
+                    if (options.IncludeNotes) foreach (var extra in e.Fields) record.Fields.Add(F(extra.Label, extra.Value));
+                    records.Add(record);
+                }
+                break;
+            case "locations":
+                var places = await db.AssetLocations.AsNoTracking().Where(p => p.OrganizationId == org).ToDictionaryAsync(p => p.Id, token);
+                var byPlace = (await db.Assets.Where(a => a.OrganizationId == org && a.LocationId != null)
+                    .OrderBy(a => a.Name).Select(a => new { a.LocationId, a.Name }).ToListAsync(token)).ToLookup(a => a.LocationId!.Value);
+                var selectedPlaces = selection.ItemIds?.ToHashSet();
+                foreach (var p in places.Values.Where(p => selectedPlaces == null || selectedPlaces.Contains(p.Id))
+                    .OrderBy(p => AssetLocation.Path(p.Id, places)).Take(DocumentationCatalog.MaxRecords + 1))
+                    records.Add(R(p, p.Id, AssetLocation.Path(p.Id, places) ?? p.Name, F("Direct assignments", byPlace[p.Id].Count()),
+                        F("Assets", string.Join(", ", byPlace[p.Id].Select(a => a.Name)))));
+                break;
+            case "stocktakes":
+                var counts = db.Stocktakes.AsNoTracking().Where(s => s.OrganizationId == org && s.UserId == user.UserId && s.ClosedAt != null);
+                if (selection.ItemIds != null) counts = counts.Where(s => selection.ItemIds.Contains(s.Id));
+                var visibleAssets = (await db.Assets.Where(a => a.OrganizationId == org).Select(a => a.Id).ToListAsync(token)).ToHashSet();
+                await foreach (var sheet in counts.OrderByDescending(s => s.StartedAt).AsAsyncEnumerable().WithCancellation(token))
+                {
+                    var rows = sheet.Rows.Where(r => visibleAssets.Contains(r.AssetId)).ToList();
+                    if (rows.Count == 0) continue;
+                    foreach (var row in rows)
+                    {
+                        var status = !row.Expected ? "Additional device" : row.SeenAt == null ? "Missing device" :
+                            row.FoundId.HasValue && row.FoundId != row.LocationId ? "Different location" : "Confirmed device";
+                        var fields = new[] { F("Stocktake", $"{sheet.StartedAt:yyyy-MM-dd} · {sheet.Id.ToString()[..8]}"),
+                            F("Device ID", row.AssetId.ToString()[..8]), F("Location", row.Location), F("Found at", row.Found),
+                            F("Checked at", row.SeenAt), new DocumentationField("Result", status, true) };
+                        records.Add(new(sheet.Id, row.Name, fields.Where(v => v.Value != "").ToList(), []));
+                        if (records.Count > DocumentationCatalog.MaxRecords) throw new DocumentationTooLargeException();
+                    }
+                }
+                break;
             case "assets":
                 var devices = await ReadAsync(db.Assets.Where(x => x.OrganizationId == org), selection, x => x.Id, token);
                 var deviceIds = devices.Select(a => a.Id).ToArray();
@@ -159,12 +211,21 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                 var endpoints = relations.SelectMany(r => new[] { r.SourceId, r.TargetId }).Distinct().ToArray();
                 var names = await db.Assets.Where(a => a.OrganizationId == org && endpoints.Contains(a.Id))
                     .ToDictionaryAsync(a => a.Id, a => a.Name, token);
+                var ledger = (await db.InventoryEntries.Where(e => e.OrganizationId == org)
+                    .Select(e => new { e.Number, e.AssetIds, e.UnitValue }).ToListAsync(token))
+                    .SelectMany(e => e.AssetIds.Select(id => (id, e))).ToLookup(pair => pair.id, pair => pair.e);
                 var outgoing = relations.ToLookup(r => r.SourceId);
                 var incoming = relations.ToLookup(r => r.TargetId);
                 foreach (var x in devices)
                 {
                     var record = R(x, x.Id, x.Name, F("Type", x.Type), F("IP address", x.Ip), F("Location", x.Location), F("Owner", x.Owner),
                         F("Technical owner", x.TechnicalOwner), F("Criticality", x.Criticality == AssetCriticality.Unspecified ? null : x.Criticality), F("Serial number", x.Serial));
+                    record.Fields.Add(new("Device status", "Asset-" + x.Status, true));
+                    if (ledger[x.Id].FirstOrDefault() is { } entry)
+                    {
+                        record.Fields.Add(F("Inventory number", entry.Number));
+                        if (options.IncludeFinancials && entry.UnitValue != null) record.Fields.Add(F("Unit value", entry.UnitValue));
+                    }
                     foreach (var spec in x.Specifications) record.Fields.Add(F(spec.Label, spec.Value));
                     foreach (var link in outgoing[x.Id].Concat(incoming[x.Id]))
                     {
@@ -182,9 +243,20 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                 }
                 break;
             case "passwords":
+                var vault = await db.PasswordFolders.Where(p => p.OrganizationId == org).AsNoTracking().ToDictionaryAsync(p => p.Id, token);
                 foreach (var x in await ReadAsync(db.Passwords.Where(x => x.OrganizationId == org), selection, x => x.Id, token))
                 {
                     var record = Text(R(x, x.Id, x.Name, F("Username", x.Username), F("Category", x.Category)), "Notes", x.Notes, options.IncludeNotes);
+                    var path = new Stack<string>();
+                    var visited = new HashSet<Guid>();
+                    var parent = x.FolderId;
+                    while (parent is Guid key && visited.Add(key) && vault.TryGetValue(key, out var folder))
+                    {
+                        path.Push(folder.Name);
+                        parent = folder.ParentId;
+                    }
+                    if (path.Count != 0) record.Fields.Add(F("Folder", string.Join(" / ", path)));
+                    if (x.UpdatedAt != default) record.Fields.Add(F("Updated", x.UpdatedAt));
                     if (options.IncludeSecrets) record.Fields.Add(F("Password", cipher.Decrypt(x.EncryptedPassword)));
                     records.Add(record);
                 }
@@ -203,10 +275,33 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                 foreach (var x in await ReadAsync(db.Contacts.Where(x => x.OrganizationId == org), selection, x => x.Id, token))
                     records.Add(Text(R(x, x.Id, x.Name, F("Company", x.Company), F("Role", x.Role), F("Phone", x.Phone), F("Email", x.Email)), "Description", x.Description, options.IncludeNotes));
                 break;
+            case "services":
             case "contracts":
-                foreach (var x in await ReadAsync(db.Contracts.Where(x => x.OrganizationId == org), selection, x => x.Id, token))
+                var contracts = await ReadAsync(db.Contracts.Where(x => x.OrganizationId == org &&
+                    (selection.Key == "services" ? x.Service != null : x.Service == null)), selection, x => x.Id, token);
+                var services = contracts.Select(c => c.Service).OfType<ExternalService>().ToList();
+                var serviceAssetIds = services.Select(s => s.AssetId).OfType<Guid>().ToArray();
+                var articleIds = services.Select(s => s.ArticleId).OfType<Guid>().ToArray();
+                var licenseIds = services.Select(s => s.LicenseId).OfType<Guid>().ToArray();
+                var serviceAssets = await db.Assets.Where(a => a.OrganizationId == org && serviceAssetIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, token);
+                var instructions = await db.KnowledgeArticles.Where(a => a.OrganizationId == org && articleIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Title, token);
+                var licenses = await db.Licenses.Where(a => a.OrganizationId == org && licenseIds.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, token);
+                foreach (var x in contracts)
                 {
                     var record = Text(R(x, x.Id, x.Name, F("Vendor", x.Vendor), F("Category", x.Category), F("Status", x.Status == ContractStatus.Draft ? x.Status : null), F("Start date", x.StartDate), F("End date", x.EndDate), F("Auto-renewal", x.AutoRenew), F("Attachment", x.DocumentName)), "Notes", x.Notes, options.IncludeNotes);
+                    if (x.Service is { } s)
+                    {
+                        record.Fields.RemoveAll(v => v.Label == "Category");
+                        record.Fields.AddRange(new[] { new DocumentationField("Service type", s.Kind, true), new("Billing period", s.Billing, true),
+                            F("Cancellation deadline", s.NoticeDate), F("Renewal date", s.RenewalDate), F("Registrar", s.Registrar),
+                            F("DNS servers", s.Dns), F("Issuer", s.Issuer), F("Covered domains", s.Domains), F("Installation points", s.Installations),
+                            F("Related asset", serviceAssets.GetValueOrDefault(s.AssetId ?? Guid.Empty)),
+                            F("Instruction", instructions.GetValueOrDefault(s.ArticleId ?? Guid.Empty)),
+                            F("License", licenses.GetValueOrDefault(s.LicenseId ?? Guid.Empty)) }.Where(v => v.Value.Length > 0));
+                        foreach (var r in x.Renewals)
+                            record.Fields.Add(F("Renewal", $"{r.OldEnd:yyyy-MM-dd} → {r.NewEnd:yyyy-MM-dd}" +
+                                (options.IncludeFinancials ? $" · {r.OldCost} {r.OldCurrency} → {r.NewCost} {r.NewCurrency}" : "")));
+                    }
                     if (options.IncludeFinancials) record.Fields.Add(F("Value", $"{x.Value} {x.Currency}"));
                     records.Add(record);
                 }
@@ -216,7 +311,7 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                 var articleAssets = await AssetNamesAsync(org, articles, token);
                 foreach (var x in articles)
                     records.Add(Text(Text(R(x, x.Id, x.Title, F("Category", x.Category), F("Owner", x.Owner),
-                        F("Revision", x.Version), F("Next review", x.NextReview), F("Verified", x.VerifiedAt),
+                        F("Revision", x.Version), new DocumentationField("Publication", x.State, true), F("Review required", x.RequiresReview), F("Next review", x.NextReview), F("Verified", x.VerifiedAt),
                         F("Assets", string.Join(", ", x.AssetIds.Where(articleAssets.ContainsKey).Select(id => articleAssets[id])))),
                         "Content", x.Content, options.IncludeKnowledgeContent), "Procedure steps",
                         string.Join("\n", x.Steps.Select((s, i) => $"{i + 1}. {s.Instruction} · {s.Responsible}")), options.IncludeKnowledgeContent));

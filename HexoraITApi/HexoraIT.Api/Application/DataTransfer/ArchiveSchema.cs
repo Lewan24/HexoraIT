@@ -44,7 +44,7 @@ public static class ArchiveSchema
         Entity<PasswordFolder>("password-folders", "Name ParentId"),
         Entity<License>("licenses", "SortIndex Name Vendor Category Type Seats SeatsUsed PurchaseDate ExpiryDate Cost Currency LicenseKey Notes Starred Status"),
         Entity<Contact>("contacts", "SortIndex Name Company Role Phone Email Description Tags Starred"),
-        Entity<Contract>("contracts", "SortIndex Name Vendor Category StartDate EndDate Value Currency AutoRenew Notes Starred Status DocumentName DocumentMimeType DocumentSize"),
+        Entity<Contract>("contracts", "SortIndex Name Vendor Category StartDate EndDate Value Currency AutoRenew Notes Starred Status Service Renewals ServiceVersion DocumentName DocumentMimeType DocumentSize"),
         Entity<KnowledgeArticle>("knowledge", "SortIndex Title Category Content Tags UpdatedAt Starred AssetIds Owner State ReviewDays NextReview VerifiedAt RequiresReview Version Steps"),
         Entity<KnowledgeRecord>("knowledge-records", "ArticleId Version Kind Actor At Reason Snapshot Confirmations CompletedSteps"),
         Entity<Project>("projects", "SortIndex Name Description Color CreatedAt"),

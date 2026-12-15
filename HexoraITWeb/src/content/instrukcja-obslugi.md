@@ -47,7 +47,7 @@ W **Ustawienia → Wygląd** zmienisz język i motyw. W **Ustawienia → Profil*
 | Zadania | Lista prac do wykonania, ich priorytety i postęp. |
 | Plany | Planowane zmiany i rozwój infrastruktury. |
 | Incydenty | Dokumentowanie awarii i problemów. |
-| Umowy | Informacje o umowach i związanych z nimi dokumentach. |
+| Umowy i usługi | Umowy, załączniki, domeny, certyfikaty, hosting, abonamenty i historia odnowień. |
 | Gwarancja | Ewidencja gwarancji sprzętu. |
 | Grupy | Dokumentowanie grup infrastruktury, np. grup AD; role dostępu do HexoraIT ustawia się osobno. |
 | Projekty sieci | Biblioteka plików JSON organizacji z odnośnikiem do Network Architect. Pobierz plik i zaimportuj go w edytorze. Po eksporcie dodaj nowy plik lub podmień zawartość istniejącego. |
@@ -265,6 +265,18 @@ Przy następnym logowaniu użytkownik używa nowego hasła. Jest to ustawienie h
 Przy użytkowniku kliknij **Zablokuj**. Konto otrzyma oznaczenie blokady. Aby przywrócić możliwość korzystania z konta, kliknij **Odblokuj**. Nie możesz zablokować własnego konta.
 
 Blokada dotyczy konta w całym systemie. Jeżeli chodzi tylko o odebranie dostępu do jednej organizacji, usuń członkostwo w tej organizacji. Panel administratora nie udostępnia przycisku usuwania konta.
+
+### Jak odnowić domenę lub certyfikat?
+
+1. W **Umowy i usługi** wybierz **Dodaj usługę**. Podaj dostawcę, koszt, okres rozliczeniowy i datę wygaśnięcia. Dla domeny uzupełnij rejestratora i DNS, a dla certyfikatu wystawcę, domeny i miejsca instalacji.
+2. Jeśli masz termin wypowiedzenia lub wcześniejszą datę odnowienia, wpisz je osobno. Możesz powiązać sprzęt, instrukcję, licencję i wpis sejfu. Hasło pozostaje w sejfie.
+3. Kliknij termin na pulpicie. Po potwierdzeniu wyniku u dostawcy wybierz **Zarejestruj odnowienie**, wpisz nową datę i cenę, sprawdź kolejne terminy i wybierz **Potwierdź odnowienie**. Dotyczy to również automatycznych odnowień. W historii sprawdzisz poprzednią datę i koszt.
+
+### Jak przygotować dokumentację organizacji?
+
+Właściciel lub administrator otwiera **Dokumentację PDF organizacji** w menu ustawień. Wybierz sekcje i w razie potrzeby konkretne pozycje. Umowy i usługi mają osobne listy. Do sprzętu możesz dołączyć lokalizacje, księgę i własne zamknięte spisy. Jeden spis może zajmować wiele wierszy w raporcie.
+
+Sprawdź zakres przed pobraniem. Kwoty, notatki oraz jawne hasła i klucze licencji są domyślnie wyłączone. Eksport sekretów wymaga dodatkowego potwierdzenia. Przekazuj taki plik wyłącznie uprawnionym odbiorcom.
 
 ## 3. Opiekun organizacji — organizacje, osoby i uprawnienia
 

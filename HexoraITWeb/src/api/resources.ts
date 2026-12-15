@@ -164,6 +164,7 @@ export const contactsApi = {
 }
 
 export const contractsApi = {
+  get: (id: string) => http.get<Contract>(`/contracts/${id}`),
   getAll: (organizationId: string) => http.getAllPages<Contract>(`/contracts${qs({ organizationId })}`),
   create: (organizationId: string, data: Omit<Contract, 'id' | 'status'>) =>
     http.post<Contract>(`/contracts${qs({ organizationId })}`, { ...data, startDate: requiredApiDate(data.startDate), endDate: requiredApiDate(data.endDate) }),

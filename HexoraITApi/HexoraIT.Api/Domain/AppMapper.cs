@@ -76,7 +76,7 @@ public sealed partial class AppMapper
                     source.DocumentMimeType ?? "",
                     source.DocumentSize ?? 0
                 ),
-            source.SortIndex);
+            source.SortIndex, source.Service, source.Renewals, source.ServiceVersion);
 
     public partial Contract Create(CreateContractDto source);
     public partial void Update(UpdateContractDto source, Contract target);

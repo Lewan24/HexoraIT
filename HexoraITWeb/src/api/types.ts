@@ -122,7 +122,17 @@ export interface Contact extends OrderedRecord {
   email: string; description: string; tags: string[]; starred: boolean
 }
 
+export interface ExternalService {
+  kind: string; billing: string; noticeDate?: string | null; renewalDate?: string | null
+  registrar?: string; dns?: string; issuer?: string; domains?: string; installations?: string
+  assetId?: string | null; articleId?: string | null; passwordId?: string | null; licenseId?: string | null
+}
+
 export interface Contract extends OrderedRecord {
+  service?: ExternalService | null
+  serviceVersion?: number
+  confirmRenewal?: boolean
+  renewals?: { at: string; oldEnd: string; newEnd: string; oldCost: number; newCost: number; oldCurrency: string; newCurrency: string }[]
   id: string; name: string; vendor: string; category: ContractCategory
   startDate: string; endDate: string; value: number; currency: string
   autoRenew: boolean; notes: string; starred: boolean; status: ContractStatus

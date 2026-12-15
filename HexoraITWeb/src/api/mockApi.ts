@@ -1090,14 +1090,19 @@ async function request<T>(
     if (tail.startsWith("documentation/")) {
       const member = state.memberships.find(m => m.organizationId === orgId && m.userId === user.id)
       if (!member || !["Owner", "Admin"].includes(member.role) || member.customRoleId || user.systemRole === "Client") throw new ApiError(403, "Access forbidden.")
-      const keys = [...RESOURCES.filter(key => !["dashboard", "settings", "data-transfer"].includes(key) && !key.startsWith("audit-")), "private-notes"]
+      const keys = [...new Set([...RESOURCES.filter(key => !["dashboard", "settings", "data-transfer"].includes(key) && !key.startsWith("audit-")), "private-notes", "locations", "inventory", "services", "stocktakes"])]
       const records = (key: string): Entity[] => {
         if (key === "private-notes" || key === "diagram") return []
+        if (key === "locations") return (state.assetLocations ?? []).filter(p => p.organizationId === orgId).map(p => ({ id: p.id, name: p.name }))
+        if (key === "stocktakes") return (state.stocktakes ?? []).filter(s => s.org === orgId && s.user === user.id && s.closedAt)
+          .map(s => ({ id: s.id, name: s.startedAt.slice(0, 10) + " · " + s.id.slice(0, 8) }))
+        if (key === "contracts" || key === "services") return state.resources.contracts.filter(c => c.organizationId === orgId && Boolean(c.service) === (key === "services"))
+        if (key === "inventory") return state.resources.inventory.filter(i => i.organizationId === orgId).map(i => ({ id: i.id, name: i.number + " — " + i.name }))
         const resource = key === "networks" ? "subnets" : key === "warranty" ? "warranties" : key
         return (state.resources[resource as ResourceName] ?? []).filter(item => item.organizationId === orgId)
       }
       if (tail === "documentation/options") return { sections: keys.map(key => ({ key, count: records(key).length,
-        defaultSelected: ["assets", "networks", "licenses", "contacts", "contracts", "knowledge", "warranty", "files", "diagram"].includes(key) && !(org.hiddenModules as string[] | undefined)?.includes(key) && records(key).length > 0 })) } as T
+        defaultSelected: ["assets", "services", "locations", "inventory", "networks", "licenses", "contacts", "contracts", "knowledge", "warranty", "files", "diagram"].includes(key) && !(org.hiddenModules as string[] | undefined)?.includes(key === "services" ? "contracts" : key === "locations" ? "assets" : key) && records(key).length > 0 })) } as T
       if (tail.startsWith("documentation/items/")) {
         const key = decodeURIComponent(tail.slice("documentation/items/".length))
         const search = (url.searchParams.get("search") ?? "").toLowerCase()
@@ -1654,6 +1659,29 @@ async function request<T>(
     return undefined as T
   }
 
+  function serviceData(org: string, previous?: Entity) {
+    if (!demoPermission(state, user, org, 'contracts', true, previous?.id)) throw new ApiError(403, 'Access forbidden.')
+    if (previous?.service && !body.service) throw new ApiError(400, 'Service required')
+    const s = body.service as Record<string, string> | undefined
+    if (!s) return
+    if (previous && (previous.serviceVersion ?? 0) !== (body.serviceVersion ?? 0)) throw new ApiError(409, 'Version conflict')
+    if (s.noticeDate && s.noticeDate > String(body.endDate) || s.renewalDate && s.renewalDate > String(body.endDate) ||
+        Number(body.value) < 0 || String(body.startDate) > String(body.endDate)) throw new ApiError(400, 'Invalid service')
+    for (const [key, resource] of [['assetId', 'assets'], ['passwordId', 'passwords'], ['articleId', 'knowledge'], ['licenseId', 'licenses']] as const)
+      if (s[key] && !state.resources[resource].some(r => r.organizationId === org && r.id === s[key] && !r.deletedAt &&
+          demoPermission(state, user, org, resource, false, r.id))) throw new ApiError(400, 'Invalid link')
+    const log = Array.isArray(previous?.renewals) ? previous.renewals : []
+    if (body.confirmRenewal && previous) {
+      if (String(body.endDate) <= String(previous.endDate) || s.noticeDate && s.noticeDate <= String(previous.endDate) ||
+          s.renewalDate && s.renewalDate <= String(previous.endDate)) throw new ApiError(400, 'Invalid renewal')
+      log.push({ at: now(), oldEnd: previous.endDate, newEnd: body.endDate, oldCost: previous.value,
+        newCost: body.value, oldCurrency: previous.currency, newCurrency: body.currency })
+    }
+    body.renewals = log
+    body.serviceVersion = previous ? Number(previous.serviceVersion ?? 0) + 1 : 0
+    delete body.confirmRenewal
+  }
+
   const counting = route.match(/^\/stocktakes(?:\/([^/]+))?$/)
   if (counting) {
     const org = organizationId(url)
@@ -1738,6 +1766,7 @@ async function request<T>(
             : {}
       if (collection === 'plans') body.assetIds = mergeAssetIds(body.assetIds ?? [], [], readableAssetIds(state, user, organizationId(url)))
       if (collection === 'assets') applyAssetLocation(organizationId(url))
+      if (collection === 'contracts') serviceData(organizationId(url))
       const created = entityStatus(collection, {
         ...defaults,
         ...body,
@@ -1751,6 +1780,10 @@ async function request<T>(
       return created as T
     }
     const item = items.find((value) => value.id === entityId)
+    if (collection === 'contracts' && item && !action && method === 'GET') {
+      if (!demoPermission(state, user, String(item.organizationId), 'contracts', false, item.id)) throw new ApiError(404, 'Not found')
+      return entityStatus(collection, item) as T
+    }
     if (!item) throw new ApiError(404, "Demo item not found.")
     if (action === "star" && method === "PATCH") {
       item.starred = !item.starred
@@ -1762,6 +1795,7 @@ async function request<T>(
     if (!action && method === "PUT") {
       if (collection === 'plans' && body.assetIds != null)
         body.assetIds = mergeAssetIds(body.assetIds, item.assetIds, readableAssetIds(state, user, String(item.organizationId)))
+      if (collection === 'contracts') serviceData(String(item.organizationId), item)
       if (collection === 'assets') applyAssetLocation(String(item.organizationId), item)
       if (collection === 'assets' && ['name', 'type', 'ip', 'location', 'locationId', 'serial', 'criticality'].some(key => key in body && body[key] !== item[key])) {
         for (const article of state.resources.knowledge)

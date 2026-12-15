@@ -17,7 +17,9 @@ Jeśli nowa rozmowa nie ma dostępu do repozytorium, dołącz te trzy pliki. Do 
 | 5. Dokumentacja i procedury | Użytkownik potwierdził działanie | Zachować w regresji |
 | 6. Lokalizacje i karta sprzętu | Użytkownik potwierdził działanie | Zachować w regresji |
 | 7. QR i spis | Zaimplementowano lokalnie | Próba wydruku i skanowania telefonem |
-| 8–13. Plan dla pojedynczego administratora | Kierunek zaakceptowany | Następnie naprawy, koszty i wycofywanie |
+| 8. Naprawy, koszty i wycofywanie | Odłożone | Pominąć do zmiany decyzji |
+| 9. Usługi oraz aktualizacja PDF | Zaimplementowano lokalnie | Sprawdzić odnowienie i wydruk na danych organizacji |
+| 10–13. Plan dla pojedynczego administratora | Kierunek zaakceptowany | Następnie kopie zapasowe i testy odtworzenia |
 
 ## Regresja etapu 5
 
@@ -51,7 +53,7 @@ Etapy 9 i 10 można przyspieszyć na życzenie użytkownika. Plan zakłada samod
 
 ## Etap 7 i punkt wznowienia
 
-W Zasobach dostępne są PDF etykiet i spis z natury. Wykonano testy usług i przeglądarki z symulacją aparatu. Do weryfikacji pozostaje fizyczna etykieta na telefonie po HTTPS z rzeczywistym API. Sprawdź dwa urządzenia z jednym numerem, powtórny skan, wznowienie na telefonie, raport CSV i korektę po zamknięciu. Następny zakres opisuje etap 8 roadmapy.
+W Zasobach dostępne są PDF etykiet i spis z natury. Wykonano testy usług i przeglądarki z symulacją aparatu. Do weryfikacji pozostaje fizyczna etykieta na telefonie po HTTPS z rzeczywistym API. Sprawdź dwa urządzenia z jednym numerem, powtórny skan, wznowienie na telefonie, raport CSV i korektę po zamknięciu. Etap 8 pomijamy. Po odbiorze etapu 9 i PDF następny jest etap 10.
 
 ## Jak zakończyć kolejną sesję
 

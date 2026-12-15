@@ -122,6 +122,31 @@ public sealed class DocumentationTests : IDisposable
     }
 
     [Fact]
+    public async Task ServicesAndPersonalClosedCountsHaveSeparatePickersAndRedactedPrices()
+    {
+        var (user, org) = fixture.SeedUserWithOrg();
+        var asset = new Asset { OrganizationId = org.Id, Name = "Proxy" };
+        var sheet = new Stocktake { OrganizationId = org.Id, UserId = user.Id, ClosedAt = DateTime.UtcNow,
+            Rows = [new(asset.Id, asset.Name, null, "Room A", true)] };
+        fixture.Db.AddRange(asset, sheet, new Stocktake { OrganizationId = org.Id, UserId = user.Id },
+            new Contract { OrganizationId = org.Id, Name = "TLS", StartDate = new(2025, 1, 1), EndDate = new(2027, 1, 1),
+                Service = new("Certificate", "Yearly", Issuer: "Example CA", AssetId: asset.Id),
+                Renewals = [new(DateTime.UtcNow, new(2026, 1, 1), new(2027, 1, 1), 120, 135, "PLN", "PLN")],
+                Value = 135, Currency = "PLN" });
+        await fixture.Db.SaveChangesAsync();
+        (await Service().GetOptionsAsync(org.Id)).StatusCode.Should().Be(200);
+        var picker = (List<ResourceOptionDto>)(await Service().GetItemsAsync(org.Id, "stocktakes", new(), search: sheet.Id.ToString()[..8])).Value!;
+        picker.Should().ContainSingle(x => x.Id == sheet.Id);
+        var request = new DocumentationRequestDto([new("services"), new("contracts"), new("stocktakes", [sheet.Id])]);
+        (await Service().GenerateAsync(org.Id, request)).StatusCode.Should().Be(200);
+        var json = JsonSerializer.Serialize(renderer.Snapshot);
+        json.Should().Contain("Example CA").And.Contain("Proxy").And.Contain("Room A").And.NotContain("PLN");
+        renderer.Snapshot!.Sections.SelectMany(s => s.Records).Count(r => r.Title == "TLS").Should().Be(1);
+        (await Service().GenerateAsync(org.Id, request with { IncludeFinancials = true })).StatusCode.Should().Be(200);
+        JsonSerializer.Serialize(renderer.Snapshot).Should().Contain("120 PLN").And.Contain("135 PLN");
+    }
+
+    [Fact]
     public async Task SecretsFinancialsAndNotesAreOptInAndSecretsRequireConfirmation()
     {
         var (_, org) = fixture.SeedUserWithOrg();
@@ -244,8 +269,8 @@ public sealed class DocumentationTests : IDisposable
         var document = new DocumentationPdfRenderer().BuildDocument(renderer.Snapshot);
         var tables = document.Sections[2].Elements.OfType<MigraDoc.DocumentObjectModel.Tables.Table>()
             .Where(table => table.Rows[0].HeadingFormat).ToList();
-        tables.Select(table => table.Rows.Count).Should().Equal(4, 4);
-        tables.Select(table => table.Rows[0].KeepWith).Should().Equal(0, 0);
+        tables.Select(table => table.Rows.Count).Should().Equal(4, 4, 2, 2);
+        tables.Select(table => table.Rows[0].KeepWith).Should().OnlyContain(n => n == 0);
         (await Service().GenerateAsync(org.Id, request with { IncludeNotes = true })).StatusCode.Should().Be(200);
         renderer.Snapshot!.Sections[1].Records.Single().Addresses!.Should().Contain(ip => ip.Ip == "192.0.2.100" && ip.Notes == "Rezerwacja dla serwerów")
             .And.Contain(ip => ip.Ip == "192.0.2.4" && ip.Notes == "Planowane prace");
@@ -272,7 +297,7 @@ public sealed class DocumentationTests : IDisposable
     public void Dispose() => fixture.Dispose();
 
     [Fact]
-    public async Task CardLayoutRendersOddPairsLongValuesAndMultipageArticlesWithoutLosingData()
+    public async Task ListsRenderLongValuesAndMultipageArticlesWithoutLosingData()
     {
         var accounts = Enumerable.Range(1, 5).Select(i => new DocumentationRecord(Guid.NewGuid(), $"Panel administracyjny {i}",
             [new("Username", $"administrator{i}@example.test"), new("Category", "Infrastruktura"),
@@ -292,7 +317,9 @@ public sealed class DocumentationTests : IDisposable
         var renderer = new DocumentationPdfRenderer();
         var document = renderer.BuildDocument(snapshot);
         var cards = document.Sections[2].Elements.OfType<MigraDoc.DocumentObjectModel.Tables.Table>().ToList();
-        cards.Select(table => table.Columns.Count).Should().Equal(3, 3, 3, 3);
+        cards.Select(table => table.Columns.Count).Should().Equal(3, 2);
+        cards[0].Rows.Count.Should().Be(6);
+        cards[0].Rows[0].HeadingFormat.Should().BeTrue();
         var pdf = await renderer.RenderAsync(snapshot);
         using var input = new MemoryStream(pdf);
         using var parsed = PdfReader.Open(input, PdfDocumentOpenMode.Import);
@@ -313,7 +340,19 @@ public sealed class DocumentationTests : IDisposable
                     "## Przekazanie zmiany\nPo zakończeniu prac zaktualizuj ewidencję urządzeń, " +
                     "opisy sieci i procedury odtwarzania. Potwierdź działanie usług z zespołem utrzymania.")]
             };
-            var preview = snapshot with { Sections = [new("passwords", accounts.Take(4).ToList()), snapshot.Sections[1], new("knowledge", [previewArticle])] };
+            var devices = Enumerable.Range(1, 6).Select(i => new DocumentationRecord(Guid.NewGuid(), $"LT-ŁÓDŹ-{i:000}",
+                [new("Type", "Laptop"), new("Device status", "Asset-Online", true), new("Inventory number", $"IT/26/{i:000}"),
+                 new("IP address", $"192.0.2.{i}"), new("Location", "Łódź › Budynek A › Pokój 204"), new("Serial number", $"DEMO-00{i}"),
+                 new("Technical owner", "Dział IT"), new("RAM", "32 GB"), new("Procesor", "Intel Core i7")], [])).ToList();
+            var preview = snapshot with { Sections = [new("assets", devices),
+                new("locations", [new(Guid.NewGuid(), "Łódź › Budynek A › Pokój 204", [new("Direct assignments", "6"), new("Assets", string.Join(", ", devices.Select(d => d.Title)))], [])]),
+                new("inventory", [new(Guid.NewGuid(), "Laptop", [new("Inventory number", "IT/26/001"), new("Assets", "LT-ŁÓDŹ-001"), new("Quantity", "1"), new("Received on", "2026-03-15")], [])]),
+                new("stocktakes", [new(Guid.NewGuid(), "LT-ŁÓDŹ-001", [new("Stocktake", "2026-11-05 · de13801a"), new("Location", "Łódź › Budynek A › Pokój 204"), new("Checked at", "2026-11-05 13:15"), new("Result", "Confirmed device", true)], [])]),
+                new("passwords", accounts.Take(4).ToList()),
+                new("services", [new(Guid.NewGuid(), "example.test", [new("Service type", "Domain", true), new("Vendor", "Hosting Demo"),
+                    new("End date", "2027-12-01"), new("Renewal date", "2027-11-20"), new("DNS servers", "ns1.example.test, ns2.example.test")], [])]),
+                snapshot.Sections[1], new("knowledge", [previewArticle])] };
+            preview = preview with { Options = preview.Options with { IncludeNotes = true, IncludeOrganizationDescription = true, Sections = preview.Sections.Select(s => new DocumentationSelectionDto(s.Key)).ToList() } };
             await File.WriteAllBytesAsync(artifactPath, await renderer.RenderAsync(preview));
         }
     }

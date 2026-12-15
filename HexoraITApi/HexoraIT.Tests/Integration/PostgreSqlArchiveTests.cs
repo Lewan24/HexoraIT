@@ -54,6 +54,10 @@ public sealed class PostgreSqlArchiveTests
             var asset = new Asset { OrganizationId = source.Id, Name = "Printer" };
             var path = await storage.SaveAsync(new MemoryStream("Guide"u8.ToArray()), "guide.txt", "text/plain");
             var router = new Asset { OrganizationId = source.Id, Name = "Router" };
+            setup.Contracts.Add(new Contract { OrganizationId = source.Id, Name = "example.test", ServiceVersion = 2,
+                StartDate = new(2025, 1, 1), EndDate = new(2027, 1, 1), Currency = "PLN", Value = 130,
+                Service = new("Domain", "Yearly", AssetId: asset.Id),
+                Renewals = [new(DateTime.UtcNow, new(2026, 1, 1), new(2027, 1, 1), 120, 130, "PLN", "PLN")] });
             setup.AddRange(router, new AssetRelation { OrganizationId = source.Id, SourceId = asset.Id, TargetId = router.Id, Kind = "connectsThrough" });
             setup.AddRange(asset, new StoredFile { OrganizationId = source.Id, Name = "guide.txt", Size = 5,
                 MimeType = "text/plain", BlobPath = path, AssetIds = [asset.Id] });
@@ -87,6 +91,9 @@ public sealed class PostgreSqlArchiveTests
             (await setup.Contacts.CountAsync(c => c.OrganizationId == target.Id)).Should().Be(1);
 
             var imported = await setup.Assets.SingleAsync(a => a.OrganizationId == target.Id && a.Name == "Printer");
+            var service = await setup.Contracts.SingleAsync(c => c.OrganizationId == target.Id && c.Service != null);
+            service.Service!.AssetId.Should().Be(imported.Id);
+            service.Renewals.Single().OldCost.Should().Be(120);
             var inventory = new AssetService(setup, new HexoraITApi.Domain.AppMapper(), new DbCurrentUserContext(setup, provider));
             imported.Criticality = AssetCriticality.High;
             await setup.SaveChangesAsync();

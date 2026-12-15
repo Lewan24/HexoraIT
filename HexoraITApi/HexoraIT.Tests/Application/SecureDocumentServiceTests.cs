@@ -251,6 +251,33 @@ public sealed class SecureDocumentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ExternalServiceRequiresExplicitRenewalAndRejectsStaleOrForeignLinks()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var api = Contracts();
+        var end = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(1);
+        var service = new ExternalService("Domain", "Yearly", end.AddDays(-20), end.AddDays(-5), "Registrar", "ns.example.test");
+        var input = Contract(end) with { Service = service, AutoRenew = true };
+        (await api.CreateAsync(org.Id, input with { Service = service with { PasswordId = Guid.NewGuid() } })).StatusCode.Should().Be(400);
+        var created = (ContractDto)(await api.CreateAsync(org.Id, input)).Value!;
+        created.Renewals.Should().BeEmpty();
+        var next = end.AddYears(1);
+        var edit = new UpdateContractDto(input.Name, input.Vendor, input.Category, input.StartDate, next, 130, "PLN",
+            true, "", service with { NoticeDate = next.AddDays(-20), RenewalDate = next.AddDays(-5) }, true);
+        (await api.UpdateAsync(created.Id, edit)).StatusCode.Should().Be(204);
+        _fixture.Db.ChangeTracker.Clear();
+        (await api.UpdateAsync(created.Id, edit)).StatusCode.Should().Be(409);
+        var saved = ((List<ContractDto>)(await api.GetAllAsync(org.Id, null)).Value!).Single();
+        saved.Service!.Registrar.Should().Be("Registrar");
+        saved.EndDate.Should().Be(next);
+        var record = saved.Renewals!.Single();
+        record.OldEnd.Should().Be(end);
+        record.OldCost.Should().Be(100);
+        record.NewCost.Should().Be(130);
+        record.NewCurrency.Should().Be("PLN");
+    }
+
+    [Fact]
     public async Task ContractService_PreservesCrudStatusStarAndDocumentContract()
     {
         var (_, organization) = _fixture.SeedUserWithOrg();

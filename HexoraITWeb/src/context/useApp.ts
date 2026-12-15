@@ -73,7 +73,7 @@ export interface AppContextValue {
 
   addContract: (c: Omit<Contract, 'id' | 'status'>) => Promise<Contract>
   uploadContractDocument: (id: string, file: File) => Promise<Contract>
-  updateContract: (c: Contract) => Promise<void>
+  updateContract: (c: Contract) => Promise<Contract>
   deleteContract: (id: string) => Promise<void>
   toggleStarContract: (id: string) => Promise<void>
 

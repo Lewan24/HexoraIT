@@ -5,7 +5,11 @@ import { useApp } from '../context/useApp'
 import { documentationApi, type DocumentationOptions, type DocumentationSection } from '../api/documentation'
 
 const inputClass = 'w-full rounded-lg border border-edge-default bg-navy-700 px-3 py-2 text-sm text-ink-primary outline-none focus:border-blue-500'
-const sectionTitle = (key: string) => tr(key === 'operations' ? 'IT Operations & Changes' : key === 'private-notes' ? 'My private notes' : key === 'files' ? 'File inventory' : key)
+const sectionLabels: Record<string, string> = {
+  operations: 'IT Operations & Changes', 'private-notes': 'My private notes', files: 'File inventory',
+  locations: 'Locations', services: 'Domains and external services', stocktakes: 'My closed stocktakes', contracts: 'Agreements',
+}
+const sectionTitle = (key: string) => tr(sectionLabels[key] ?? key)
 
 export default function OrganizationDocumentation() {
   const { currentOrg, access } = useApp()

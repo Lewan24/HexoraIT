@@ -9,12 +9,12 @@ Przy wznowieniu projektu skorzystaj z [planu na kolejne rozmowy](kontynuacja.md)
 | Priorytet | Etapy | Oczekiwany rezultat |
 |---|---|---|
 | Odbiór | 1, 2, 5 i 6 | Użytkownik potwierdził działanie. |
-| Najbliższe | 7–8 | Etap 7 zaimplementowany lokalnie. Następnie naprawy i koszty sprzętu. |
-| Następne | 9–11 | Administrator pilnuje odnowień, sprawdza odtwarzanie danych i wykrywa braki dokumentacji. |
+| Do odbioru | 7 i 9 | Etykiety i spis na telefonie, odnowienia usług i rozszerzony eksport PDF. |
+| Następne | 10–11 | Administrator sprawdza odtwarzanie danych i wykrywa braki dokumentacji. |
 | Dalsze | 12–13 | Administrator odtwarza przebieg połączeń i przygotowuje plan przywrócenia usług. |
-| Odłożone | 3 i 4 | Cykliczne obowiązki, Mój dzień, kalendarz i powiadomienia pozostają poza planem wdrożenia. |
+| Odłożone | 3, 4 i 8 | Naprawy i koszty sprzętu, cykliczne obowiązki, Mój dzień, kalendarz i powiadomienia pozostają poza planem wdrożenia. |
 
-Numeracja od punktu 6 odpowiada nowej kolejności. Etapy 9 i 10 można przyspieszyć niezależnie od prac nad sprzętem. Terminy wykorzystują istniejący pulpit, ręczne daty i historię wpisów. Nie wymagają etapów 3 i 4.
+Numeracja od punktu 6 odpowiada nowej kolejności. Etap 8 odłożono decyzją użytkownika. Terminy wykorzystują istniejący pulpit, ręczne daty i historię wpisów. Nie wymagają etapów 3 i 4.
 
 Po sprawdzeniu wyniku zaznacz odpowiednie pole. Po wydaniu dopisz datę i wersję.
 
@@ -107,9 +107,9 @@ Wrócić do planowania dopiero po potwierdzeniu potrzeby wspólnego widoku termi
 
 ## 9. Domeny, certyfikaty i usługi zewnętrzne
 
-- [ ] Zapisać domenę, certyfikat, hosting lub abonament, dostawcę, koszt, okres rozliczeniowy, termin i sposób odnowienia. Dla domen uwzględnić rejestratora i serwery DNS, a dla certyfikatów wystawcę, objęte domeny i miejsca instalacji. Wykorzystać istniejące umowy i licencje.
-- [ ] Pokazać na pulpicie terminy przekroczone i nadchodzące z przejściem do wpisu. Rozróżnić datę wypowiedzenia, odnowienia i wygaśnięcia.
-- [ ] Rejestrować odnowienie z poprzednią i nową datą oraz kosztem. Powiązać instrukcję, zasób i dostępny wpis sejfu bez kopiowania sekretów.
+- [x] Zapisać domenę, certyfikat, hosting lub abonament, dostawcę, koszt, okres rozliczeniowy, termin i sposób odnowienia. Dla domen uwzględnić rejestratora i serwery DNS, a dla certyfikatów wystawcę, objęte domeny i miejsca instalacji. Wykorzystać istniejące umowy i licencje.
+- [x] Pokazać na pulpicie terminy przekroczone i nadchodzące z przejściem do wpisu. Rozróżnić datę wypowiedzenia, odnowienia i wygaśnięcia.
+- [x] Rejestrować odnowienie z poprzednią i nową datą oraz kosztem. Powiązać instrukcję, zasób i dostępny wpis sejfu bez kopiowania sekretów.
 
 **Odbiór.** Po odnowieniu certyfikatu pulpit uwzględnia nowy termin. Historia zachowuje poprzednią datę i cenę. Automatyczne odnowienie wymaga potwierdzenia wyniku.
 

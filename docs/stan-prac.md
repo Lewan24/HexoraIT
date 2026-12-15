@@ -1,6 +1,13 @@
 # HexoraIT – przekazanie prac, 15 grudnia 2026
 
-**15 grudnia 2026 r.** Użytkownik zaakceptował etap 6. Etapy 3–4 pozostają odłożone. [Punkt wznowienia](kontynuacja.md) obejmuje sprawdzenie etykiet i spisu na telefonie oraz etap 8.
+**15 grudnia 2026 r.** Użytkownik zaakceptował etap 6. Etapy 3, 4 i 8 pozostają odłożone. [Punkt wznowienia](kontynuacja.md) obejmuje sprawdzenie etykiet i spisu na telefonie oraz odbiór etapu 9 i PDF.
+
+## Etap 9 i dokumentacja organizacji
+
+- W module umów dodano domeny, certyfikaty, hosting i abonamenty, trzy rodzaje terminów na pulpicie, powiązania i potwierdzanie odnowienia z historią cen. Migracja `20261215175824_ExternalServices` rozszerza tabelę umów. Import archiwum przepisuje dostępne powiązania.
+- Raport ma 21 sekcji. Dodano lokalizacje, księgę, zamknięte spisy autora oraz usługi. Krótkie wpisy są w tabelach, długie zachowują ciągłość przez kolejne strony. Sprawdzono próbny PDF po renderowaniu. Koszty i sekrety domyślnie wyłączone.
+- Testy API z PostgreSQL i Redis przeszły (418, pominięto duży ZIP64). Po korekcie podpisów ponownie przeszło 18 testów dokumentacji. Frontend przeszedł 124 testy. W Edge w trybie demo sprawdzono przejście z pulpitu do usługi, odnowienie, historię po odświeżeniu i dostępność sekcji PDF. Demo nie generuje pliku.
+- Do odbioru na docelowej instalacji po migracji pozostaje odnowienie certyfikatu oraz eksport z rzeczywistej organizacji.
 
 ## Etap 7
 

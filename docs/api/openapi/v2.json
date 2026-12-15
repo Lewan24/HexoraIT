@@ -3319,6 +3319,9 @@
           "204": {
             "description": "No Content"
           },
+          "409": {
+            "description": "Conflict"
+          },
           "400": {
             "description": "Bad Request",
             "content": {
@@ -12078,6 +12081,20 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
+          },
+          "service": {
+            "$ref": "#/components/schemas/ExternalService"
+          },
+          "renewals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceRenewal"
+            },
+            "nullable": true
+          },
+          "serviceVersion": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -12390,6 +12407,9 @@
           "notes": {
             "type": "string",
             "nullable": true
+          },
+          "service": {
+            "$ref": "#/components/schemas/ExternalService"
           }
         },
         "additionalProperties": false
@@ -13016,6 +13036,70 @@
         "properties": {
           "email": {
             "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExternalService": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "nullable": true
+          },
+          "billing": {
+            "type": "string",
+            "nullable": true
+          },
+          "noticeDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "renewalDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "registrar": {
+            "type": "string",
+            "nullable": true
+          },
+          "dns": {
+            "type": "string",
+            "nullable": true
+          },
+          "issuer": {
+            "type": "string",
+            "nullable": true
+          },
+          "domains": {
+            "type": "string",
+            "nullable": true
+          },
+          "installations": {
+            "type": "string",
+            "nullable": true
+          },
+          "assetId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "articleId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "passwordId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "licenseId": {
+            "type": "string",
+            "format": "uuid",
             "nullable": true
           }
         },
@@ -15075,6 +15159,40 @@
         },
         "additionalProperties": false
       },
+      "ServiceRenewal": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "oldEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "newEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "oldCost": {
+            "type": "number",
+            "format": "double"
+          },
+          "newCost": {
+            "type": "number",
+            "format": "double"
+          },
+          "oldCurrency": {
+            "type": "string",
+            "nullable": true
+          },
+          "newCurrency": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "ShareAction": {
         "type": "object",
         "properties": {
@@ -15536,6 +15654,16 @@
           "notes": {
             "type": "string",
             "nullable": true
+          },
+          "service": {
+            "$ref": "#/components/schemas/ExternalService"
+          },
+          "confirmRenewal": {
+            "type": "boolean"
+          },
+          "serviceVersion": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false

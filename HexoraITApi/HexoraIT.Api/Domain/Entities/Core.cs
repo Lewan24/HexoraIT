@@ -107,6 +107,9 @@ public class Contact : BaseEntity
 
 public class Contract : BaseEntity
 {
+    public ExternalService? Service { get; set; }
+    public List<ServiceRenewal> Renewals { get; set; } = [];
+    public int ServiceVersion { get; set; }
     public string Name { get; set; } = "";
     public string Vendor { get; set; } = "";
     public ContractCategory Category { get; set; }

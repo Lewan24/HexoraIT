@@ -86,6 +86,12 @@ internal static class ArchiveSelection
             if (depth >= 100) throw new ArchiveValidationException("Related records exceed the maximum nesting depth.");
             foreach (var group in missing) await Load(group.Key, group.Value);
         }
+        // Optional links never pull a vault or another module into a partial export.
+        Guid? Included(string kind, Guid? id) => id is Guid key && selected.ContainsKey((kind, key)) ? key : null;
+        foreach (var contract in selected.Values.Select(r => r.Entity).OfType<Contract>())
+            if (contract.Service is { } s)
+                contract.Service = s with { AssetId = Included("assets", s.AssetId), ArticleId = Included("knowledge", s.ArticleId),
+                    PasswordId = Included("passwords", s.PasswordId), LicenseId = Included("licenses", s.LicenseId) };
         return selected.Values.ToList();
     }
 }

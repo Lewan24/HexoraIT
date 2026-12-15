@@ -364,18 +364,23 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
     priorityOrder[a.priority] - priorityOrder[b.priority] || Date.parse(b.createdAt) - Date.parse(a.createdAt))
 
   type DeadlineView = 'licenses' | 'warranty' | 'contracts' | 'plans' | 'tasks'
-  type Deadline = { id: string; view: DeadlineView; title: string; date: string }
+  type Deadline = { overdue?: boolean; event?: string; id: string; view: DeadlineView; title: string; date: string }
   const deadlineSources: Deadline[] = [
     ...licenses.filter(item => item.status !== 'inactive').map(item => ({ id: item.id, view: 'licenses' as const, title: item.name, date: item.expiryDate })),
     ...warrantyItems.map(item => ({ id: item.id, view: 'warranty' as const, title: item.name, date: item.warrantyEndDate })),
-    ...contracts.filter(item => item.status !== 'draft').map(item => ({ id: item.id, view: 'contracts' as const, title: item.name, date: item.endDate })),
+    ...contracts.filter(item => item.status !== 'draft').flatMap(item => {
+      const base = { id: item.id, view: 'contracts' as const, overdue: !!item.service }
+      if (!item.service) return [{ ...base, title: item.name, date: item.endDate }]
+      return [['Cancellation deadline', item.service.noticeDate], ['Renewal date', item.service.renewalDate], ['Expiry', item.endDate]]
+        .flatMap(([event, date]) => event && date ? [{ ...base, title: item.name, date, event }] : [])
+    }),
     ...activePlans.map(item => ({ id: item.id, view: 'plans' as const, title: item.title, date: item.targetDate })),
     ...openTasks.map(item => ({ id: item.id, view: 'tasks' as const, title: item.title, date: item.dueDate })),
   ]
   const deadlines = deadlineSources.flatMap(item => {
     if (!canRead(item.view, item.id)) return []
     const day = dashboardDay(item.date)
-    return day !== undefined && day >= today && day <= today + deadlineWindow ? [{ ...item, day }] : []
+    return day !== undefined && (item.overdue || day >= today) && day <= today + deadlineWindow ? [{ ...item, day }] : []
   }).sort((a, b) => a.day - b.day || a.title.localeCompare(b.title, language))
   const deadlineTypes: Record<DeadlineView, { label: string; icon: LucideIcon }> = {
     licenses: { label: 'org-activity-resource-License', icon: CreditCard },
@@ -471,9 +476,9 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
                 {deadlines.slice(0, deadlineLimit).map(item => {
                   const { icon: Icon, label } = deadlineTypes[item.view]
                   const remaining = item.day - today
-                  return <Row key={item.view + item.id} title={item.title}
+                  return <Row key={item.view + item.id + (item.event ?? '')} title={item.title}
                     marker={<Icon size={16} className="shrink-0 text-ink-muted" aria-hidden="true" />}
-                    description={<>{tr(label)} · <time dateTime={item.date.slice(0, 10)}>{formatDashboardDay(item.day, language)}</time></>}
+                    description={<>{tr(item.event ?? label)} · <time dateTime={item.date.slice(0, 10)}>{formatDashboardDay(item.day, language)}</time></>}
                     trailing={<Badge tone={remaining <= 7 ? 'amber' : 'neutral'}>{remaining === 0 ? tr('Today') : relativeDate.format(remaining, 'day')}</Badge>}
                     item={{ resource: item.view, id: item.id }} open={() => navigate(item.view, item.id)} />
                 })}

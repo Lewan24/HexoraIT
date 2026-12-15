@@ -148,6 +148,8 @@ public sealed class ArchivePackage : IAsyncDisposable
                 var keys = item!.Data.Keys.ToHashSet(StringComparer.Ordinal);
                 if (schema.Type == typeof(KnowledgeArticle) && !keys.Contains(nameof(KnowledgeArticle.State)))
                     fields.ExceptWith("Owner State ReviewDays NextReview VerifiedAt RequiresReview Version Steps".Split(' '));
+                if (schema.Type == typeof(Contract) && !keys.Contains(nameof(Contract.Service)))
+                    fields.ExceptWith([nameof(Contract.Service), nameof(Contract.Renewals), nameof(Contract.ServiceVersion)]);
                 if (schema.Type == typeof(Asset) && !keys.Contains(nameof(Asset.Specifications)))
                     fields.Remove(nameof(Asset.Specifications));
                 if (schema.Type == typeof(Asset) && !keys.Contains(nameof(Asset.LocationId)) && !keys.Contains(nameof(Asset.OriginalLocation)))
@@ -226,6 +228,19 @@ public sealed class ArchivePackage : IAsyncDisposable
                 case KnowledgeRecord entry:
                     Reference("knowledge", entry.ArticleId);
                     if (!KnowledgeService.ValidRecord(entry)) Invalid("Invalid article history.");
+                    break;
+                case Contract contract:
+                    if (contract.Service is { } service)
+                    {
+                        if (!service.Valid(contract.EndDate) || contract.ServiceVersion < 0 || contract.Value < 0 ||
+                            contract.StartDate > contract.EndDate) Invalid("Invalid service.");
+                        Reference("assets", service.AssetId);
+                        Reference("knowledge", service.ArticleId);
+                        Reference("passwords", service.PasswordId);
+                        Reference("licenses", service.LicenseId);
+                    }
+                    if (contract.Renewals.Any(r => r == null || r.NewEnd <= r.OldEnd || r.OldCurrency is not { Length: <= 10 }
+                        || r.NewCurrency is not { Length: <= 10 })) Invalid("Invalid renewal.");
                     break;
                 case Asset device when !InventoryService.ValidFields(device.Specifications):
                     Invalid("Invalid asset specifications.");
