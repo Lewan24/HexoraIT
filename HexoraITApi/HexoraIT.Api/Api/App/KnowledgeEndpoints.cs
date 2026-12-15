@@ -18,6 +18,12 @@ public static class KnowledgeEndpoints
             .Produces(StatusCodes.Status204NoContent).ProducesValidationProblem().Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
         group.MapDelete("/{id:guid}", DeleteAsync).Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
         group.MapPatch("/{id:guid}/star", ToggleStarAsync).Produces<KnowledgeStarredDto>().Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
+        group.MapGet("/{id:guid}/history", async (Guid id, int? page, IKnowledgeService service, CancellationToken token) =>
+            (await service.HistoryAsync(id, page ?? 1, token)).ToHttpResult())
+            .Produces<List<ArticleRecordDto>>().Produces(400).Produces(403).Produces(404);
+        group.MapPost("/{id:guid}/actions", async (Guid id, ArticleCommand command, IKnowledgeService service, CancellationToken token) =>
+            (await service.CommandAsync(id, command, token)).ToHttpResult())
+            .Produces(204).Produces(400).Produces(403).Produces(404).Produces(409);
         return endpoints;
     }
 

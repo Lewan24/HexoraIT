@@ -1,3 +1,8 @@
+import { ReviewEditor, ReviewLabel, ReviewPanel } from './ArticleReview'
+import { articleSettings, reviewStatus } from '../lib/articleReviews'
+import { localDashboardDay } from '../lib/dashboardDates'
+import AssetPicker from './AssetPicker'
+import LinkedAsset from './LinkedAsset'
 import { BookOpen, Ellipsis, Loader2, Plus, Search, Star, X } from 'lucide-react'
 import { useEffect, useRef, useState, Fragment, type FormEvent } from 'react'
 import type { KnowledgeArticle } from '../api/types'
@@ -31,7 +36,9 @@ function ArticleTags({ tags }: { tags: string[] }) {
   </ul>
 }
 
-function ArticleDialog({ article, startEditing, writable, close, save, remove, onEditing }: {
+export function ArticleDialog({ seed, initialAssetId, article, startEditing, writable, close, save, remove, onEditing }: {
+  seed?: { title: string; content: string; assetIds: string[] }
+  initialAssetId?: string
   article?: KnowledgeArticle
   startEditing: boolean
   writable: boolean
@@ -40,12 +47,17 @@ function ArticleDialog({ article, startEditing, writable, close, save, remove, o
   remove?: () => Promise<void>
   onEditing?: (editing: boolean) => void
 }) {
+  const { assets, canRead } = useApp()
+  const initialIds = article?.assetIds ?? seed?.assetIds ?? (initialAssetId ? [initialAssetId] : [])
+  const [assetIds, setAssetIds] = useState(initialIds)
+  const linked = assets.filter(a => article?.assetIds?.includes(a.id) && canRead('assets', a.id))
   const dialog = useDialogFocus()
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>(startEditing ? 'edit' : 'view')
+  const [settings, setSettings] = useState(() => articleSettings(article, !!seed))
   const [draft, setDraft] = useState(() => ({
-    title: article?.title ?? '',
+    title: article?.title ?? seed?.title ?? '',
     category: article?.category ?? '',
-    content: article?.content ?? '',
+    content: article?.content ?? seed?.content ?? '',
     tags: article?.tags.join(', ') ?? '',
   }))
   const [error, setError] = useState('')
@@ -54,6 +66,8 @@ function ArticleDialog({ article, startEditing, writable, close, save, remove, o
   const titleField = useRef<HTMLInputElement>(null)
   const editing = mode === 'edit' && writable
   const dirty = editing && (
+    JSON.stringify(settings) !== JSON.stringify(articleSettings(article, !!seed)) ||
+    assetIds.length !== initialIds.length || assetIds.some(id => !initialIds.includes(id)) ||
     draft.title !== (article?.title ?? '') ||
     draft.category !== (article?.category ?? '') ||
     draft.content !== (article?.content ?? '') ||
@@ -79,6 +93,8 @@ function ArticleDialog({ article, startEditing, writable, close, save, remove, o
   const cancelEdit = () => {
     if (!mayDiscard()) return
     if (!article) { close(); return }
+    setSettings(articleSettings(article))
+    setAssetIds(initialIds)
     setDraft({ title: article.title, category: article.category, content: article.content, tags: article.tags.join(', ') })
     setError('')
     setMode('view')
@@ -104,7 +120,7 @@ function ArticleDialog({ article, startEditing, writable, close, save, remove, o
       return
     }
     void run(async () => {
-      await save({ title: title.trim(), category: category.trim(), content, tags, starred: article?.starred ?? false })
+      await save({ title: title.trim(), category: category.trim(), content, tags, assetIds, settings, starred: article?.starred ?? false })
       if (article) {
         setMode('view')
         onEditing?.(false)
@@ -143,13 +159,21 @@ function ArticleDialog({ article, startEditing, writable, close, save, remove, o
               </datalist>
             </label>
           </div>
+          <fieldset disabled={busy}>
+            <ReviewEditor value={settings} change={setSettings} fixedDraft={!!seed || article?.state === 'draft' || article?.state === 'pending'} />
+          </fieldset>
           <MarkdownEditor disabled={busy} value={draft.content} onChange={content => setDraft(previous => ({ ...previous, content }))} />
           <label className="block space-y-1 text-xs text-ink-muted">
             <span>{tr('Tags (comma-separated)')}</span>
             <input disabled={busy} value={draft.tags} maxLength={10099} className={inputClass}
               onChange={event => setDraft({ ...draft, tags: event.target.value })} />
           </label>
+          <AssetPicker assetIds={assetIds} setAssetIds={setAssetIds} busy={busy} />
         </form> : article && <div className="space-y-4 break-words">
+          <ReviewPanel article={article} writable={writable} busy={busy} run={run} />
+          {linked.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label={tr('Linked Assets')}>
+            {linked.map(asset => <LinkedAsset key={asset.id} asset={asset} />)}
+          </div>}
           {article.content ? <div>{renderMarkdown(article.content)}</div> : <p className="text-sm text-ink-muted">{tr('No article content.')}</p>}
           {article.tags.length > 0 && <ArticleTags tags={article.tags} />}
         </div>}
@@ -169,11 +193,13 @@ function ArticleDialog({ article, startEditing, writable, close, save, remove, o
               onClick={() => { if (remove) void run(remove, tr('Failed to delete article')) }}>{busy ? tr('Deleting…') : tr('Delete')}</button>
           </> : <>
             <button type="button" className={buttonClass + ' text-red-400'} onClick={() => setMode('delete')}>{tr('Delete')}</button>
-            <button type="button" className={primaryClass} onClick={event => {
+            {article?.state !== 'retired' && <button type="button" disabled={busy} className={primaryClass} onClick={event => {
+              setSettings(articleSettings(article))
+              if (article) setDraft({ title: article.title, category: article.category, content: article.content, tags: article.tags.join(', ') })
               event.preventDefault()
               onEditing?.(true)
               setMode('edit')
-            }}>{tr('Edit')}</button>
+            }}>{tr('Edit')}</button>}
           </>}
         </div>}
       </footer>}
@@ -187,6 +213,7 @@ export default function KnowledgeBase() {
   const { selectedId, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
   const menu = useContextActions()
   const [query, setQuery] = useState('')
+  const [review, setReview] = useState('')
   const [category, setCategory] = useState('')
   const [starred, setStarred] = useState(false)
   const [sort, setSort] = useState('manual')
@@ -196,9 +223,11 @@ export default function KnowledgeBase() {
   const categories = [...new Set(knowledgeArticles.map(article => article.category).filter(Boolean))]
     .sort((left, right) => left.localeCompare(right, lang))
   const term = query.trim().toLocaleLowerCase(lang)
+  const today = localDashboardDay(new Date())
   const visible = knowledgeArticles.filter(article =>
+    (!review || (review === 'due' ? reviewStatus(article, today) : review === 'procedure' ? article.steps?.length : (article.state ?? 'published') === review)) &&
     (!starred || article.starred) && (!category || category === article.category) &&
-    [article.title, article.category, article.content, ...article.tags].some(field => field.toLocaleLowerCase(lang).includes(term)))
+    [article.title, article.category, article.owner ?? '', article.content, ...article.tags].some(field => field.toLocaleLowerCase(lang).includes(term)))
   if (sort === 'title') visible.sort((left, right) => left.title.localeCompare(right.title, lang))
   if (sort === 'updated') visible.sort((left, right) => (Date.parse(right.updatedAt) || 0) - (Date.parse(left.updatedAt) || 0))
 
@@ -224,6 +253,15 @@ export default function KnowledgeBase() {
       <select aria-label={tr('Category')} className={inputClass + ' sm:w-auto'} value={category} onChange={event => setCategory(event.target.value)}>
         <option value="">{tr('All categories')}</option>
         {categories.map(value => <option key={value} value={value}>{value}</option>)}
+      </select>
+      <select aria-label={tr('Documentation reviews')} className={inputClass + ' sm:w-auto'} value={review} onChange={event => setReview(event.target.value)}>
+        <option value="">{tr('All articles')}</option>
+        <option value="due">{tr('Due and upcoming')}</option>
+        <option value="procedure">{tr('Procedures')}</option>
+        <option value="draft">{tr('Draft')}</option>
+        <option value="pending">{tr('Awaiting approval')}</option>
+        <option value="published">{tr('Published')}</option>
+        <option value="retired">{tr('Retired')}</option>
       </select>
       <select aria-label={tr('Sort by')} className={inputClass + ' sm:w-auto'} value={sort} onChange={event => setSort(event.target.value)}>
         <option value="manual">{tr('Custom order')}</option>
@@ -263,13 +301,14 @@ export default function KnowledgeBase() {
           </div>
           <div className="space-y-2 text-xs text-ink-muted">
             {article.tags.length > 0 && <ArticleTags tags={article.tags.slice(0, 5)} />}
+            <ReviewLabel article={article} />
             <ArticleDate value={article.updatedAt} />
           </div>
           <button type="button" className="absolute right-2 top-2 rounded-lg p-2 text-ink-muted hover:bg-navy-700"
             aria-label={tr('Article actions')} aria-haspopup="menu" onClick={event => menu(event, [
               { label: tr('Open details'), run: () => open(article.id) },
               ...(writable ? [
-                { label: tr('Edit'), run: () => open(article.id, true) },
+                ...(article.state === 'retired' ? [] : [{ label: tr('Edit'), run: () => open(article.id, true) }]),
                 { label: starLabel, run: toggleStar },
                 { label: tr('Delete'), run: deleteArticle, danger: true },
               ] : []),
@@ -277,7 +316,7 @@ export default function KnowledgeBase() {
             <Ellipsis size={17} aria-hidden="true" />
           </button>
           {writable && <>
-            <ContextCommand label={tr('Edit')} run={() => open(article.id, true)} />
+            {article.state !== 'retired' && <ContextCommand label={tr('Edit')} run={() => open(article.id, true)} />}
             <ContextCommand label={starLabel} run={toggleStar} />
             <ContextDelete name={article.title} run={() => remove(article.id)} />
           </>}

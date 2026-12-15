@@ -14,13 +14,14 @@ public interface IFileExplorerService
     Task<ApiOperationResult> GetFoldersAsync(Guid organizationId, Guid? parentFolderId, PaginationParameters? pagination, CancellationToken token = default);
     Task<ApiOperationResult> CreateFolderAsync(Guid organizationId, CreateFolderDto dto, CancellationToken token = default);
     Task<ApiOperationResult> DeleteFolderAsync(Guid id, CancellationToken token = default);
-    Task<ApiOperationResult> GetFilesAsync(Guid organizationId, Guid? folderId, PaginationParameters? pagination, CancellationToken token = default, bool networkProjects = false);
+    Task<ApiOperationResult> GetFilesAsync(Guid organizationId, Guid? folderId, PaginationParameters? pagination, CancellationToken token = default, bool networkProjects = false, Guid? assetId = null);
     Task<ApiOperationResult> UploadAsync(Guid organizationId, Guid? folderId, IFormFile file, CancellationToken token = default, bool networkProject = false);
     Task<ApiOperationResult> ReplaceAsync(Guid id, IFormFile file, CancellationToken token = default, string? revision = null);
     Task<ApiOperationResult> GetContentAsync(Guid id, bool download, CancellationToken token = default);
     Task<ApiOperationResult> DeleteFileAsync(Guid id, CancellationToken token = default);
     Task<ApiOperationResult> RenameFolderAsync(Guid id, RenameFolderDto dto, CancellationToken token = default);
     Task<ApiOperationResult> MoveFolderAsync(Guid id, MoveFolderDto dto, CancellationToken token = default);
+    Task<ApiOperationResult> SetAssetsAsync(Guid id, FileAssetsDto dto, CancellationToken token = default);
     Task<ApiOperationResult> RenameFileAsync(Guid id, RenameFileDto dto, CancellationToken token = default);
     Task<ApiOperationResult> MoveFileAsync(Guid id, MoveFileDto dto, CancellationToken token = default);
 }
@@ -73,12 +74,28 @@ public sealed class FileExplorerService(AppDbContext db, AppMapper mapper, ICurr
         return new(StatusCodes.Status204NoContent);
     }
 
-    public async Task<ApiOperationResult> GetFilesAsync(Guid organizationId, Guid? folderId, PaginationParameters? pagination, CancellationToken token = default, bool networkProjects = false)
+    public async Task<ApiOperationResult> GetFilesAsync(Guid organizationId, Guid? folderId, PaginationParameters? pagination, CancellationToken token = default, bool networkProjects = false, Guid? assetId = null)
     {
         if (!await userContext.HasPermissionAsync(organizationId, "files")) return new(StatusCodes.Status403Forbidden);
         if (!Pagination.TryResolve(pagination, out var window)) return new(StatusCodes.Status400BadRequest, "Both page and pageSize must be supplied together.");
         var query = db.StoredFiles.Where(file => file.OrganizationId == organizationId);
-        query = networkProjects
+        if (assetId is { } device)
+        {
+            if (networkProjects || folderId.HasValue) return new(StatusCodes.Status400BadRequest);
+            if (!await db.Assets.AnyAsync(a => a.Id == device && a.OrganizationId == organizationId, token))
+                return new(StatusCodes.Status404NotFound);
+            query = query.Where(f => f.MimeType != NetworkProjectFile.ContentType);
+            if (db.Database.IsNpgsql())
+                query = query.Where(f => EF.Functions.JsonContains(f.AssetIds, $"[\"{device}\"]"));
+            else
+            {
+                // Providers without jsonb cannot translate Contains on a converted list.
+                var links = await query.Select(f => new { f.Id, f.AssetIds }).ToListAsync(token);
+                var ids = links.Where(f => f.AssetIds.Contains(device)).Select(f => f.Id).ToArray();
+                query = query.Where(f => ids.Contains(f.Id));
+            }
+        }
+        else query = networkProjects
             ? query.Where(file => file.MimeType == NetworkProjectFile.ContentType)
             : query.Where(file => file.MimeType != NetworkProjectFile.ContentType &&
                 (file.FolderId == folderId || (folderId == null && !db.FileFolders.Any(folder => folder.Id == file.FolderId && folder.OrganizationId == organizationId))));
@@ -86,7 +103,20 @@ public sealed class FileExplorerService(AppDbContext db, AppMapper mapper, ICurr
         var page = query.OrderBy(file => file.SortIndex ?? int.MaxValue).ThenBy(file => file.Id)
             .Skip(window.Offset).Take(window.PageSize);
         var items = await mapper.Project(page).ToListAsync(token);
+        await AssetLinks.FilterAsync(db, items.Select(file => file.AssetIds), token);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
+    }
+
+    public async Task<ApiOperationResult> SetAssetsAsync(Guid id, FileAssetsDto dto, CancellationToken token = default)
+    {
+        var file = await db.StoredFiles.FirstOrDefaultAsync(f => f.Id == id && f.MimeType != NetworkProjectFile.ContentType, token);
+        if (file is null) return new(StatusCodes.Status404NotFound);
+        if (!await userContext.HasPermissionAsync(file.OrganizationId, "files", true, id))
+            return new(StatusCodes.Status403Forbidden);
+        if (dto.AssetIds is null || !await AssetLinks.SetAsync(db, file, dto.AssetIds, token))
+            return new(StatusCodes.Status400BadRequest, "Invalid asset selection.");
+        await db.SaveChangesAsync(token);
+        return new(StatusCodes.Status204NoContent);
     }
 
     public async Task<ApiOperationResult> UploadAsync(Guid organizationId, Guid? folderId, IFormFile file, CancellationToken token = default, bool networkProject = false)
@@ -144,7 +174,9 @@ public sealed class FileExplorerService(AppDbContext db, AppMapper mapper, ICurr
         }
         catch { await DeleteBlobSafelyAsync(path, "after a replacement database failure"); throw; }
         await DeleteBlobSafelyAsync(previousPath, "after replacing its content");
-        return new(StatusCodes.Status200OK, mapper.ToDto(stored));
+        var dto = mapper.ToDto(stored);
+        await AssetLinks.FilterAsync(db, [dto.AssetIds], token);
+        return new(StatusCodes.Status200OK, dto);
     }
 
     public async Task<ApiOperationResult> GetContentAsync(Guid id, bool download, CancellationToken token = default)

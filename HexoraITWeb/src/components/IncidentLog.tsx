@@ -1,3 +1,4 @@
+import { ArticleDialog } from './KnowledgeBase'
 import { contextItem } from './ui/contextItems'
 import ContextCommand, { ContextDelete } from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
@@ -9,6 +10,9 @@ import {
 } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import type { Incident, IncidentSeverity, IncidentStatus } from '../api/types'
+import AssetPicker from './AssetPicker'
+import LinkedAsset from './LinkedAsset'
+import { useWorkspaceCreate, useWorkspaceRecord } from '../lib/workspaceHistory'
 
 const SEVERITIES: IncidentSeverity[] = ['critical', 'high', 'medium', 'low']
 const STATUSES: IncidentStatus[] = ['open', 'investigating', 'resolved', 'closed']
@@ -32,13 +36,15 @@ const inp = (err?: string) =>
 
 // ─── Incident Modal ───────────────────────────────────────────────────────────
 
-function IncidentModal({ initial, onClose, onSave, onDelete }: {
+export function IncidentModal({ initial, assetId, onClose, onSave, onDelete }: {
+  assetId?: string
   initial?: Incident
   onClose: () => void
   onSave: (i: Omit<Incident, 'id'>) => Promise<void>
   onDelete?: () => Promise<void>
 }) {
   useLocale()
+  const [assetIds, setAssetIds] = useState(initial?.assetIds ?? (assetId ? [assetId] : []))
   const [form, setForm] = useState({
     title: initial?.title ?? '',
     severity: initial?.severity ?? 'medium' as IncidentSeverity,
@@ -73,7 +79,9 @@ function IncidentModal({ initial, onClose, onSave, onDelete }: {
         status: form.status as IncidentStatus,
         description: form.description.trim(),
         resolution: form.resolution.trim(),
-        affectedSystems: form.affectedSystems.split(',').map(s => s.trim()).filter(Boolean),
+        assetIds,
+        affectedSystems: initial && form.affectedSystems === initial.affectedSystems.join(', ')
+          ? initial.affectedSystems : form.affectedSystems.split(',').map(s => s.trim()).filter(Boolean),
         occurredAt: form.occurredAt,
         resolvedAt: form.resolvedAt || null,
         tags: form.tags.split(',').map(t => t.trim()).filter(Boolean),
@@ -127,6 +135,7 @@ function IncidentModal({ initial, onClose, onSave, onDelete }: {
               </select>
             </div>
           </div>
+          <AssetPicker assetIds={assetIds} setAssetIds={setAssetIds} busy={busy} />
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Affected Systems (comma-separated)")}</label>
             <input value={form.affectedSystems} onChange={e => set('affectedSystems', e.target.value)} placeholder={tr("Database, API Gateway, Auth Service")} maxLength={10099} className={inp()} disabled={busy} />
@@ -192,6 +201,12 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
   onEdit: () => void
 }) {
   useLocale()
+  const { canWrite, canRead, assets, addKnowledge } = useApp()
+  const [draft, setDraft] = useState(false)
+  if (draft && incident.resolution && canWrite('knowledge')) return <ArticleDialog startEditing writable
+    seed={{ title: incident.title, content: incident.resolution, assetIds: (incident.assetIds ?? []).filter(id => canRead('assets', id)) }}
+    close={() => setDraft(false)} save={async data => { await addKnowledge(data); setDraft(false) }} />
+  const linked = assets.filter(asset => incident.assetIds?.includes(asset.id))
   const sc = SEV_CONFIG[incident.severity]
   const stc = STATUS_CONFIG[incident.status]
 
@@ -212,12 +227,17 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
             </div>
           </div>
           <div className="flex gap-1 flex-shrink-0">
-            <button onClick={onEdit} className="p-1.5 rounded-md hover:bg-navy-700 text-ink-muted hover:text-ink-primary transition-colors"><Edit2 size={13} /></button>
-            <button onClick={onClose} className="p-1.5 rounded-md hover:bg-navy-700 text-ink-muted hover:text-ink-primary transition-colors"><X size={14} /></button>
+            {canWrite('incidents', incident.id) && <button aria-label={tr('Edit')} onClick={onEdit} className="p-1.5 rounded-md hover:bg-navy-700 text-ink-muted hover:text-ink-primary transition-colors"><Edit2 size={13} /></button>}
+            <button aria-label={tr('Close')} onClick={onClose} className="p-1.5 rounded-md hover:bg-navy-700 text-ink-muted hover:text-ink-primary transition-colors"><X size={14} /></button>
           </div>
         </div>
 
         <div className="px-6 py-5 space-y-4 max-h-[70vh] overflow-y-auto">
+          {linked.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {linked.map(asset => <LinkedAsset key={asset.id} asset={asset} />)}
+            </div>
+          )}
           {incident.affectedSystems.length > 0 && (
             <div>
               <p className="text-[10px] font-semibold text-ink-muted uppercase tracking-wider mb-2">{tr("Affected Systems")}</p>
@@ -253,6 +273,8 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
             <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-3.5">
               <p className="text-[10px] font-semibold text-green-400 uppercase tracking-wider mb-2">{tr("Resolution")}</p>
               <p className="text-xs text-ink-secondary leading-relaxed whitespace-pre-line">{incident.resolution}</p>
+              {canWrite('knowledge') && <button className="mt-3 rounded-lg border border-edge-default px-3 py-2 text-xs text-ink-link hover:bg-navy-700"
+                onClick={() => setDraft(true)}>{tr('Create article draft')}</button>}
             </div>
           )}
 
@@ -274,11 +296,15 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
 
 export default function IncidentLog() {
   useLocale()
-  const { incidents, isLoading, addIncident, updateIncident, deleteIncident, canWrite } = useApp()
+  const { incidents, assets, isLoading, addIncident, updateIncident, deleteIncident, canWrite, canRead } = useApp()
+  const assetNames = new Map(assets.filter(a => canRead('assets', a.id)).map(a => [a.id, a.name]))
   const [statusFilter, setStatusFilter] = useState<IncidentStatus | 'all'>('all')
   const [sevFilter, setSevFilter] = useState<IncidentSeverity | 'all'>('all')
   const [editModal, setEditModal] = useState<{ open: boolean; initial?: Incident }>({ open: false })
-  const [detailIncident, setDetailIncident] = useState<Incident | null>(null)
+  const { selectedId, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
+  const { createOpen, openCreate, closeCreate } = useWorkspaceCreate()
+  const detailIncident = incidents.find(incident => incident.id === selectedId)
+  const creating = createOpen && canWrite('incidents')
 
   const filtered = incidents.filter(i =>
     (statusFilter === 'all' || i.status === statusFilter) &&
@@ -296,13 +322,14 @@ export default function IncidentLog() {
     } else {
       await addIncident(data)
     }
-    setEditModal({ open: false })
+    if (creating) closeCreate()
+    else setEditModal({ open: false })
   }
 
   const handleDelete = async (id: string) => {
     await deleteIncident(id)
     setEditModal({ open: false })
-    setDetailIncident(null)
+    removeRecord(id)
   }
 
   if (isLoading) {
@@ -321,7 +348,7 @@ export default function IncidentLog() {
           <h1 className="workspace-title text-ink-primary">{tr("Incident Log")}</h1>
           <p className="text-xs text-ink-muted mt-0.5">{incidents.length}  {tr("total incidents recorded")}</p>
         </div>
-        <button onClick={() => setEditModal({ open: true })}
+        <button hidden={!canWrite('incidents')} onClick={openCreate}
           className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 active:scale-95 text-white text-sm font-medium transition-all flex-shrink-0"
           style={{ boxShadow: '0 1px 12px rgba(37,99,235,0.3)' }}>
           <Plus size={14} />  {tr("Log Incident")} </button>
@@ -378,10 +405,12 @@ export default function IncidentLog() {
       ) : (
         <div className="space-y-2">
           {filtered.map(incident => {
+            const names = incident.assetIds?.map(id => assetNames.get(id)).filter(Boolean) ?? []
+            const systems = [...new Set([...names, ...incident.affectedSystems])]
             const sc = SEV_CONFIG[incident.severity]
             const stc = STATUS_CONFIG[incident.status]
             return (
-              <button key={incident.id} {...contextItem('incidents', incident.id, incident.title, { open: tr('Open details') })} onClick={() => setDetailIncident(incident)}
+              <button key={incident.id} {...contextItem('incidents', incident.id, incident.title, { open: tr('Open details') })} onClick={() => openRecord(incident.id)}
                 className="w-full text-left bg-navy-800 border border-edge-subtle rounded-xl px-4 py-3.5 hover:border-edge-default hover:bg-navy-750 transition-all group">
                 {canWrite('incidents', incident.id) && <>
                   <ContextCommand label={tr("Edit")} run={() => setEditModal({ open: true, initial: incident })} />
@@ -399,14 +428,14 @@ export default function IncidentLog() {
                         <span className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded-md border ${stc.cls}`}>{stc.icon} {tr(stc.label)}</span>
                       </div>
                     </div>
-                    {incident.affectedSystems.length > 0 && (
+                    {systems.length > 0 && (
                       <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
                         <Server size={9} className="text-ink-muted" />
-                        {incident.affectedSystems.slice(0, 3).map(s => (
+                        {systems.slice(0, 3).map(s => (
                           <span key={s} className="text-[10px] text-ink-muted px-1.5 py-0.5 rounded bg-navy-700 border border-edge-subtle">{s}</span>
                         ))}
-                        {incident.affectedSystems.length > 3 && (
-                          <span className="text-[10px] text-ink-muted">+{incident.affectedSystems.length - 3}  {tr("more")}</span>
+                        {systems.length > 3 && (
+                          <span className="text-[10px] text-ink-muted">+{systems.length - 3}  {tr("more")}</span>
                         )}
                       </div>
                     )}
@@ -421,18 +450,18 @@ export default function IncidentLog() {
         </div>
       )}
 
-      {detailIncident && (
+      {detailIncident && !creating && !editModal.open && (
         <IncidentDetailModal
           incident={detailIncident}
-          onClose={() => setDetailIncident(null)}
-          onEdit={() => { setEditModal({ open: true, initial: detailIncident }); setDetailIncident(null) }}
+          onClose={closeRecord}
+          onEdit={() => { setEditModal({ open: true, initial: detailIncident }); removeRecord(detailIncident.id) }}
         />
       )}
 
-      {editModal.open && (
+      {(editModal.open || creating) && (
         <IncidentModal
           initial={editModal.initial}
-          onClose={() => setEditModal({ open: false })}
+          onClose={creating ? closeCreate : () => setEditModal({ open: false })}
           onSave={handleSave}
           onDelete={editModal.initial ? () => handleDelete(editModal.initial!.id) : undefined}
         />

@@ -136,7 +136,7 @@ public sealed class OperationAdministrationTests
         foreach (var revision in detail.Revisions) Assert.DoesNotContain("RESTRICTED-SENTINEL", JsonSerializer.Serialize((await records.Revision(org.Id, record.Id, revision.Id, default)).Value));
         Assert.Equal(200, (await records.Transition(org.Id, record.Id, new(record.RevisionToken, "Submitted"), default)).StatusCode);
         var renderer = new CapturingRenderer();
-        await OperationEndpoints.Export(org.Id, record.Id, "en", records, f.Db, renderer, default);
+        await OperationEndpoints.Export(org.Id, record.Id, "en", records, f.Db, renderer, default, f.UserContext);
         Assert.NotNull(renderer.Snapshot); Assert.DoesNotContain("RESTRICTED-SENTINEL", JsonSerializer.Serialize(renderer.Snapshot));
         f.ActAs(owner.Id); Assert.Contains("RESTRICTED-SENTINEL", JsonSerializer.Serialize((await records.Detail(org.Id, record.Id, default)).Value));
     }

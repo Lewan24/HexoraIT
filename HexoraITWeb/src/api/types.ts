@@ -1,5 +1,5 @@
-export type AssetType = 'Server' | 'Workstation' | 'Network' | 'Storage' | 'AP' | 'Printer' | 'Phone' | 'Camera' | 'Recorder'
-export type AssetStatus = 'online' | 'offline' | 'maintenance' | 'unknown'
+export type AssetType = typeof import('../lib/assetOptions').ASSET_TYPES[number]
+export type AssetStatus = 'online' | 'offline' | 'maintenance' | 'damaged' | 'repair' | 'unknown'
 export type PasswordStrength = 'strong' | 'medium' | 'weak'
 export type IPEntryStatus = 'used' | 'reserved' | 'free'
 export type SubnetType = 'LAN' | 'DMZ' | 'WAN' | 'WLAN' | 'MGMT' | 'VPN'
@@ -52,7 +52,34 @@ export interface DashboardLayout { maxItems?: number; sectionOrder: string[]; hi
 
 export interface OrderedRecord { id: string; sortIndex?: number | null }
 
+export type RelationKind = 'runsOn' | 'dependsOn' | 'connectsThrough'
+export interface AssetRelation { id: string; sourceId: string; targetId: string; kind: RelationKind }
+
+export interface AssetFieldChange {
+  field: string
+  oldValue: string | null
+  newValue: string | null
+}
+
+export interface AssetHistoryPage {
+  activitySince: string
+  page: number
+  hasMore: boolean
+  items: {
+    id: string
+    occurredAt: string
+    actorName: string | null
+    action: string
+    changedFields: string[]
+    changes?: AssetFieldChange[]
+    operationNumber: string | null
+    operationStatus: string | null
+  }[]
+}
+
 export interface Asset extends OrderedRecord {
+  technicalOwner?: string
+  criticality?: typeof import('../lib/assetOptions').CRITICALITIES[number]
   id: string; name: string; type: AssetType; status: AssetStatus; location: string
   owner: string; ip: string; updatedAt: string; starred: boolean; tags: string[]; notes: string; serial?: string
 }
@@ -105,12 +132,33 @@ export interface Plan extends OrderedRecord {
 }
 
 export interface Incident extends OrderedRecord {
+  assetIds?: string[]
   id: string; title: string; severity: IncidentSeverity; status: IncidentStatus
   description: string; resolution: string; affectedSystems: string[]
   occurredAt: string; resolvedAt: string | null; tags: string[]
 }
 
+export interface ProcedureStep { instruction: string; responsible: string }
+export interface ArticleSettings {
+  owner: string; reviewDays: number | null; nextReview: string | null
+  steps: ProcedureStep[]; reason: string; draft: boolean; changeToken?: string
+}
+export interface ArticleCommand {
+  action: 'submit' | 'publish' | 'draft' | 'retire' | 'verify' | 'restore' | 'start' | 'confirm'
+  recordId?: string; step?: number; reason?: string; changeToken?: string
+}
+export interface ArticleRecord {
+  id: string; kind: 'version' | 'baseline' | 'run' | 'verified'; version: number
+  actor: string; at: string; reason: string
+  snapshot: Pick<KnowledgeArticle, 'title' | 'category' | 'content' | 'tags' | 'state'> & { steps: ProcedureStep[] }
+  confirmations: { actor: string; at: string }[]
+}
 export interface KnowledgeArticle extends OrderedRecord {
+  owner?: string; reviewDays?: number | null; nextReview?: string | null; verifiedAt?: string | null
+  state?: 'draft' | 'pending' | 'published' | 'retired'
+  version?: number; changeToken?: string; requiresReview?: boolean; steps?: ProcedureStep[]
+  settings?: ArticleSettings
+  assetIds?: string[]
   id: string; title: string; category: string; content: string
   tags: string[]; updatedAt: string; starred: boolean
 }
@@ -118,6 +166,7 @@ export interface KnowledgeArticle extends OrderedRecord {
 export interface Project extends OrderedRecord { id: string; name: string; description: string; color: string; createdAt: string; taskCount: number }
 
 export interface Task extends OrderedRecord {
+  assetIds?: string[]
   createdByUserId?: string; createdByName?: string
   id: string; title: string; description: string; priority: Priority
   status: TaskStatus; assignee: string; dueDate: string; tags: string[]; createdAt: string
@@ -140,6 +189,18 @@ export interface WarrantyItem extends OrderedRecord {
 }
 
 export interface FileFolder extends OrderedRecord { id: string; name: string; parentFolderId?: string; createdAt: string }
-export interface StoredFile extends OrderedRecord { id: string; name: string; mimeType: string; size: number; folderId?: string; uploadedAt: string }
+export interface StoredFile extends OrderedRecord { assetIds?: string[]; id: string; name: string; mimeType: string; size: number; folderId?: string; uploadedAt: string }
 
 export interface Toast { id: string; message: string; type: 'success' | 'error' | 'info' }
+
+export interface InventoryValues {
+  number: string
+  name: string
+  receivedOn: string | null
+  unitValue: number | null
+  quantity: number
+  fields: { label: string; value: string }[]
+  assetIds: string[]
+}
+export interface InventoryEntry extends InventoryValues { id: string; version: number; sortIndex?: number | null }
+export interface InventoryRevision extends InventoryValues { at: string; actor: string }

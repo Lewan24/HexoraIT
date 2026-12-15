@@ -14,6 +14,9 @@ public static class PasswordEndpoints
         group.MapPost("", CreateAsync).AddEndpointFilter<DataAnnotationsValidationFilter<CreatePasswordDto>>().Produces<PasswordListDto>().ProducesValidationProblem().Produces(StatusCodes.Status403Forbidden);
         group.MapPost("/import", ImportAsync).Produces<List<PasswordListDto>>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status409Conflict);
         group.MapPut("/{id:guid}", UpdateAsync).AddEndpointFilter<DataAnnotationsValidationFilter<UpdatePasswordDto>>().Produces(StatusCodes.Status204NoContent).ProducesValidationProblem().Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
+        group.MapPost("/trash", async (Guid organizationId, Guid[] ids, IPasswordVaultService service, CancellationToken token) =>
+            (await service.TrashManyAsync(organizationId, ids, token)).ToHttpResult())
+            .Produces(204).Produces(400).Produces(403).Produces(404).Produces(409);
         group.MapDelete("/{id:guid}", DeleteAsync).Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
         group.MapPatch("/{id:guid}/star", ToggleStarAsync).Produces<PasswordStarredDto>().Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
         group.MapGet("/folders", async (Guid organizationId, IPasswordVaultService service, CancellationToken token) =>

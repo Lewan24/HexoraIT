@@ -130,13 +130,13 @@ public sealed class ArchivePackage : IAsyncDisposable
         var manifest = Manifest;
         if (manifest.Format != "hexorait-organization" || manifest.Version != 1 || manifest.Records is null || manifest.Files is null ||
             string.IsNullOrWhiteSpace(manifest.OrganizationName) || manifest.OrganizationName.Length > 200 ||
-            manifest.Records.Count != ArchiveSchema.Entities.Length - (manifest.Records.ContainsKey("password-folders") ? 0 : 1) ||
+            manifest.Records.Keys.Except(ArchiveSchema.Entities.Select(schema => schema.Kind)).Any() ||
             manifest.Files.Count > ArchiveSchema.MaxFiles)
             Invalid("Unsupported or incomplete archive manifest.");
         var count = 0;
         foreach (var schema in ArchiveSchema.Entities)
         {
-            if (schema.Type == typeof(PasswordFolder) && !manifest.Records.ContainsKey(schema.Kind)) continue;
+            if ((schema.Type == typeof(PasswordFolder) || schema.Type == typeof(AssetRelation) || schema.Type == typeof(KnowledgeRecord) || schema.Type == typeof(InventoryEntry)) && !manifest.Records.ContainsKey(schema.Kind)) continue;
             if (!manifest.Records.TryGetValue(schema.Kind, out var items) || items is null) Invalid("Missing data section.");
             count += items!.Count;
             if (count > ArchiveSchema.MaxRecords) Invalid("Too many records in the archive.", 413);
@@ -146,10 +146,16 @@ public sealed class ArchivePackage : IAsyncDisposable
                 if (item is null || item.Id == Guid.Empty || !seen.Add(item.Id) || item.Data is null) Invalid("Invalid or duplicate record identifier.");
                 var fields = schema.Fields.Concat(schema.Type == typeof(PasswordEntry) ? ["Password"] : Array.Empty<string>()).ToHashSet(StringComparer.Ordinal);
                 var keys = item!.Data.Keys.ToHashSet(StringComparer.Ordinal);
+                if (schema.Type == typeof(KnowledgeArticle) && !keys.Contains(nameof(KnowledgeArticle.State)))
+                    fields.ExceptWith("Owner State ReviewDays NextReview VerifiedAt RequiresReview Version Steps".Split(' '));
+                if (schema.Type == typeof(Asset) && !keys.Contains(nameof(Asset.TechnicalOwner)) && !keys.Contains(nameof(Asset.Criticality)))
+                    fields.ExceptWith([nameof(Asset.TechnicalOwner), nameof(Asset.Criticality)]);
                 if (schema.Type == typeof(Subnet) && !keys.Contains(nameof(Subnet.DhcpStart)) && !keys.Contains(nameof(Subnet.DhcpEnd)))
                     fields.ExceptWith([nameof(Subnet.DhcpStart), nameof(Subnet.DhcpEnd)]);
                 if (schema.Type == typeof(PasswordEntry) && !manifest.Records.ContainsKey("password-folders"))
                     fields.Remove(nameof(PasswordEntry.FolderId));
+                if (schema.Type != typeof(Plan) && typeof(IAssetLinks).IsAssignableFrom(schema.Type) && !keys.Contains(nameof(IAssetLinks.AssetIds)))
+                    fields.Remove(nameof(IAssetLinks.AssetIds));
                 if (!fields.SetEquals(keys)) Invalid("Unexpected or missing record fields.");
                 var entity = Activator.CreateInstance(schema.Type)!;
                 schema.Property("Id").SetValue(entity, item.Id);
@@ -160,7 +166,7 @@ public sealed class ArchivePackage : IAsyncDisposable
                     var value = item.Data[field].Deserialize(property.PropertyType, ArchiveSchema.Json);
                     var metadata = db.Model.FindEntityType(schema.Type)!.FindProperty(field)!;
                     if (value is null && !metadata.IsNullable) Invalid("A required field is null.");
-                    if (value is string text && (text.Length > (metadata.GetMaxLength() ?? 100_000))) Invalid("A text field exceeds its size limit.");
+                    if (value is string text && (text.Length > (metadata.GetMaxLength() ?? (schema.Type == typeof(KnowledgeRecord) ? 1500000 : 100_000)))) Invalid("A text field exceeds its size limit.");
                     var type = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
                     if (value is not null && type.IsEnum && !Enum.IsDefined(type, value)) Invalid("Invalid enum value.");
                     if (value is double number && !double.IsFinite(number)) Invalid("Invalid numeric value.");
@@ -171,6 +177,9 @@ public sealed class ArchivePackage : IAsyncDisposable
                 }
                 if (schema.Type == typeof(PasswordEntry) && (item.Data["Password"].ValueKind != JsonValueKind.String || item.Data["Password"].GetString()!.Length > 100_000))
                     Invalid("Invalid credential value.");
+                if (entity is KnowledgeArticle article && (article.State is not ("draft" or "pending" or "published" or "retired") ||
+                    article.Owner.Length > 200 || article.Version is < 1 or > 1000000000 || article.ReviewDays is < 1 or > 3650 ||
+                    !KnowledgeService.ValidSteps(article.Steps))) Invalid("Invalid article settings.");
                 if (entity is Subnet subnet)
                 {
                     if (!IpSubnetRange.TryDhcpRange(subnet.Cidr, subnet.DhcpStart, subnet.DhcpEnd, out var first, out var last))
@@ -189,6 +198,9 @@ public sealed class ArchivePackage : IAsyncDisposable
 
     public void ValidateRelations()
     {
+        var inventoryNumbers = new HashSet<string>();
+        var assigned = new HashSet<Guid>();
+        var relations = new HashSet<(Guid Source, Guid Target, string Kind)>();
         var ids = Records.GroupBy(r => r.Schema.Kind).ToDictionary(g => g.Key, g => g.Select(r => r.OriginalId).ToHashSet());
         void Reference(string kind, Guid? id)
         {
@@ -198,15 +210,47 @@ public sealed class ArchivePackage : IAsyncDisposable
         {
             switch (record.Entity)
             {
+                case KnowledgeRecord entry:
+                    Reference("knowledge", entry.ArticleId);
+                    if (!KnowledgeService.ValidRecord(entry)) Invalid("Invalid article history.");
+                    break;
+                case AssetRelation link:
+                    Reference("assets", link.SourceId);
+                    Reference("assets", link.TargetId);
+                    if (!AssetRelation.IsValid(link.SourceId, link.TargetId, link.Kind) ||
+                        !relations.Add((link.SourceId, link.TargetId, link.Kind))) Invalid("Invalid or duplicate asset relation.");
+                    break;
                 case IPEntry ip: Reference("networks", ip.SubnetId); Reference("assets", ip.AssetId); break;
                 case PasswordEntry password: Reference("password-folders", password.FolderId); break;
                 case PasswordFolder folder: Reference("password-folders", folder.ParentId); break;
-                case WorkTask task: Reference("projects", task.ProjectId); break;
-                case Plan plan: foreach (var id in plan.AssetIds) Reference("assets", id); foreach (var id in plan.SubnetIds) Reference("networks", id); break;
+                case IAssetLinks linked:
+                    if (linked is InventoryEntry e)
+                    {
+                        if (!InventoryService.Valid(e.Number, e.Name, e.UnitValue, e.Quantity, e.Fields) ||
+                            e.Version < 1 || e.Version != e.Revisions.Count || e.AssetIds.Count > e.Quantity ||
+                            e.AssetIds.Any(id => !assigned.Add(id)) || !inventoryNumbers.Add(InventoryService.Key(e.Number)) ||
+                            e.Revisions.Any(r => r == null || r.Actor is null || r.AssetIds is not { Count: <= 1000 } ||
+                                !InventoryService.Valid(r.Number, r.Name, r.UnitValue, r.Quantity, r.Fields)))
+                            Invalid("Invalid inventory record.");
+                        e.NumberKey = InventoryService.Key(e.Number);
+                    }
+                    if (linked is WorkTask task) Reference("projects", task.ProjectId);
+                    if (linked is Plan plan)
+                    {
+                        // Older plans accepted repeated device IDs.
+                        plan.AssetIds = plan.AssetIds.Distinct().ToList();
+                        foreach (var id in plan.SubnetIds) Reference("networks", id);
+                    }
+                    if (linked is StoredFile file) Reference("folders", file.FolderId);
+                    if (linked is StoredFile { MimeType: NetworkProjectFile.ContentType } && linked.AssetIds.Count > 0)
+                        Invalid("Network projects cannot have file asset links.");
+                    if (linked.AssetIds.Count > 1000) Invalid("Too many asset links.");
+                    if (linked.AssetIds.Distinct().Count() != linked.AssetIds.Count) Invalid("Duplicate asset link.");
+                    foreach (var id in linked.AssetIds) Reference("assets", id);
+                    break;
                 case Group group: foreach (var id in group.LinkedAssets) Reference("assets", id); break;
                 case WarrantyItem warranty: Reference("assets", warranty.AssetId); break;
                 case FileFolder folder: Reference("folders", folder.ParentFolderId); break;
-                case StoredFile file: Reference("folders", file.FolderId); break;
                 case DiagramNode node: Reference("assets", node.AssetId); break;
                 case DiagramEdge edge: Reference("diagram-nodes", edge.SourceNodeId); Reference("diagram-nodes", edge.TargetNodeId); break;
             }

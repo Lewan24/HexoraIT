@@ -27,11 +27,14 @@ export interface AppContextValue {
   removeMember: (orgId: string, userId: string) => Promise<void>
   deleteOrg: (orgId: string) => Promise<void>
   restoreOrg: (orgId: string) => Promise<void>
+  inventory: import('../api/types').InventoryEntry[]
+  reloadInventory: () => Promise<void>
   assets: Asset[]; passwords: PasswordEntry[]; subnets: Subnet[]; licenses: License[]
   contacts: Contact[]; contracts: Contract[]; plans: Plan[]; incidents: Incident[]
   knowledgeArticles: KnowledgeArticle[]; projects: Project[]; tasks: Task[]
   groups: Group[]; warrantyItems: WarrantyItem[]
   isLoading: boolean
+  failedResources: string[]
   toasts: Toast[]; dismissToast: (id: string) => void; toast: (message: string, type?: Toast['type']) => void
 
   addAsset: (a: Omit<Asset, 'id' | 'updatedAt'>) => Promise<void>
@@ -80,6 +83,7 @@ export interface AppContextValue {
   updateIncident: (i: Incident) => Promise<void>
   deleteIncident: (id: string) => Promise<void>
 
+  articleCommand: (id: string, command: import('../api/types').ArticleCommand) => Promise<void>
   addKnowledge: (a: Omit<KnowledgeArticle, 'id' | 'updatedAt'>) => Promise<void>
   updateKnowledge: (a: KnowledgeArticle) => Promise<void>
   deleteKnowledge: (id: string) => Promise<void>

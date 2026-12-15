@@ -1,6 +1,8 @@
 # Built-in operations template catalog
 
-Katalog obejmuje 72 szablony zaawansowane i szablon BASIC. Dokument podstawowy służy do zapisu krótkiej notatki lub procedury. Szablony zaawansowane mają pola i etap zatwierdzania zależne od rodzaju operacji. [Przewodnik użytkownika](user-guide.md#operacje-it-i-dokumentacja-pdf)
+Katalog obejmuje 88 szablonów zaawansowanych i szablon BASIC. Dokument podstawowy służy do zapisu krótkiej notatki lub procedury. Szablony zaawansowane mają pola i zasady zatwierdzania zależne od rodzaju operacji. [Przewodnik użytkownika](user-guide.md#operacje-it-i-dokumentacja-pdf)
+
+Pola zmian infrastruktury obejmują konfigurację przed i po zmianie, jej wpływ, weryfikację oraz plan wycofania. Formularze uruchomienia usługi i przeglądu gotowości uwzględniają zależności, monitoring i wsparcie. [NIST SP 800-128](https://csrc.nist.gov/pubs/sp/800/128/upd1/final), [Microsoft Learn – adresacja IP](https://learn.microsoft.com/en-us/azure/virtual-network/private-ip-addresses), [AWS Well-Architected – gotowość operacyjna](https://docs.aws.amazon.com/wellarchitected/latest/framework/ops05-bp04.html)
 
 | Key | English name | Polska nazwa | Lifecycle | Status |
 |---|---|---|---|---|
@@ -22,6 +24,18 @@ Katalog obejmuje 72 szablony zaawansowane i szablon BASIC. Dokument podstawowy s
 | A16 | Infrastructure Migration | Migracja infrastruktury | Change workflow / organization policy | Functional through shared engine |
 | A17 | Monitoring and Alert Configuration Change | Zmiana konfiguracji monitorowania i alertów | Change workflow / organization policy | Functional through shared engine |
 | A18 | Backup Configuration Change | Zmiana konfiguracji kopii zapasowej | Change workflow / organization policy | Functional through shared engine |
+| A19 | Asset IP Address Change | Zmiana adresacji IP zasobu | Change workflow / organization policy | Functional through shared engine |
+| A20 | New Service Go-Live | Uruchomienie nowej usługi | Change workflow / organization policy | Functional through shared engine |
+| A21 | Application Release Deployment | Wdrożenie wydania aplikacji | Change workflow / organization policy | Functional through shared engine |
+| A22 | Database Schema Migration | Migracja schematu bazy danych | Change workflow / organization policy | Functional through shared engine |
+| A23 | Load Balancer or Reverse Proxy Change | Zmiana load balancera lub reverse proxy | Change workflow / organization policy | Functional through shared engine |
+| A24 | Network Routing Change | Zmiana routingu sieciowego | Change workflow / organization policy | Functional through shared engine |
+| A25 | Device Firmware Upgrade | Aktualizacja firmware urządzenia | Change workflow / organization policy | Functional through shared engine |
+| A26 | Compute or Storage Capacity Expansion | Zwiększenie zasobów obliczeniowych lub pamięci masowej | Change workflow / organization policy | Functional through shared engine |
+| A27 | Integration Endpoint Change | Zmiana punktu dostępowego integracji | Change workflow / organization policy | Functional through shared engine |
+| A28 | Scheduled Job Change | Zmiana zadania harmonogramu | Change workflow / organization policy | Functional through shared engine |
+| A29 | Central Log Collection Change | Zmiana centralnego zbierania logów | Change workflow / organization policy | Functional through shared engine |
+| A30 | Cloud Resource Provisioning | Utworzenie zasobu chmurowego | Change workflow / organization policy | Functional through shared engine |
 | B01 | User Account Provisioning | Utworzenie konta użytkownika | Change workflow / organization policy | Functional through shared engine |
 | B02 | User Account Deprovisioning | Wyłączenie konta użytkownika | Change workflow / organization policy | Functional through shared engine |
 | B03 | User Access Modification | Zmiana uprawnień użytkownika | Change workflow / organization policy | Functional through shared engine |
@@ -67,6 +81,10 @@ Katalog obejmuje 72 szablony zaawansowane i szablon BASIC. Dokument podstawowy s
 | E09 | Administrative Shift Handover | Przekazanie zmiany administracyjnej | Operational record | Functional through shared engine |
 | E10 | Technical Procedure Review | Przegląd procedury technicznej | Document with approval | Functional through shared engine |
 | E11 | External Vendor Maintenance Activity | Czynności serwisowe dostawcy zewnętrznego | Document with approval | Functional through shared engine |
+| E12 | Controlled Service Restart | Kontrolowany restart usługi | Operational record | Functional through shared engine |
+| E13 | Production Readiness Review | Przegląd gotowości do produkcji | Operational record | Functional through shared engine |
+| E14 | Post-Deployment Verification | Weryfikacja powdrożeniowa | Operational record | Functional through shared engine |
+| E15 | Capacity and Performance Review | Przegląd pojemności i wydajności | Operational record | Functional through shared engine |
 | F01 | Internal IT Audit Checklist | Lista kontrolna wewnętrznego audytu IT | Operational record | Functional through shared engine |
 | F02 | Compliance Control Review | Przegląd kontroli zgodności | Document with approval | Functional through shared engine |
 | F03 | Policy Approval and Revision | Zatwierdzenie i zmiana polityki | Document with approval | Functional through shared engine |

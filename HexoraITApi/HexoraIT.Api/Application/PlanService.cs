@@ -29,25 +29,29 @@ public sealed class PlanService(AppDbContext db, AppMapper mapper, ICurrentUserC
         var page = query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id)
             .Skip(window.Offset).Take(window.PageSize);
         var items = await mapper.Project(page).ToListAsync(cancellationToken);
+        await AssetLinks.FilterAsync(db, items.Select(p => p.AssetIds), cancellationToken);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(totalCount, window));
     }
 
     public async Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var item = await db.Plans.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
-        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.ToDto(item));
+        if (item is null) return new(StatusCodes.Status404NotFound);
+        var dto = mapper.ToDto(item);
+        await AssetLinks.FilterAsync(db, [dto.AssetIds], cancellationToken);
+        return new(StatusCodes.Status200OK, dto);
     }
 
     public async Task<ApiOperationResult> CreateAsync(Guid organizationId, CreatePlanDto dto, CancellationToken cancellationToken = default)
     {
         if (!await userContext.HasPermissionAsync(organizationId, "plans", write: true))
             return new(StatusCodes.Status403Forbidden);
-        if (!await AssetsAreAvailableAsync(organizationId, dto.AssetIds, cancellationToken))
-            return new(StatusCodes.Status400BadRequest, "Plan references an unavailable asset.");
         if (!await SubnetsAreAvailableAsync(organizationId, dto.SubnetIds, cancellationToken))
             return new(StatusCodes.Status400BadRequest, "Plan references an unavailable network.");
         var item = mapper.Create(dto);
         item.OrganizationId = organizationId;
+        if (!await AssetLinks.SetAsync(db, item, dto.AssetIds, cancellationToken))
+            return new(StatusCodes.Status400BadRequest, "Plan references an unavailable asset.");
         item.CreatedAt = DateTime.UtcNow;
         db.Plans.Add(item);
         await db.SaveChangesAsync(cancellationToken);
@@ -60,10 +64,10 @@ public sealed class PlanService(AppDbContext db, AppMapper mapper, ICurrentUserC
         if (item is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "plans", write: true, item.Id))
             return new(StatusCodes.Status403Forbidden);
-        if (!await AssetsAreAvailableAsync(item.OrganizationId, dto.AssetIds, cancellationToken))
-            return new(StatusCodes.Status400BadRequest, "Plan references an unavailable asset.");
         if (!await SubnetsAreAvailableAsync(item.OrganizationId, dto.SubnetIds, cancellationToken))
             return new(StatusCodes.Status400BadRequest, "Plan references an unavailable network.");
+        if (!await AssetLinks.SetAsync(db, item, dto.AssetIds, cancellationToken))
+            return new(StatusCodes.Status400BadRequest, "Plan references an unavailable asset.");
         mapper.Update(dto, item);
         await db.SaveChangesAsync(cancellationToken);
         return new(StatusCodes.Status204NoContent);
@@ -86,12 +90,5 @@ public sealed class PlanService(AppDbContext db, AppMapper mapper, ICurrentUserC
         if (subnetIds.Count > 1000 || subnetIds.Contains(Guid.Empty)) return false;
         var ids = subnetIds.Distinct().ToList();
         return ids.Count == 0 || await db.Subnets.CountAsync(subnet => subnet.OrganizationId == organizationId && ids.Contains(subnet.Id), token) == ids.Count;
-    }
-
-    private async Task<bool> AssetsAreAvailableAsync(Guid organizationId, IEnumerable<Guid> assetIds, CancellationToken cancellationToken)
-    {
-        var ids = assetIds.Distinct().ToList();
-        return ids.Count == 0 || await db.Assets.CountAsync(
-            asset => asset.OrganizationId == organizationId && ids.Contains(asset.Id), cancellationToken) == ids.Count;
     }
 }

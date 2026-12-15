@@ -60,6 +60,7 @@ export interface OperationDetail {
   revisions: OperationRevision[]
   allowedTransitions: string[]
   canEdit: boolean
+  canCorrect?: boolean
   canPolicyException?: boolean
   relatedResources?: OperationResourceView[]
 }
@@ -69,6 +70,7 @@ export interface OperationList {
   page: number
   pageSize: number
 }
+export type OperationPreview = Pick<OperationRecord, 'id' | 'number' | 'title' | 'changeType' | 'status' | 'modifiedAt'>
 export interface OperationInput {
   templateVersionId: string
   title: string
@@ -86,6 +88,10 @@ export interface OperationInput {
   actualStart?: string | null
   actualEnd?: string | null
   relatedResources?: OperationResourceReference[]
+  statusOnSave?: string
+  statusNotes?: string
+  correctionSummary?: string
+  correctionReason?: string
 }
 const base = (org: string) => `/operations/${encodeURIComponent(org)}`
 export interface OperationPolicy {
@@ -102,12 +108,14 @@ export interface OperationPolicy {
 export interface OperationSettings {
   policy: OperationPolicy
   canManage: boolean
+  canRecordDirectly: boolean
 }
 export interface OperationMember {
   id: string
   name: string
 }
 export const operationsApi = {
+  recent: (org: string) => http.get<{ items: OperationPreview[] }>(`${base(org)}/records/recent`),
   settings: (org: string) =>
     http.get<OperationSettings>(`${base(org)}/settings`),
   savePolicy: (org: string, policy: OperationPolicy) =>

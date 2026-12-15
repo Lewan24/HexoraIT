@@ -19,6 +19,7 @@ const OrganizationDocumentation = lazy(() => import('./components/OrganizationDo
 const OrganizationHub = lazy(() => import('./components/OrganizationHub'))
 const OrganizationCustomization = lazy(() => import('./components/OrganizationCustomization'))
 const Dashboard = lazy(() => import('./components/Dashboard'))
+const InventoryLedger = lazy(() => import('./components/InventoryLedger'))
 const AssetInventory = lazy(() => import('./components/AssetInventory'))
 const AssetDetails = lazy(() => import('./components/AssetDetails'))
 const PasswordVault = lazy(() => import('./components/PasswordVault'))
@@ -41,7 +42,7 @@ const ClientReports = lazy(() => import('./components/ClientReports'))
 const UserGuide = lazy(() => import('./components/UserGuide'))
 
 export type { View } from './lib/workspaceHistory'
-export type NavigateWorkspace = (view: View, id?: string, options?: { organizationId?: string; replace?: boolean }) => void
+export type NavigateWorkspace = (view: View, id?: string, options?: { organizationId?: string; replace?: boolean; create?: boolean; section?: 'activity' | 'relations' }) => void
 
 const AUDIT_PATH = `${import.meta.env.BASE_URL}audyt`
 const isAuditPath = (path: string) => path === AUDIT_PATH || path === AUDIT_PATH + '/'
@@ -90,7 +91,13 @@ function AuthenticatedApp() {
     if (v === 'asset-detail') {
       const asset = id ?? (view === 'asset-detail' ? url.searchParams.get('item') : null)
       if (asset) next.searchParams.set('item', asset)
+      if (options?.section === 'relations') next.searchParams.set('section', 'relations')
     }
+    if (id && ['inventory', 'incidents', 'tasks', 'licenses', 'warranty', 'contracts', 'plans', 'knowledge', 'contacts'].includes(v)) next.searchParams.set('record', id)
+    if (id && v === 'audits') next.searchParams.set('audit', id)
+    if (id && v === 'operations') next.searchParams.set('operation', id)
+    if (options?.create && ['incidents', 'tasks', 'assets'].includes(v)) next.searchParams.set('create', '1')
+    if (v === 'settings' && options?.section === 'activity') next.searchParams.set('section', options.section)
     if (v !== 'home' && v !== 'help' && v !== 'adminpanel') {
       let org = organizationId
       try { org = localStorage.getItem('current_org_id') || org } catch { /* use the current route */ }
@@ -116,7 +123,7 @@ function AuthenticatedApp() {
       case 'reports': return <ClientReports />
       case 'dashboard':    return <Dashboard navigate={navigate} />
       case 'assets':       return <AssetInventory navigate={navigate} />
-      case 'asset-detail': return <AssetDetails assetId={url.searchParams.get('item')} navigate={navigate} />
+      case 'asset-detail': return <AssetDetails key={url.searchParams.get('item')} assetId={url.searchParams.get('item')} navigate={navigate} />
       case 'passwords':    return <PasswordVault />
       case 'private-notes': return <PrivateNotes />
       case 'files': return <FileExplorer />
@@ -127,6 +134,7 @@ function AuthenticatedApp() {
       case 'contracts':    return <Contracts />
       case 'plans':        return <Plans />
       case 'incidents':    return <IncidentLog />
+      case 'inventory':    return <InventoryLedger />
       case 'knowledge':    return <KnowledgeBase />
       case 'tasks':        return <Tasks />
       case 'groups':       return <Groups />
@@ -139,7 +147,7 @@ function AuthenticatedApp() {
   })()
 
   return (
-    <AppProvider loadOrganizationData={['dashboard', 'assets', 'asset-detail', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'operations'].includes(view)}>
+    <AppProvider loadOrganizationData={['dashboard', 'inventory', 'assets', 'asset-detail', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'operations'].includes(view)}>
       {/* Keep Studio mounted on return so pending local saves can finish. */}
       {auditOpened && <div hidden={!inAudit}>
         <Suspense fallback={(

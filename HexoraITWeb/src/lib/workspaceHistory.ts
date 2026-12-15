@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 export const workspaceViews = [
   'home', 'audit-studio', 'audits', 'organization-documentation', 'organization-customization', 'dashboard',
-  'assets', 'asset-detail', 'passwords', 'files', 'networks', 'licenses', 'contacts', 'contracts', 'operations',
+  'assets', 'inventory', 'asset-detail', 'passwords', 'files', 'networks', 'licenses', 'contacts', 'contracts', 'operations',
   'plans', 'incidents', 'knowledge', 'tasks', 'settings', 'groups', 'warranty', 'diagram', 'adminpanel',
   'private-notes', 'reports', 'help',
 ] as const
@@ -66,6 +66,15 @@ export function openWorkspacePanel(name: string, id: string) {
 export function closeWorkspacePanel(name: string) {
   if (window.history.state?.workspacePanel === name) window.history.back()
   else updateWorkspaceParams({ [name]: null }, { replace: true })
+}
+
+export function useWorkspaceCreate() {
+  const [create] = useWorkspaceParam('create')
+  return {
+    createOpen: create === '1',
+    openCreate: () => openWorkspacePanel('create', '1'),
+    closeCreate: () => closeWorkspacePanel('create'),
+  }
 }
 
 export function useWorkspaceRecord() {

@@ -30,6 +30,7 @@ const NAV_SECTIONS: NavSection[] = [
     items: [
       { id: 'dashboard', label: 'Dashboard',  icon: <LayoutDashboard size={18} /> },
       { id: 'assets',    label: 'Assets',     icon: <Server size={18} /> },
+      { id: 'inventory', label: 'Inventory ledger', icon: <BookOpenText size={18} /> },
       { id: 'networks',  label: 'Networks',   icon: <Network size={18} /> },
       { id: 'licenses',  label: 'Licenses',   icon: <CreditCard size={18} /> },
       { id: 'files', label: 'Files', icon: <FolderOpen size={18} /> },
@@ -310,7 +311,7 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
   const { user } = useAuth()
   const openActions = useContextActions()
   const {
-    currentOrg, licenses, assets, passwords, contacts, contracts, plans,
+    currentOrg, licenses, assets, inventory, passwords, contacts, contracts, plans,
     incidents, knowledgeArticles, tasks, groups, warrantyItems, subnets, hiddenModules
   } = useApp()
   const [collapsed, setCollapsed] = useState(false)
@@ -337,7 +338,7 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
   const expiring = hiddenModules.includes('licenses') ? 0 : licenses.filter(l => l.status === 'expiring' || l.status === 'expired').length
 
   const results = buildSearchResults(
-    { assets, passwords, contacts, licenses, contracts, plans, incidents, knowledgeArticles, tasks, groups, warrantyItems, subnets },
+    { assets, inventory, passwords, contacts, licenses, contracts, plans, incidents, knowledgeArticles, tasks, groups, warrantyItems, subnets },
     searchQuery, tr
   ).filter(result => !hiddenModules.includes(result.view === 'asset-detail' ? 'assets' : result.view))
 
@@ -523,7 +524,7 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
 
         <main ref={mainRef} className="workspace-main flex-1 overflow-y-auto">
           <div className="workspace-page">
-            {currentOrg && ['assets', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'files', 'private-notes'].includes(currentView) && (
+            {currentOrg && ['assets', 'inventory', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'files', 'private-notes'].includes(currentView) && (
               <div className="flex justify-end empty:hidden">
                 <RecordOrderButton key={`${currentOrg.id}:${currentView}`} resources={currentView === 'tasks' ? ['tasks', 'projects'] : currentView === 'files' ? ['files', 'folders'] : [currentView]} />
               </div>

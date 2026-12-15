@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ArrowLeft, FileText, Plus, Search, X } from "lucide-react"
 import { tr, useLocale, locale } from "../i18n"
 import { useApp } from "../context/useApp"
@@ -31,9 +31,11 @@ import OperationPolicyEditor, {
 
 import OperationTemplatePicker from "./OperationTemplatePicker"
 import { contextItem } from "./ui/contextItems"
+import ContextCommand from "./ui/ContextCommand"
+import DocumentPreviewModal from "./DocumentPreviewModal"
 
 function errorText(error: unknown) {
-  return error instanceof Error ? error.message : tr("Unable to load records.")
+  return tr(error instanceof Error ? error.message : "Unable to load records.")
 }
 function displayDate(date: string) {
   return new Date(date).toLocaleString(locale())
@@ -66,7 +68,7 @@ function OperationWorkspace({
   assetId?: string
   draft?: ContextDraft
 }) {
-  useLocale()
+  const { i18n } = useLocale()
   const { canWrite } = useApp()
   const { user } = useAuth()
   const [selectedParam] = useWorkspaceParam('operation')
@@ -98,6 +100,9 @@ function OperationWorkspace({
   const [refresh, setRefresh] = useState(0)
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(true)
+  const [preview, setPreview] = useState<{ id: string; number: string }>()
+  const pdfLanguage = i18n.language === "en" ? "en" : "pl"
+  const loadPdf = useCallback((id: string) => operationsApi.pdf(org, id, pdfLanguage), [org, pdfLanguage])
   useEffect(() => {
     let active = true
     Promise.all([operationsApi.templates(org), operationsApi.settings(org)])
@@ -177,6 +182,7 @@ function OperationWorkspace({
         id={selected}
         template={newTemplate}
         choices={choices}
+        canRecordDirectly={settings?.canRecordDirectly ?? false}
         related={selected ? undefined : draftResources}
         assetId={assetId}
         onBack={back}
@@ -401,6 +407,7 @@ function OperationWorkspace({
                     <td className="px-4 py-3 text-xs">{tr(r.risk)}</td>
                     <td className="px-4 py-3 text-xs">
                       {displayDate(r.modifiedAt)}
+                      <ContextCommand label={tr("Preview document (PDF)")} run={() => setPreview(r)} />
                     </td>
                   </tr>
                 ))}
@@ -438,6 +445,8 @@ function OperationWorkspace({
           </div>
         </>
       )}
+      {preview && <DocumentPreviewModal key={preview.id} doc={{ name: `${preview.number}.pdf`, mimeType: "application/pdf" }}
+        entityId={preview.id} downloadFn={loadPdf} onClose={() => setPreview(undefined)} />}
     </div>
   )
 }
@@ -447,6 +456,7 @@ function OperationEditor({
   id,
   template,
   choices,
+  canRecordDirectly,
   related,
   assetId,
   onBack,
@@ -456,6 +466,7 @@ function OperationEditor({
   id?: string
   template?: OperationTemplate
   choices: OperationTemplateOption<OperationTemplate>[]
+  canRecordDirectly: boolean
   related?: OperationResourceView[]
   assetId?: string
   onBack: () => void
@@ -484,13 +495,14 @@ function OperationEditor({
   }))
   const [members, setMembers] = useState<OperationMember[]>([])
   const [dirty, setDirty] = useState(false)
+  const [correcting, setCorrecting] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [target, setTarget] = useState("")
   const [reason, setReason] = useState("")
   const [exceptionReason, setExceptionReason] = useState("")
-  const [snapshot, setSnapshot] = useState<string>()
+  const [snapshot, setSnapshot] = useState<Record<string, unknown>>()
   const [reload, setReload] = useState(0)
   useEffect(() => {
     let active = true
@@ -520,6 +532,7 @@ function OperationEditor({
         setForm({ ...d.record, values: d.values,
           relatedResources: d.relatedResources?.map(({ resource, id }) => ({ resource, id })) })
         setDirty(false)
+        setCorrecting(false)
         setError("")
         setTarget("")
         setReason("")
@@ -542,7 +555,8 @@ function OperationEditor({
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
   }, [dirty])
-  const editable = !id ? canWrite("operations") : detail?.canEdit
+  const editable = !id ? canWrite("operations") : detail?.canEdit || (detail?.canCorrect && correcting)
+  const draftEditable = editable && !correcting
   const basic = schema?.key === "BASIC"
   const update = (patch: Partial<OperationInput>) => {
     setForm((f) => ({ ...f, ...patch }))
@@ -567,7 +581,8 @@ function OperationEditor({
     templateValues.current.set(form.templateVersionId, form.values)
     setSchema(nextSchema)
     setError("")
-    update({ templateVersionId: next.id, description, values })
+    update({ templateVersionId: next.id, description, values,
+      ...(nextSchema.kind === "Record" && form.statusOnSave === "In Progress" ? { statusOnSave: undefined } : {}) })
     return true
   }
   const removeResource = (resource: OperationResourceView) => {
@@ -579,17 +594,22 @@ function OperationEditor({
     })
   }
   async function save() {
-    if (!schema) return
-    const validation = validateOperationForm(schema, form.values, false)
+    if (!schema || busy || !editable) return
+    if (correcting && (!form.correctionSummary?.trim() || !form.correctionReason?.trim())) return
+    if (form.statusOnSave && form.statusOnSave !== "Submitted" && !form.statusNotes?.trim()) return
+    const complete = !!form.statusOnSave || (correcting && detail?.record.status !== "Cancelled")
+    const validation = validateOperationForm(schema, form.values, complete)
     if (!form.title.trim()) validation.title = "Required"
     setErrors(validation)
-    if (Object.keys(validation).length) return
+    if (Object.keys(validation).length) {
+      if (complete) setError(tr("Complete the required fields before saving."))
+      return
+    }
     setBusy(true)
     setError("")
     try {
       if (id) {
         await operationsApi.save(org, id, form)
-        setDirty(false)
         setReload((n) => n + 1)
       } else {
         const created = await operationsApi.create(org, form)
@@ -666,7 +686,7 @@ function OperationEditor({
         </p>
       </div>
     )
-  const localDate = (v: string | null) =>
+  const localDate = (v: string | null | undefined) =>
     v
       ? new Date(
           new Date(v).getTime() - new Date(v).getTimezoneOffset() * 60000,
@@ -705,16 +725,19 @@ function OperationEditor({
             {tr(detail?.record.status ?? "Draft")}
           </p>
         </div>
-        {detail && detail.record.status !== "Draft" && (
+        {detail && <div className="flex flex-wrap gap-2">
           <button className={button} disabled={busy} onClick={exportPdf}>
             {tr("Export PDF")}
           </button>
-        )}
+          {detail.canCorrect && !correcting && (
+            <button className={button} disabled={busy} onClick={() => setCorrecting(true)}>{tr("Correct document")}</button>
+          )}
+        </div>}
       </header>
       <p className="text-sm text-ink-secondary">
         {i18n.language === "en" ? schema.description.en : schema.description.pl}
       </p>
-      {editable && (!id || detail?.template.key === "BASIC") && (
+      {draftEditable && (!id || detail?.template.key === "BASIC") && (
         <OperationTemplatePicker options={templateChoices} current={form.templateVersionId} disabled={busy} onSelect={changeTemplate} />
       )}
       {resources.length > 0 && (
@@ -811,6 +834,7 @@ function OperationEditor({
               )}
               <select
                 className={`${input} mt-1`}
+                disabled={correcting}
                 value={form[key]}
                 onChange={(e) => update({ [key]: e.target.value })}
               >
@@ -832,6 +856,7 @@ function OperationEditor({
               )}
               <select
                 className={`${input} mt-1`}
+                disabled={correcting}
                 value={form[key] ?? ""}
                 onChange={(e) => update({ [key]: e.target.value || undefined })}
               >
@@ -882,6 +907,14 @@ function OperationEditor({
               />
             </label>
           ))}
+          {(correcting || form.statusOnSave === "In Progress" || form.statusOnSave === "Completed" || !!form.actualStart || !!form.actualEnd) &&
+            (["actualStart", "actualEnd"] as const).map(key => (
+              <label key={key} className="text-xs text-ink-secondary">
+                {tr(key === "actualStart" ? "Actual start" : "Actual end")}
+                <input className={`${input} mt-1`} type="datetime-local" value={localDate(form[key])}
+                  onChange={event => update({ [key]: event.target.value ? new Date(event.target.value).toISOString() : null })} />
+              </label>
+            ))}
         </fieldset>
         <OperationForm
           fields={schema.fields}
@@ -890,22 +923,59 @@ function OperationEditor({
           errors={errors}
           disabled={!editable || busy}
         />
+        {draftEditable && <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
+          <label className="text-xs text-ink-secondary">
+            {tr("Status on save")}
+            <select className={`${input} mt-1`} value={form.statusOnSave ?? ""}
+              onChange={event => update({ statusOnSave: event.target.value || undefined, statusNotes: undefined })}>
+              <option value="">{tr("Draft")}</option>
+              <option value="Submitted">{tr("Submit to workflow")}</option>
+              {canRecordDirectly && <>
+                <option value="Approved">{tr("Approved")}</option>
+                {schema.kind !== "Record" && <option value="In Progress">{tr("In Progress")}</option>}
+                <option value="Completed">{tr("Completed")}</option>
+              </>}
+            </select>
+          </label>
+          {form.statusOnSave && <label className="text-xs text-ink-secondary">
+            {tr("Decision / execution / verification notes")}{form.statusOnSave !== "Submitted" && " *"}
+            <textarea className={`${input} mt-1`} rows={2} maxLength={4000} value={form.statusNotes ?? ""}
+              onChange={event => update({ statusNotes: event.target.value })} />
+          </label>}
+        </fieldset>}
+        {correcting && <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
+          {(["correctionSummary", "correctionReason"] as const).map(key => (
+            <label key={key} className="text-xs text-ink-secondary">
+              {tr(key === "correctionSummary" ? "What was corrected" : "Why it was corrected")} *
+              <textarea className={`${input} mt-1`} rows={3} maxLength={4000} value={form[key] ?? ""}
+                onChange={event => update({ [key]: event.target.value })} />
+            </label>
+          ))}
+        </fieldset>}
         {editable && (
-          <div className="flex items-center gap-3 border-t border-edge-subtle pt-4">
+          <div className="flex flex-wrap items-center gap-3 border-t border-edge-subtle pt-4">
             <button
               type="submit"
               className={`${button} border-blue-500/40 bg-blue-500/10 text-blue-400`}
-              disabled={busy || (!dirty && !!id)}
+              disabled={busy || (!dirty && !!id) ||
+                (correcting && (!form.correctionSummary?.trim() || !form.correctionReason?.trim())) ||
+                (!!form.statusOnSave && form.statusOnSave !== "Submitted" && !form.statusNotes?.trim())}
             >
-              {tr("Save draft")}
+              {tr(correcting ? "Save correction" : form.statusOnSave === "Submitted" ? "Save and submit" : form.statusOnSave ? "Save with selected status" : "Save draft")}
             </button>
+            {correcting && <button type="button" className={button} disabled={busy} onClick={() => {
+              if (!dirty || window.confirm(tr("Discard unsaved changes?"))) {
+                if (dirty) setReload(n => n + 1)
+                else setCorrecting(false)
+              }
+            }}>{tr("Cancel")}</button>}
             <span role="status" className="text-xs text-ink-muted">
               {dirty ? tr("Unsaved changes") : detail ? tr("Saved") : ""}
             </span>
           </div>
         )}
       </form>
-      {detail && detail.allowedTransitions.length > 0 && (
+      {detail && !correcting && detail.allowedTransitions.length > 0 && (
         <section className="space-y-3 rounded-xl border border-edge-subtle bg-navy-800 p-5">
           <h2 className="text-sm font-semibold text-ink-primary">
             {tr("Workflow action")}
@@ -998,9 +1068,7 @@ function OperationEditor({
                           detail.record.id,
                           r.id,
                         )
-                        setSnapshot(
-                          JSON.stringify(JSON.parse(v.snapshotJson), null, 2),
-                        )
+                        setSnapshot(JSON.parse(v.snapshotJson))
                       } catch (e) {
                         setError(errorText(e))
                       } finally {
@@ -1013,11 +1081,16 @@ function OperationEditor({
                 </li>
               ))}
             </ul>
-            {snapshot && (
-              <pre className="mt-4 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-navy-900 p-3">
-                {snapshot}
+            {snapshot && <div className="mt-4 space-y-3">
+              {(["CorrectionSummary", "CorrectionReason", "Reason"] as const).map(key =>
+                typeof snapshot[key] === "string" && snapshot[key] && <div key={key}>
+                  <strong>{tr(key === "CorrectionSummary" ? "What was corrected" : key === "CorrectionReason" ? "Why it was corrected" : "Decision / execution / verification notes")}</strong>
+                  <p className="mt-1 whitespace-pre-wrap wrap-anywhere">{snapshot[key]}</p>
+                </div>)}
+              <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-navy-900 p-3">
+                {JSON.stringify(snapshot, null, 2)}
               </pre>
-            )}
+            </div>}
           </details>
         </section>
       )}

@@ -1,42 +1,29 @@
+import AssetStatusBadge from './AssetStatusBadge'
+import AssetIcon from './AssetIcon'
 import { contextItem } from './ui/contextItems'
 import RecordIndex from './RecordIndex'
 import AssetForm from './AssetForm'
-import { ASSET_TYPES, ASSET_STATUSES } from '../lib/assetOptions'
+import { ASSET_TYPES, ASSET_STATUSES, CRITICALITIES } from '../lib/assetOptions'
 import { tr, useLocale } from '../i18n'
 import { useState, useEffect } from 'react'
 import {
   Plus, Search, Filter, ChevronUp, ChevronDown, ChevronsUpDown,
-  Edit2, Trash2, Eye, Server, Monitor, Router, HardDrive, Wifi,
-  ChevronLeft, ChevronRight, Star, X, Printer, Phone, Loader2, Camera, Video,
+  Edit2, Trash2, Eye, Server,
+  ChevronLeft, ChevronRight, Star, X, Loader2,
 } from 'lucide-react'
 import { compareRecordOrder } from '../lib/recordOrder'
+import { useWorkspaceCreate } from '../lib/workspaceHistory'
 import { useApp } from '../context/useApp'
-import type { Asset, AssetType, AssetStatus } from '../api/types'
+import type { Asset } from '../api/types'
 import type { View } from '../App'
 
-const TYPE_ICONS: Record<AssetType, React.ReactNode> = {
-  Server: <Server size={12} />, Workstation: <Monitor size={12} />,
-  Network: <Router size={12} />, Storage: <HardDrive size={12} />,
-  AP: <Wifi size={12} />, Printer: <Printer size={12} />, Phone: <Phone size={12} />,
-  Camera: <Camera size={12} />, Recorder: <Video size={12} />,
+function Criticality({ asset }: { asset: Asset }) {
+  if (!asset.criticality || asset.criticality === 'Unspecified') return null
+  return <p className={`mt-1 text-[11px] ${asset.criticality === 'Critical' ? 'text-red-400' : 'text-ink-muted'}`}>
+    {tr('Criticality')} · {tr('criticality-' + asset.criticality)}
+  </p>
 }
 
-const STATUS_STYLES: Record<AssetStatus, string> = {
-  online: 'bg-green-500/15 text-green-400 border-green-500/30',
-  offline: 'bg-red-500/15 text-red-400 border-red-500/30',
-  maintenance: 'bg-orange-500/15 text-orange-400 border-orange-500/30',
-  unknown: 'bg-navy-500/20 text-ink-muted border-edge-default',
-}
-
-function StatusBadge({ status }: { status: AssetStatus }) {
-  useLocale()
-  return (
-    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono border ${STATUS_STYLES[status]}`}>
-      <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${status === 'online' ? 'bg-green-400 shadow-[0_0_4px_rgba(74,222,128,0.8)] animate-pulse' : status === 'offline' ? 'bg-red-400' : status === 'maintenance' ? 'bg-orange-400' : 'bg-navy-400'}`} />
-      {tr(status)}
-    </span>
-  )
-}
 
 // ─── Asset Form Modal ─────────────────────────────────────────────────────────
 
@@ -95,26 +82,29 @@ interface Props { navigate: (v: View, id?: string) => void }
 
 export default function AssetInventory({ navigate }: Props) {
   useLocale()
-  const { assets, isLoading, addAsset, updateAsset, deleteAsset, toggleStarAsset, canWrite } = useApp()
+  const { assets, inventory = [], isLoading, addAsset, updateAsset, deleteAsset, toggleStarAsset, canWrite } = useApp()
 
   const [query, setQuery] = useState('')
   const [typeFilter, setTypeFilter] = useState('All')
+  const [criticality, setCriticality] = useState('All')
   const [statusFilter, setStatusFilter] = useState('All')
   const [sortKey, setSortKey] = useState<SortKey | 'manual'>('manual')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [page, setPage] = useState(1)
-  const [addOpen, setAddOpen] = useState(false)
+  const { createOpen, openCreate, closeCreate } = useWorkspaceCreate()
   const [editAsset, setEditAsset] = useState<Asset | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Asset | null>(null)
   const [bulkDeleting, setBulkDeleting] = useState(false)
   const PER_PAGE = 8
 
+  const numbers = new Map(inventory.flatMap(e => e.assetIds.map(id => [id, e.number] as const)))
   const filtered = assets
     .filter(a =>
       (typeFilter === 'All' || a.type === typeFilter) &&
+      (criticality === 'All' || (a.criticality ?? 'Unspecified') === criticality) &&
       (statusFilter === 'All' || a.status === statusFilter) &&
-      (a.name.toLowerCase().includes(query.toLowerCase()) || a.ip.includes(query) || a.location.toLowerCase().includes(query.toLowerCase()) || a.owner.toLowerCase().includes(query.toLowerCase()))
+      (numbers.get(a.id)?.toLowerCase().includes(query.toLowerCase()) || a.name.toLowerCase().includes(query.toLowerCase()) || a.ip.includes(query) || a.location.toLowerCase().includes(query.toLowerCase()) || a.owner.toLowerCase().includes(query.toLowerCase()) || a.technicalOwner?.toLowerCase().includes(query.toLowerCase()))
     )
     .sort((a, b) => {
       if (sortKey === 'manual') return compareRecordOrder(a, b)
@@ -182,10 +172,10 @@ export default function AssetInventory({ navigate }: Props) {
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="workspace-title text-ink-primary">{tr("Asset Inventory")}</h1>
-          <p className="text-xs text-ink-muted mt-0.5 font-mono">{assets.length}  {tr("assets ·")} <span className="text-green-400">{onlineCount}  {tr("online")}</span> · {assets.filter(a => a.status === 'offline').length}  {tr("offline")}</p>
+          <p className="text-xs text-ink-muted mt-0.5 font-mono">{assets.length}  {tr("assets ·")} <span className="text-green-400">{onlineCount}  {tr('asset-status-online')}</span> · {assets.filter(a => a.status === 'offline').length}  {tr('asset-status-offline')}</p>
         </div>
         <button
-          onClick={() => setAddOpen(true)}
+          onClick={openCreate}
           disabled={!canWrite('assets')}
           className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 active:scale-95 text-white text-sm font-medium transition-all"
           style={{ boxShadow: '0 1px 12px rgba(37,99,235,0.3)' }}
@@ -203,17 +193,22 @@ export default function AssetInventory({ navigate }: Props) {
           {query && <button onClick={() => setQuery('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink-primary transition-colors"><X size={12} /></button>}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Filter size={13} className="text-ink-muted" />
-          <select value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(1) }}
+          <select aria-label={tr("Type")} value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(1) }}
             className="px-2.5 py-2 rounded-lg bg-navy-800 border border-edge-default text-ink-secondary text-xs focus:outline-none focus:border-blue-500 cursor-pointer">
             <option value="All">{tr("All")}</option>
             {ASSET_TYPES.map(t => <option key={t} value={t}>{tr(t)}</option>)}
           </select>
-          <select value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }}
+          <select aria-label={tr("Status")} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }}
             className="px-2.5 py-2 rounded-lg bg-navy-800 border border-edge-default text-ink-secondary text-xs focus:outline-none focus:border-blue-500 cursor-pointer">
             <option value="All">{tr("All")}</option>
-            {ASSET_STATUSES.map(s => <option key={s} value={s}>{tr(s)}</option>)}
+            {ASSET_STATUSES.map(s => <option key={s} value={s}>{tr('asset-status-' + s)}</option>)}
+          </select>
+          <select aria-label={tr('Criticality')} value={criticality} onChange={e => { setCriticality(e.target.value); setPage(1) }}
+            className="rounded-lg border border-edge-default bg-navy-800 px-2.5 py-2 text-xs text-ink-secondary">
+            <option value="All">{tr('All criticality levels')}</option>
+            {CRITICALITIES.map(level => <option key={level} value={level}>{tr('criticality-' + level)}</option>)}
           </select>
         </div>
 
@@ -237,7 +232,7 @@ export default function AssetInventory({ navigate }: Props) {
           <div className="py-12 text-center">
             <Server size={28} className="text-ink-muted mx-auto mb-3 opacity-40" />
             <p className="text-sm text-ink-muted">{tr("No assets match your filter")}</p>
-            <button onClick={() => { setQuery(''); setTypeFilter('All'); setStatusFilter('All') }} className="text-xs text-blue-400 hover:text-blue-300 mt-2 transition-colors">{tr("Clear filters")}</button>
+            <button onClick={() => { setQuery(''); setTypeFilter('All'); setStatusFilter('All'); setCriticality('All') }} className="text-xs text-blue-400 hover:text-blue-300 mt-2 transition-colors">{tr("Clear filters")}</button>
           </div>
         ) : paged.map(asset => (
           <div key={asset.id} {...contextItem("assets", asset.id, asset.name)} data-context-native-selected={selected.has(asset.id) || undefined} className="bg-navy-800 border border-edge-subtle rounded-xl p-4 flex items-center gap-3">
@@ -245,10 +240,12 @@ export default function AssetInventory({ navigate }: Props) {
               {canWrite('assets', asset.id) && <span hidden data-context-toggle-native="" onClick={() => toggleSelect(asset.id)} />}
               <div className="flex items-center gap-2 mb-1">
                 <button data-context-action={tr("View")} onClick={() => navigate('asset-detail', asset.id)} className="font-mono text-ink-link font-medium text-sm"><RecordIndex index={asset.sortIndex} />{asset.name}</button>
-                <StatusBadge status={asset.status} />
+                {numbers.has(asset.id) && <span className="block text-xs text-ink-muted wrap-anywhere">{numbers.get(asset.id)}</span>}
+                <AssetStatusBadge status={asset.status} />
               </div>
               <p className="text-[10px] font-mono text-ink-muted">{asset.ip} · {asset.location}</p>
               <p className="text-[10px] text-ink-muted mt-0.5">{tr(asset.type)} · {asset.owner}</p>
+              <Criticality asset={asset} />
             </div>
             <div className="flex items-center gap-0.5 flex-shrink-0">
               <button data-context-action={tr(asset.starred ? "Unstar" : "Star")} disabled={!canWrite('assets', asset.id)} onClick={() => toggleStarAsset(asset.id)}
@@ -307,7 +304,7 @@ export default function AssetInventory({ navigate }: Props) {
                 <tr><td colSpan={8} className="py-16 text-center">
                   <Server size={28} className="text-ink-muted mx-auto mb-3 opacity-40" />
                   <p className="text-sm text-ink-muted">{tr("No assets match your filter")}</p>
-                  <button onClick={() => { setQuery(''); setTypeFilter('All'); setStatusFilter('All') }} className="text-xs text-blue-400 hover:text-blue-300 mt-2 transition-colors">{tr("Clear filters")}</button>
+                  <button onClick={() => { setQuery(''); setTypeFilter('All'); setStatusFilter('All'); setCriticality('All') }} className="text-xs text-blue-400 hover:text-blue-300 mt-2 transition-colors">{tr("Clear filters")}</button>
                 </td></tr>
               ) : paged.map(asset => (
                 <tr key={asset.id} {...contextItem("assets", asset.id, asset.name)} data-context-native-selected={selected.has(asset.id) || undefined} className={`group hover:bg-navy-700/50 transition-colors ${selected.has(asset.id) ? 'bg-blue-500/5' : ''}`}>
@@ -319,14 +316,15 @@ export default function AssetInventory({ navigate }: Props) {
                   </td>
                   <td className="px-3 py-3">
                     <button data-context-action={tr("View")} onClick={() => navigate('asset-detail', asset.id)} className="font-mono text-ink-link hover:text-blue-300 font-medium transition-colors"><RecordIndex index={asset.sortIndex} />{asset.name}</button>
+                {numbers.has(asset.id) && <span className="block text-xs text-ink-muted wrap-anywhere">{numbers.get(asset.id)}</span>}
                     <p className="text-ink-muted font-mono mt-0.5 text-[10px]">{asset.ip}</p>
                   </td>
                   <td className="px-3 py-3">
                     <span className="flex items-center gap-1.5 text-ink-secondary">
-                      <span className="text-ink-muted">{TYPE_ICONS[asset.type]}</span>{tr(asset.type)}
+                      <span className="text-ink-muted"><AssetIcon type={asset.type} /></span>{tr(asset.type)}
                     </span>
                   </td>
-                  <td className="px-3 py-3"><StatusBadge status={asset.status} /></td>
+                  <td className="px-3 py-3"><AssetStatusBadge status={asset.status} /><Criticality asset={asset} /></td>
                   <td className="px-3 py-3 text-ink-secondary font-mono">{asset.location}</td>
                   <td className="px-3 py-3 text-ink-secondary">{asset.owner}</td>
                   <td className="px-3 py-3 text-ink-muted font-mono">{asset.updatedAt}</td>
@@ -363,10 +361,10 @@ export default function AssetInventory({ navigate }: Props) {
       </div>
 
       {/* Modals */}
-      {addOpen && (
+      {createOpen && canWrite('assets') && (
         <AssetForm
-          onSave={async data => { await addAsset(data); setAddOpen(false) }}
-          onClose={() => setAddOpen(false)}
+          onSave={async data => { await addAsset(data); closeCreate() }}
+          onClose={closeCreate}
         />
       )}
       {editAsset && (

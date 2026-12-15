@@ -13,6 +13,7 @@ public static class DocumentationLabels
 
     private static readonly Dictionary<string, string> Polish = new()
     {
+        ["Next review"] = "Następny przegląd", ["Verified"] = "Weryfikacja", ["Procedure steps"] = "Kroki procedury",
         ["operations"] = "Operacje i zmiany IT", ["Number"] = "Numer", ["Template"] = "Szablon", ["Revision"] = "Wersja",
         ["Requester"] = "Wnioskodawca", ["Implementer"] = "Wykonawca", ["Risk"] = "Ryzyko", ["Related asset"] = "Powiązany zasób",
         ["Planned start"] = "Planowany początek", ["Planned end"] = "Planowany koniec", ["Actual start"] = "Rzeczywisty początek", ["Actual end"] = "Rzeczywisty koniec",
@@ -27,6 +28,9 @@ public static class DocumentationLabels
         ["contacts"] = "Kontakty", ["contracts"] = "Umowy", ["knowledge"] = "Baza wiedzy", ["warranty"] = "Gwarancje",
         ["files"] = "Wykaz plików", ["diagram"] = "Diagram — urządzenia i połączenia", ["groups"] = "Grupy", ["projects"] = "Projekty",
         ["plans"] = "Plany", ["incidents"] = "Incydenty", ["tasks"] = "Zadania", ["private-notes"] = "Moje prywatne notatki",
+        ["Runs on"] = "Działa na", ["Hosts"] = "Hostuje", ["Depends on"] = "Zależy od", ["Required by"] = "Wymagany przez",
+        ["Connects through"] = "Łączy się przez", ["Provides connectivity for"] = "Zapewnia połączenie dla",
+        ["Technical owner"] = "Opiekun techniczny", ["Criticality"] = "Krytyczność", ["Unspecified"] = "Nieokreślona",
         ["Type"] = "Typ", ["Status"] = "Status", ["Location"] = "Lokalizacja", ["Owner"] = "Opiekun", ["IP address"] = "Adres IP",
         ["Serial number"] = "Numer seryjny", ["Tags"] = "Tagi", ["Updated"] = "Aktualizacja", ["Notes"] = "Notatki",
         ["Username"] = "Nazwa użytkownika", ["Category"] = "Kategoria", ["Password"] = "Hasło", ["Vendor"] = "Dostawca",
@@ -44,6 +48,15 @@ public static class DocumentationLabels
         ["Name"] = "Nazwa", ["License model"] = "Model licencji", ["Seats used / total"] = "Stanowiska (użyte / razem)",
         ["Address assignments"] = "Przypisania adresów", ["Assignment"] = "Przypisanie",
         ["Used"] = "Używany", ["Reserved"] = "Zarezerwowany", ["Free"] = "Wolny",
+        ["VirtualMachine"] = "Maszyna wirtualna",
+        ["Laptop"] = "Laptop",
+        ["CashRegister"] = "Kasa fiskalna",
+        ["PaymentTerminal"] = "Terminal płatniczy",
+        ["BarcodeScanner"] = "Skaner kodów kreskowych",
+        ["Tablet"] = "Tablet",
+        ["Monitor"] = "Monitor",
+        ["Router"] = "Router",
+        ["UPS"] = "Zasilacz UPS",
         ["Server"] = "Serwer", ["Workstation"] = "Stacja robocza", ["Network"] = "Urządzenie sieciowe",
         ["Storage"] = "Pamięć masowa", ["AP"] = "Punkt dostępowy", ["Ap"] = "Punkt dostępowy",
         ["Printer"] = "Drukarka", ["Camera"] = "Kamera", ["Recorder"] = "Rejestrator",
@@ -63,6 +76,7 @@ public static class DocumentationLabels
     };
     public static string Get(string key, bool polish) => polish ? Polish.GetValueOrDefault(key, key) : key switch
     {
+        "VirtualMachine" => "Virtual machine", "CashRegister" => "Cash register", "PaymentTerminal" => "Payment terminal", "BarcodeScanner" => "Barcode scanner",
         "operations" => "IT Operations & Changes",
         "assets" => "Assets", "networks" => "Networks and IP addressing", "passwords" => "Accounts and passwords", "licenses" => "Licenses",
         "contacts" => "Contacts", "contracts" => "Contracts", "knowledge" => "Knowledge base", "warranty" => "Warranties", "files" => "File inventory",

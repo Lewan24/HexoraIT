@@ -1,3 +1,5 @@
+import { FileAssetsDialog } from './FileAssetLinks'
+import { downloadStoredFile } from '../lib/downloadStoredFile'
 import { contextItem } from './ui/contextItems'
 import ContextCommand from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
@@ -7,7 +9,7 @@ import {
   Folder, FolderPlus, Upload, MoreVertical, Trash2, Download, Eye,
   ChevronRight, Loader2, FileText, Image as ImageIcon, FileSpreadsheet,
   FileCode, File as FileIcon, X, FolderInput, Check,
-  Edit2, Network, ExternalLink
+  Edit2, Network, ExternalLink, Link2
 } from 'lucide-react'
 import { useApp } from '../context/useApp'
 import { filesApi } from '../api/resources'
@@ -39,8 +41,9 @@ export default function FileExplorer({ networkProjects = false }: { networkProje
 
 function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) {
   useLocale()
-  const { currentOrg, toast, canWrite } = useApp()
+  const { currentOrg, toast, canWrite, canRead } = useApp()
   const [pathParam] = useWorkspaceParam('path')
+  const [linksId, setLinksId] = useState<string>()
   const [previewId] = useWorkspaceParam('file')
   const folderPath = networkProjects ? '' : pathParam ?? ''
   const ancestorIds = folderPath ? folderPath.split('/').filter(Boolean) : []
@@ -69,6 +72,7 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
 
   const request = useRef(0)
   const invalidateRequest = useCallback(() => { request.current++ }, [])
+  const linkTarget = files.find(file => file.id === linksId)
   const previewFile = files.find(file => file.id === previewId)
   const breadcrumbs = [{ id: undefined, name: 'Files' }, ...(folderHistory.path === folderPath ? folderHistory.crumbs : [])]
   const canCreate = canWrite('files')
@@ -227,13 +231,7 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
 
   const download = async (file: StoredFile) => {
     try {
-      const blob = await filesApi.downloadFile(file.id)
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = file.name
-      a.click()
-      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      await downloadStoredFile(file)
     } catch (error) {
       toast(error instanceof ApiError ? error.message : tr("Failed to download file"), 'error')
     }
@@ -386,7 +384,12 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
               <div key={file.id} {...contextItem("files", file.id, file.name)} className="relative group transition transition-all hover:scale-[1.05] border-blue-500 rounded-xl hover:border-1">
                 <div title={file.name}
                   className={`w-full flex flex-col items-center gap-2 p-3 sm:p-4 rounded-xl bg-navy-800 border border-edge-subtle transition-colors ${previewable ? 'hover:border-edge-strong hover:bg-navy-750' : 'cursor-default'}`}>
-                  <div className="flex justify-center order-1">
+                  <div className="flex flex-wrap justify-center order-1">
+                    {!networkProjects && canRead('assets') && (canWrite('files', file.id) || file.assetIds?.some(id => canRead('assets', id))) &&
+                      <button data-context-action={tr('Linked Assets')} title={tr('Linked Assets')} aria-label={tr('Linked Assets')}
+                        onClick={() => setLinksId(file.id)} className="rounded-lg p-2 text-ink-link hover:bg-navy-700">
+                        <Link2 size={13} />
+                      </button>}
                     {previewable && (
                       <button data-context-action={tr("Preview")} onClick={() => openPreview(file)} title={tr("Preview")}
                       className="cursor-pointer p-2 rounded-lg text-ink-muted hover:text-blue-400 hover:bg-navy-700 transition transition-all hover:scale-[1.4]">
@@ -426,6 +429,12 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
         </div>
       )}
 
+      {linkTarget && currentOrg && canRead('assets') && canRead('files', linkTarget.id) &&
+        <FileAssetsDialog key={linkTarget.id} file={linkTarget} orgId={currentOrg.id} close={() => setLinksId(undefined)}
+          saved={assetIds => {
+            setFiles(previous => previous.map(f => f.id === linkTarget.id ? { ...f, assetIds } : f))
+            setLinksId(undefined)
+          }} />}
       {newFolderOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => !creatingFolder && setNewFolderOpen(false)}>
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />

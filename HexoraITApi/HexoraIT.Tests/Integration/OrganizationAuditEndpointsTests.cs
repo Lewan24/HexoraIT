@@ -75,6 +75,16 @@ public sealed class OrganizationAuditEndpointsTests
         var history = await client.GetFromJsonAsync<JsonElement>(path + "/updates");
         history.GetProperty("items").EnumerateArray().Select(update => update.GetProperty("status").GetString())
             .Should().Equal("in-progress", "archived", "paused");
+
+        var indexPath = $"/api/organizations/{organization.Id}/audit-history";
+        var planned = Guid.NewGuid();
+        (await client.PostAsJsonAsync($"{indexPath}/{planned}",
+            input with { Status = "planned", AuditDate = new DateOnly(2026, 12, 14) })).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await client.PostAsJsonAsync($"{indexPath}/{Guid.NewGuid()}",
+            input with { Status = "paused", AuditDate = new DateOnly(2026, 12, 15) })).StatusCode.Should().Be(HttpStatusCode.Created);
+        var actionable = await client.GetFromJsonAsync<JsonElement>(indexPath + "?actionable=true");
+        actionable.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid())
+            .Should().Equal(audit, planned);
     }
 
     [Fact]

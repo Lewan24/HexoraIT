@@ -56,7 +56,9 @@ public sealed class OperationEndpointTests
         Assert.Equal("Disabled", draft.Values.GetProperty("settings")[0].GetProperty("previous").GetString());
         Assert.Equal("Success and Failure", draft.Values.GetProperty("settings")[0].GetProperty("next").GetString());
         Assert.Equal("128 MB", draft.Values.GetProperty("settings")[1].GetProperty("next").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, (await client.GetAsync(recordPath + "/pdf")).StatusCode);
+        using var draftPdf = await client.GetAsync(recordPath + "/pdf");
+        Assert.Equal(HttpStatusCode.OK, draftPdf.StatusCode);
+        Assert.Equal("application/pdf", draftPdf.Content.Headers.ContentType?.MediaType);
         var update = input with { Title = "SYNTHETIC updated — ąćęłńóśźż", RevisionToken = draft.Record.RevisionToken };
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsJsonAsync(recordPath, update)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(recordPath, update)).StatusCode);
@@ -76,6 +78,10 @@ public sealed class OperationEndpointTests
         Assert.Contains(closed.Activity, a => a.EventType == "Approved" && a.ActorId == approver.Id);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(recordPath, update with { RevisionToken = closed.Record.RevisionToken })).StatusCode);
         var list = (await client.GetFromJsonAsync<OperationList>(path + $"/records?search=SYNTHETIC&assetId={asset.Id}"))!; Assert.Single(list.Items);
+        var recent = (await client.GetFromJsonAsync<JsonElement>(path + "/records/recent")).GetProperty("items").EnumerateArray().Single();
+        Assert.Equal(id, recent.GetProperty("id").GetGuid());
+        Assert.Equal("Closed", recent.GetProperty("status").GetString());
+        Assert.False(recent.TryGetProperty("valuesJson", out _));
         var pdf = await client.GetAsync(recordPath + "/pdf?language=pl"); Assert.Equal(HttpStatusCode.OK, pdf.StatusCode);
         Assert.Equal("application/pdf", pdf.Content.Headers.ContentType?.MediaType); Assert.Equal("attachment", pdf.Content.Headers.ContentDisposition?.DispositionType);
         var bytes = await pdf.Content.ReadAsByteArrayAsync(); Assert.True(bytes.AsSpan(0, 5).SequenceEqual("%PDF-"u8));
@@ -88,8 +94,23 @@ public sealed class OperationEndpointTests
         Assert.Equal(HttpStatusCode.MethodNotAllowed, (await client.DeleteAsync(recordPath)).StatusCode);
         var revisionId = closed.Revisions[0].Id;
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(recordPath + $"/revisions/{revisionId}")).StatusCode);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var role = new OrganizationRole
+            {
+                OrganizationId = org.Id, Name = "Limited operation reader",
+                Permissions = [new() { Resource = "operations", CanRead = true }, new() { Resource = "operations", ResourceId = id }],
+            };
+            db.OrganizationRoles.Add(role);
+            (await db.UserOrganizations.SingleAsync(m => m.OrganizationId == org.Id && m.UserId == approver.Id)).CustomRoleId = role.Id;
+            await db.SaveChangesAsync();
+        }
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", approverJwt);
+        Assert.Empty((await client.GetFromJsonAsync<JsonElement>(path + "/records/recent")).GetProperty("items").EnumerateArray());
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", outsiderJwt);
         foreach (var suffix in new[] { "", "/pdf", $"/revisions/{revisionId}" }) Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(recordPath + suffix)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path + "/records/recent")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path + "/records?search=SYNTHETIC")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(recordPath + "/transitions", new OperationTransition(closed.Record.RevisionToken, "Archived"))).StatusCode);
     }

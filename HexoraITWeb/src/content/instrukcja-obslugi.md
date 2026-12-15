@@ -37,8 +37,9 @@ W **Ustawienia → Wygląd** zmienisz język i motyw. W **Ustawienia → Profil*
 
 | Zakładka | Do czego służy |
 | --- | --- |
-| Pulpit | Przegląd danych organizacji i konfigurowalne widżety. |
+| Pulpit | Incydenty, zadania, terminy na najbliższe 30 dni, audyty do realizacji, operacje i zmiany IT, plany, ulubione kontakty i ostatnia aktywność. W trybie dostosowania można przeciągać lub ukrywać kafelki. Układ zapisuje się osobno dla użytkownika w każdej organizacji. |
 | Zasoby | Ewidencja komputerów, serwerów, drukarek i pozostałych urządzeń. |
+| Księga inwentarzowa | Numery, daty przyjęcia, ilości, wartości, dodatkowe pola i historia sprzętu. |
 | Sieci | Dokumentacja sieci, podsieci i adresów IP. |
 | Licencje | Informacje o licencjach oprogramowania i ich terminach. |
 | Pliki | Przechowywanie i przeglądanie plików organizacji. |
@@ -63,21 +64,81 @@ Nie wszystkie pozycje muszą być widoczne na Twoim koncie. Brak przycisku dodaw
 **Cel:** zarejestrowanie nowego laptopa. Dodawanie wymaga prawa zapisu do modułu **Zasoby**.
 
 1. Wybierz właściwą organizację i otwórz **Zasoby**.
-2. Sprawdź w wyszukiwarce, czy laptop jest już na liście. Możesz szukać po nazwie, IP, lokalizacji lub właścicielu; dostępne są też filtry typu i statusu.
+2. Sprawdź w wyszukiwarce, czy laptop jest już na liście. Możesz szukać po nazwie, IP, lokalizacji, właścicielu lub opiekunie technicznym. Dostępne są też filtry typu, statusu i krytyczności.
 3. Kliknij **Dodaj zasób**.
 4. Wypełnij formularz, np.:
    - nazwa zasobu: `LAP-BIURO-015`;
-   - typ: stacja robocza;
+   - typ: **Laptop**;
    - status: wybierz wartość odpowiadającą stanowi urządzenia;
    - lokalizacja: `Biuro Warszawa`;
    - właściciel: `Anna Kowalska`;
+   - opiekun techniczny: `Zespół wsparcia`;
+   - krytyczność: **Średnia**;
    - opcjonalnie: adres IP, numer seryjny, tagi i notatki.
 5. Kliknij **Utwórz zasób**. Nazwa, lokalizacja i właściciel są wymagane.
 6. Odszukaj wpis i otwórz jego szczegóły, klikając nazwę lub ikonę oka. Ikona ołówka służy do edycji.
+7. Jeśli masz dostęp do planów lub gwarancji, otwórz **Powiązane elementy**. Kliknij kafelek, aby otworzyć przypisany plan lub gwarancję. Przycisk Wstecz w przeglądarce przywróci kartę zasobu.
+8. W formularzu planu lub szczegółach gwarancji kliknij nazwę powiązanego urządzenia z ikoną strzałki. Zasób otworzy się w nowej karcie. Możesz wrócić do formularza bez utraty wpisanych zmian.
 
-Pole „Właściciel” w formularzu urządzenia opisuje osobę odpowiedzialną za sprzęt. Nie nadaje uprawnień w systemie.
+Pole **Właściciel** zachowuje dotychczasowy opis osoby odpowiedzialnej za sprzęt. W polu **Opiekun techniczny** wpisz osobę lub zespół, który utrzymuje urządzenie. Żadne z tych pól nie nadaje uprawnień. **Krytyczność** określa wpływ awarii na pracę firmy. Jeżeli nie dokonano jeszcze oceny, pozostaw **Nieokreślona**.
 
 **Efekt:** urządzenie pojawi się w ewidencji organizacji. Osoba mająca tylko odczyt może wyszukać i obejrzeć wpis, ale nie utworzy ani nie zmieni urządzenia.
+
+**Jak zaplanować pracę przy urządzeniu**
+
+Wybierz **Powiązane elementy → Dodaj zadanie**. W formularzu możesz przypisać projekt i zaznaczyć kolejne urządzenia. Po zapisaniu zadanie znajdziesz na karcie każdego z nich. Kliknij kafelek zadania, aby otworzyć podgląd i przejść do powiązanych zasobów.
+
+Zmiana statusu na zakończony zachowuje przypisania. Przed usunięciem urządzenia z ewidencji odznacz je w zadaniach i incydentach, również zakończonych.
+
+**Jak zarejestrować awarię urządzenia**
+
+W karcie urządzenia otwórz **Powiązane elementy** i wybierz **Zarejestruj incydent**. Urządzenie jest już zaznaczone. W polu **Powiązane zasoby** możesz wyszukać kolejne urządzenia po nazwie, adresie IP lub lokalizacji. Przy podobnych nazwach sprawdź adres IP. Systemy spoza ewidencji wpisz w polu **Dotknięte systemy**.
+
+Po zapisie kliknij kafelek incydentu, aby otworzyć szczegóły. Zmiana nazwy urządzenia nie zrywa powiązania. Jeśli chcesz usunąć urządzenie z ewidencji, odznacz je wcześniej w powiązanych incydentach i zapisz zmiany. Jeżeli nie widzisz wszystkich tych wpisów, poproś opiekuna organizacji o sprawdzenie powiązań.
+
+### Księga inwentarzowa i status urządzenia
+
+W **Zasobach** wybierz stan sprzętu **Używany**, **Nieużywany**, **W konserwacji**, **Uszkodzony** lub **W naprawie**. W starszych danych możesz też zobaczyć stan nieokreślony. Po ustaleniu stanu wybierz jedną z pięciu dostępnych opcji.
+
+1. Wybierz **Księga inwentarzowa → Nowy wpis**. Podaj numer unikalny w tej organizacji, nazwę sprzętu i ilość. Data przyjęcia i wartość jednostkowa są opcjonalne. Wartość łączna to iloczyn ilości i wartości jednostkowej.
+2. Przyciskiem **Dodaj pole** dopisz np. numer faktury, dostawcę lub źródło finansowania. Aby powtórzyć układ, wybierz **Skopiuj nazwy pól z innego wpisu**. Wartości wpisz osobno. Można dodać do 40 pól tekstowych.
+3. Zaznacz zasoby i zapisz. Jeden wpis może obejmować kilka urządzeń, maksymalnie tyle, ile wynosi ilość. Urządzenie ma jeden bieżący numer. Aby je przenieść, najpierw odznacz je w starym wpisie i zapisz zmianę.
+4. Wyszukaj wpis po numerze, nazwie, urządzeniu lub dodatkowym polu. W szczegółach kliknij nazwę zasobu. Na karcie urządzenia kliknij numer, aby wrócić do wpisu.
+5. Otwórz **Historia**, aby porównać zmiany wraz z autorem i czasem. Usunięcie wpisu wymaga wcześniejszego odpięcia urządzeń i usuwa również jego historię.
+
+Księga ma osobne uprawnienia. Widoczne powiązania zależą też od uprawnień do poszczególnych zasobów.
+
+### Od adresu IP do historii urządzenia
+
+W module **Sieci** rozwiń podsieć. W wierszu adresu IP kliknij nazwę w kolumnie **Zasób**. Szczegóły urządzenia otworzą się w tej samej karcie. Aby otworzyć je w nowej karcie, kliknij nazwę środkowym przyciskiem myszy. Jeśli widzisz kreskę, do wpisu nie przypisano dostępnego urządzenia. Sama etykieta adresu nie tworzy powiązania.
+
+W zakładce **Historia** zobaczysz zdarzenia od najnowszego, wraz z datą, autorem i nazwami zmienionych pól. Przy nowych zmianach po lewej stronie strzałki widnieje poprzednia wartość, a po prawej nowa, np. **Serwerownia → Magazyn B**. Puste pole oznaczono jako **Brak wartości**. Historia nie odtwarza wartości, których wcześniej nie zapisywano. Zmiana notatek pojawi się jako **Notatki**, bez ich treści. Starsze wpisy mogą nie zawierać listy pól. Data nad osią czasu określa początek okresu przechowywania aktywności organizacji.
+
+Historia obejmuje też zdarzenia z obecnie powiązanych operacji IT, do których masz dostęp. Mogą być starsze od aktywności urządzenia. Szczegóły operacji znajdziesz w zakładce **Powiązane zmiany**.
+
+### Jak sprawdzić, które urządzenia zależą od serwera
+
+1. Na karcie maszyny wirtualnej wybierz **Zależności → Dodaj relację**.
+2. Wybierz **Działa na**. Wyszukaj serwer po nazwie, adresie IP lub lokalizacji. Zaznacz go, sprawdź kierunek i kliknij **Dodaj relację**.
+3. Kliknij kafelek serwera. W jego zakładce **Zależności** zobaczysz tę samą maszynę z opisem **Hostuje**. Przycisk Wstecz przywraca poprzednią kartę.
+
+| Na pierwszym urządzeniu | Na drugim urządzeniu |
+| --- | --- |
+| Działa na | Hostuje |
+| Zależy od | Wymagany przez |
+| Łączy się przez | Zapewnia połączenie dla |
+
+Wystarczy dodać relację raz. Obie karty korzystają z jednego wpisu. Zobaczysz go tylko wtedy, gdy masz dostęp do obu urządzeń. Dodawanie i usuwanie wymaga prawa zapisu do urządzenia źródłowego.
+
+Aby rozłączyć urządzenia, kliknij **Usuń powiązanie** na kafelku i potwierdź. Oba urządzenia pozostaną w ewidencji. Przed usunięciem urządzenia odłącz wszystkie jego zależności.
+
+### Pliki przypisane do urządzenia
+
+W module **Pliki** otwórz folder z dokumentem i kliknij ikonę łańcucha **Powiązane zasoby**. Zaznacz urządzenia i wybierz **Zapisz zmiany**. Kliknięcie nazwy już przypisanego urządzenia otwiera jego kartę w nowej karcie przeglądarki.
+
+Na karcie urządzenia wybierz **Pliki**. Możesz pobrać dokumenty ze wszystkich dostępnych folderów, a dla obsługiwanych formatów otworzyć podgląd. Zmiana nazwy, przeniesienie do innego folderu i aktualizacja zawartości zachowują przypisania.
+
+Aby odpiąć plik bez usuwania go, w module **Pliki** otwórz **Powiązane zasoby**, odznacz urządzenie i zapisz zmiany. Przypisanie wymaga prawa zapisu do pliku i odczytu urządzenia. Nie zmienia uprawnień do dokumentu. Biblioteka projektów sieciowych jest oddzielna.
 
 ### Przykład 2: przeczytaj i utwórz instrukcję w bazie wiedzy
 
@@ -98,9 +159,28 @@ Pole „Właściciel” w formularzu urządzenia opisuje osobę odpowiedzialną 
    ```
 
 5. Opcjonalnie dodaj tagi oddzielone przecinkami, np. `drukarka, wsparcie`.
-6. Kliknij **Utwórz artykuł**. Aby zmienić istniejący wpis, otwórz kafelek, wybierz **Edytuj**, wprowadź poprawki i kliknij **Zapisz zmiany**.
+6. W polu **Powiązane zasoby** zaznacz drukarki, których dotyczy instrukcja. Możesz wyszukiwać urządzenia po nazwie, adresie IP lub lokalizacji.
+7. Kliknij **Utwórz artykuł**. Aby zmienić istniejący wpis, otwórz kafelek, wybierz **Edytuj**, wprowadź poprawki i kliknij **Zapisz zmiany**.
+
+Na karcie drukarki otwórz **Dokumentacja** i kliknij tytuł instrukcji. Z podglądu artykułu możesz otworzyć kartę każdego przypisanego urządzenia w nowej karcie przeglądarki. Jeśli wybierzesz **Dokumentacja → Nowy artykuł**, bieżące urządzenie będzie już zaznaczone.
+
+Aby odpiąć instrukcję, edytuj artykuł, odznacz urządzenie i zapisz zmiany. Artykuł pozostanie w bazie wiedzy. Przed usunięciem urządzenia odłącz je od artykułów, plików, zadań, incydentów, planów, gwarancji i wpisów IP. Przy adresie IP możesz wybrać brak przypisania bez usuwania samego wpisu.
 
 **Efekt:** instrukcja będzie dostępna osobom mającym uprawnienia do tego artykułu. Edytor obsługuje m.in. nagłówki, listy i pogrubienia w składni Markdown, jak w przykładzie powyżej.
+
+### Terminy przeglądów i procedury
+
+W edycji artykułu wpisz właściciela, np. zespół IT. W polu **Przegląd co (dni)** ustaw np. 90. Jeśli to pierwszy przegląd, termin jest liczony od dziś, a dla zweryfikowanego artykułu od ostatniej weryfikacji. Pole **Następny przegląd** pozwala wskazać konkretną datę zamiast wyliczonego terminu. Możesz też pozostawić samą datę bez cyklu.
+
+Na pulpicie kafelek **Przeglądy dokumentacji** pokazuje zmiany powiązanych zasobów, zaległości, terminy na dziś, artykuły do akceptacji i przeglądy na najbliższe 30 dni. Kliknij pozycję lub w bazie wiedzy wybierz filtr **Wymagające uwagi i nadchodzące**. Po sprawdzeniu instrukcji wybierz **Potwierdź aktualność**. Treść pozostaje bez zmian. Data jednorazowa zostaje zastąpiona terminem wynikającym z cyklu lub wyczyszczona, jeśli cyklu nie ma.
+
+Aby przygotować artykuł do akceptacji, zaznacz zapis jako szkic. W szczegółach incydentu z opisanym rozwiązaniem możesz wybrać **Utwórz szkic artykułu**. Sprawdź treść, usuń poufne dane i zweryfikuj powiązania. Szkic widzą osoby z prawem edycji artykułu. Po wybraniu **Przekaż do akceptacji** edytor sprawdza treść oraz zakres dostępu i wybiera **Zatwierdź i opublikuj**. Czytelnicy zobaczą opublikowany artykuł. Wycofanie ukrywa artykuł przed czytelnikami. Przywrócenie starej wersji wymaga uzasadnienia i tworzy nowy szkic.
+
+Aby utworzyć procedurę, wybierz **Dodaj krok**, wpisz instrukcję i osobę odpowiedzialną. Powtórz dla kolejnych kroków. Po publikacji edytor może wybrać **Rozpocznij procedurę**. Potwierdzaj kroki po kolei. W **Wersje i raporty** znajdziesz używaną wersję treści, przypisane osoby, wykonawców i godziny potwierdzeń. Kolejna edycja instrukcji nie zmienia rozpoczętego wykonania.
+
+### Zbiorcze przenoszenie haseł do kosza
+
+Zaznacz pola przy wpisach lub użyj **Zaznacz wszystko** w bieżącym widoku. Możesz też zaznaczać kafelki z wciśniętym Ctrl. Wybierz **Przenieś zaznaczone hasła do kosza** na pasku lub w menu kontekstowym. Sprawdź listę i potwierdź. Jedna operacja obejmuje do 1000 wpisów z prawem zapisu. Jeśli któryś z nich jest już niedostępny, cała operacja zostanie przerwana. Każdy wpis można osobno przywrócić z kosza przez 7 dni.
 
 ### Kopiowanie danych z sejfu haseł
 
@@ -292,13 +372,14 @@ Domyślnie klient nie ma dostępu do dokumentacji. Jego uprawnienia ustawia się
 
 ## 4. Operacje i zmiany IT
 
-W aktywnej organizacji wybierz **Operacje i zmiany IT**. **Dokument podstawowy** pozwala szybko zapisać tytuł, opis, treść i opcjonalnie zasób/odnośniki do dowodów. **Szablon zaawansowany** udostępnia 72 szczegółowe formularze od A01 do F10. Użyj wyszukiwania i filtrów, aby znaleźć właściwy szablon, np. A02 dla GPO, A06 dla zapory lub D02 dla testu odtworzenia.
+W aktywnej organizacji wybierz **Operacje i zmiany IT**. **Dokument podstawowy** pozwala szybko zapisać tytuł, opis, treść i opcjonalnie zasób lub odnośniki do dowodów. W polu **Szablon dokumentu** wyszukaj formularz dopasowany do pracy, np. A19 do zmiany adresacji IP zasobu, A20 do uruchomienia nowej usługi lub D02 do testu odtworzenia.
 
 1. Utwórz wpis, wskaż wykonawcę, właściciela i powiązany zasób, a następnie uzupełnij formularz. Powtarzalne ustawienia dodawaj przyciskiem **Dodaj wiersz**.
 2. **Zapisz szkic** pozwala wrócić do niepełnego formularza. Zapisuj przed zmianą organizacji lub przejściem do innego modułu.
-3. Po uzupełnieniu wymaganych widocznych pól zapisz szkic i wyślij wpis. Zmiany przechodzą proces zatwierdzania, wykonania, weryfikacji i zamknięcia; drobne wpisy operacyjne mają prostszy proces.
-4. Decyzje, wyniki wykonania i ewentualne wyjątki zapisuj osobnymi akcjami procesu. Domyślnie zgody udziela niezależny administrator, a zmiana wysokiego ryzyka wymaga rozdzielenia wnioskodawcy i wykonawcy.
-5. Po wysłaniu dostępny jest **Eksport PDF**. Właściciel lub administrator może też otworzyć zębatkę i wybrać **Dokumentacja PDF organizacji → Operacje i zmiany IT**. Raport może obejmować zapisane dokumenty podstawowe, zaawansowane i szkice. Zapisz zmiany przed generowaniem PDF. Historia aktywności i wersji znajduje się pod formularzem, a w szczegółach zasobu są **Powiązane zmiany**.
+3. Aby zapisać dokument i jednocześnie wysłać go do zespołu, w polu **Status po zapisaniu** wybierz **Przekaż do obiegu**. Zatwierdzanie, odrzucanie, wykonanie i zamknięcie są dostępne jako akcje procesu zależne od typu dokumentu i uprawnień.
+4. Jeśli jesteś jedynym członkiem wewnętrznym organizacji, masz rolę administratora i wykonujesz zmianę samodzielnie, możesz zapisać ją od razu np. ze statusem **Zatwierdzony** lub **Ukończone**. Uzupełnij wymagane pola i wpisz uzasadnienie decyzji lub wynik wykonania. Nadal obowiązują zapisane reguły organizacji i wymogi zatwierdzenia szablonu.
+5. Jeśli dokument wymaga poprawki, otwórz go i wybierz **Wprowadź korektę**. Opisz, co poprawiono i dlaczego. W **Historii wersji** znajdziesz poprzednie wersje oraz zapis korekty.
+6. W menu kontekstowym dokumentu wybierz **Podgląd dokumentu (PDF)**. Podgląd umożliwia pobranie także zapisanego szkicu. Właściciel lub administrator może również uwzględnić operacje i zmiany w **Dokumentacji PDF organizacji**. W szczegółach zasobu znajdziesz **Powiązane zmiany**.
 
 Administrator może klonować szablony do organizacji, importować/eksportować JSON, publikować nowe wersje i ustalać ich dostępność. Istniejące dokumenty zachowują pierwotną wersję. **Polityka operacji organizacji** określa zasady zgód, wyjątki, retencję i dane kryteriów zgłoszeń. Aplikacja nie wyznacza prawnego obowiązku zgłoszenia i nie usuwa dowodów automatycznie.
 

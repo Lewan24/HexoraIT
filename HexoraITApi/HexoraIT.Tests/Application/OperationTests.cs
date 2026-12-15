@@ -17,7 +17,7 @@ public sealed class OperationTests
     [Fact]
     public void AllImplementedTemplatesValidateAndSupportRepeatingRows()
     {
-        var expected = new[] { ('A', 18), ('B', 12), ('C', 14), ('D', 7), ('E', 11), ('F', 10) }
+        var expected = new[] { ('A', 30), ('B', 12), ('C', 14), ('D', 7), ('E', 15), ('F', 10) }
             .SelectMany(c => Enumerable.Range(1, c.Item2).Select(i => $"{c.Item1}{i:00}"));
         Assert.Equal(expected.Append("BASIC").OrderBy(key => key, StringComparer.Ordinal), OperationCatalog.All.Select(s => s.Key));
         foreach (var schema in OperationCatalog.All)
@@ -75,7 +75,7 @@ public sealed class OperationTests
     {
         using var f = new TestFixture();
         await OperationCatalog.SeedAsync(f.Db); await OperationCatalog.SeedAsync(f.Db);
-        Assert.Equal(73, await f.Db.OperationTemplates.CountAsync());
+        Assert.Equal(OperationCatalog.All.Count, await f.Db.OperationTemplates.CountAsync());
         var template = await f.Db.OperationTemplates.FirstAsync();
         template.SchemaJson = "{}";
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Db.SaveChangesAsync());
@@ -152,6 +152,65 @@ public sealed class OperationTests
     }
 
     [Fact]
+    public async Task SoloAdministratorCanRecordCompletedChangeThenCorrectItWithAnAuditTrail()
+    {
+        using var f = new TestFixture();
+        var (actor, org) = f.SeedUserWithOrg();
+        await OperationCatalog.SeedAsync(f.Db);
+        var template = await f.Db.OperationTemplates.SingleAsync(t => t.Key == "A19");
+        var service = new OperationService(f.Db, f.UserContext);
+        var input = new OperationInput(template.Id, "Original IP change", "", Values(OperationCatalog.All.Single(s => s.Key == template.Key)),
+            StatusOnSave: "Completed", StatusNotes: "Service reachable at the new address.");
+
+        Assert.Equal(400, (await service.Create(org.Id, input with { Values = JsonSerializer.SerializeToElement(new { }) }, default)).StatusCode);
+        Assert.Empty(await f.Db.OperationRecords.ToListAsync());
+        Assert.Equal(201, (await service.Create(org.Id, input, default)).StatusCode);
+        var record = await f.Db.OperationRecords.SingleAsync();
+        Assert.Equal("Completed", record.Status);
+        var originalToken = record.RevisionToken;
+        var correction = input with { Title = "Corrected IP change", StatusOnSave = null, StatusNotes = null, RevisionToken = originalToken };
+        Assert.Equal(409, (await service.Update(org.Id, record.Id, correction, default)).StatusCode);
+        correction = correction with { CorrectionSummary = "Corrected the title", CorrectionReason = "The original asset name was misspelled." };
+        Assert.Equal(200, (await service.Update(org.Id, record.Id, correction, default)).StatusCode);
+        Assert.Equal(409, (await service.Update(org.Id, record.Id, correction, default)).StatusCode);
+
+        var detail = Assert.IsType<OperationDetail>((await service.Detail(org.Id, record.Id, default)).Value);
+        Assert.Equal("Completed", detail.Record.Status);
+        Assert.Equal("Corrected IP change", detail.Record.Title);
+        Assert.True(detail.CanCorrect);
+        Assert.Contains(detail.Activity, a => a.EventType == "RecordedDirectly" && a.ActorId == actor.Id && a.ToStatus == "Completed");
+        Assert.Contains(detail.Activity, a => a.EventType == "Corrected" && a.ActorId == actor.Id && a.ToStatus == "Completed");
+        var revisions = await f.Db.OperationRevisions.ToDictionaryAsync(v => v.RevisionToken);
+        Assert.Contains("Original IP change", revisions[originalToken].SnapshotJson);
+        Assert.Contains(correction.CorrectionSummary!, revisions[record.RevisionToken].SnapshotJson);
+        Assert.Contains(correction.CorrectionReason!, revisions[record.RevisionToken].SnapshotJson);
+    }
+
+    [Fact]
+    public async Task TeamCanSubmitInOneSaveAndRejectThroughTheExistingWorkflow()
+    {
+        using var f = new TestFixture();
+        var (_, org) = f.SeedUserWithOrg();
+        var approver = new User { Email = "reviewer@synthetic.invalid", PasswordHash = [1], PasswordSalt = [1] };
+        f.Db.AddRange(approver, new UserOrganization { OrganizationId = org.Id, UserId = approver.Id, Role = OrgRole.Admin });
+        await f.Db.SaveChangesAsync();
+        await OperationCatalog.SeedAsync(f.Db);
+        var template = await f.Db.OperationTemplates.SingleAsync(t => t.Key == "A20");
+        var service = new OperationService(f.Db, f.UserContext);
+        var draft = new OperationInput(template.Id, "New service", "", Values(OperationCatalog.All.Single(s => s.Key == template.Key)));
+        Assert.Equal(403, (await service.Create(org.Id, draft with { StatusOnSave = "Approved", StatusNotes = "Ready." }, default)).StatusCode);
+        Assert.Equal(201, (await service.Create(org.Id, draft, default)).StatusCode);
+        var record = await f.Db.OperationRecords.SingleAsync();
+        Assert.Equal("Draft", record.Status);
+        Assert.Equal(200, (await service.Update(org.Id, record.Id, draft with { StatusOnSave = "Submitted", RevisionToken = record.RevisionToken }, default)).StatusCode);
+        Assert.Equal("Submitted", record.Status);
+        f.ActAs(approver.Id);
+        Assert.Equal(200, (await service.Transition(org.Id, record.Id, new(record.RevisionToken, "Awaiting Approval"), default)).StatusCode);
+        Assert.Equal(200, (await service.Transition(org.Id, record.Id, new(record.RevisionToken, "Rejected", "Missing monitoring coverage."), default)).StatusCode);
+        Assert.Equal("Rejected", record.Status);
+    }
+
+    [Fact]
     public async Task EveryCatalogTemplateCanBeCreatedSubmittedAndClosedUsingItsDeclaredLifecycle()
     {
         using var f = new TestFixture();
@@ -183,7 +242,7 @@ public sealed class OperationTests
             await Act("Closed"); Assert.Equal("Closed", record.Status);
             if (new[] { "A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A13", "B03", "B04", "B05", "C01", "C02", "C03", "C04", "D01", "D02", "D03", "E01", "F07" }.Contains(schema.Key))
             {
-                var pdf = Assert.IsType<FileContentHttpResult>(await OperationEndpoints.Export(org.Id, record.Id, "pl", service, f.Db, new DocumentationPdfRenderer(), default));
+                var pdf = Assert.IsType<FileContentHttpResult>(await OperationEndpoints.Export(org.Id, record.Id, "pl", service, f.Db, new DocumentationPdfRenderer(), default, f.UserContext));
                 Assert.True(pdf.FileContents.Span[..5].SequenceEqual("%PDF-"u8));
             }
         }

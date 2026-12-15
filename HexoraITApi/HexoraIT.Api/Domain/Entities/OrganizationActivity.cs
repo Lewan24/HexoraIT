@@ -17,5 +17,7 @@ public sealed class OrganizationActivity
     public string Resource { get; set; } = "";
     public Guid ResourceId { get; set; }
     public string? ResourceName { get; set; }
+    public string? ChangedFields { get; set; }
+    public string? AssetChangesJson { get; set; }
     public string? PreviousName { get; set; }
 }

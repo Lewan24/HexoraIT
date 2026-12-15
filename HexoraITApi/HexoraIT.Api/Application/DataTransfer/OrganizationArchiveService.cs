@@ -294,7 +294,7 @@ public sealed class OrganizationArchiveService(AppDbContext db, ICurrentUserCont
         foreach (var record in package.Records)
         {
             record.Schema.Property("Id").SetValue(record.Entity, Id(record.Schema.Kind, record.OriginalId));
-            if (record.Entity is not IPEntry) record.Schema.Property("OrganizationId").SetValue(record.Entity, orgId);
+            if (record.Entity is not (IPEntry or KnowledgeRecord)) record.Schema.Property("OrganizationId").SetValue(record.Entity, orgId);
             switch (record.Entity)
             {
                 case PasswordEntry password:
@@ -302,13 +302,23 @@ public sealed class OrganizationArchiveService(AppDbContext db, ICurrentUserCont
                     password.FolderId = Optional("password-folders", password.FolderId);
                     break;
                 case PasswordFolder folder: folder.ParentId = Optional("password-folders", folder.ParentId); break;
+                case KnowledgeRecord recordEntry: recordEntry.ArticleId = Id("knowledge", recordEntry.ArticleId); break;
+                case AssetRelation link: link.SourceId = Id("assets", link.SourceId); link.TargetId = Id("assets", link.TargetId); break;
                 case IPEntry ip: ip.SubnetId = Id("networks", ip.SubnetId); ip.AssetId = Optional("assets", ip.AssetId); break;
-                case WorkTask task: task.ProjectId = Optional("projects", task.ProjectId); break;
-                case Plan plan: plan.AssetIds = plan.AssetIds.Select(id => Id("assets", id)).ToList(); plan.SubnetIds = plan.SubnetIds.Select(id => Id("networks", id)).ToList(); break;
+                case IAssetLinks linked:
+                    if (linked is InventoryEntry inventory)
+                        inventory.Revisions = inventory.Revisions.Select(r => r with
+                        {
+                            AssetIds = r.AssetIds.Where(id => map.ContainsKey(("assets", id))).Select(id => Id("assets", id)).ToList()
+                        }).ToList();
+                    if (linked is WorkTask task) task.ProjectId = Optional("projects", task.ProjectId);
+                    if (linked is Plan plan) plan.SubnetIds = plan.SubnetIds.Select(id => Id("networks", id)).ToList();
+                    if (linked is StoredFile file) file.FolderId = Optional("folders", file.FolderId);
+                    linked.AssetIds = linked.AssetIds.Select(id => Id("assets", id)).ToList();
+                    break;
                 case Group group: group.LinkedAssets = group.LinkedAssets.Select(id => Id("assets", id)).ToList(); break;
                 case WarrantyItem warranty: warranty.AssetId = Optional("assets", warranty.AssetId); break;
                 case FileFolder folder: folder.ParentFolderId = Optional("folders", folder.ParentFolderId); break;
-                case StoredFile file: file.FolderId = Optional("folders", file.FolderId); break;
                 case DiagramNode node: node.AssetId = Optional("assets", node.AssetId); break;
                 case DiagramEdge edge: edge.SourceNodeId = Id("diagram-nodes", edge.SourceNodeId); edge.TargetNodeId = Id("diagram-nodes", edge.TargetNodeId); break;
             }

@@ -58,7 +58,7 @@ public sealed class PostgreSqlOperationTests
             await setup.Database.MigrateAsync();
             Assert.False(setup.Database.HasPendingModelChanges());
             setup.AddRange(actor, org, new UserOrganization { OrganizationId = org.Id, UserId = actor.Id, Role = OrgRole.Owner }); await setup.SaveChangesAsync();
-            await OperationCatalog.SeedAsync(setup); await OperationCatalog.SeedAsync(setup); Assert.Equal(74, await setup.OperationTemplates.CountAsync());
+            await OperationCatalog.SeedAsync(setup); await OperationCatalog.SeedAsync(setup); Assert.Equal(OperationCatalog.All.Count + 1, await setup.OperationTemplates.CountAsync());
             var retained = await setup.OperationTemplates.AsNoTracking().SingleAsync(t => t.Id == legacyId);
             Assert.Equal(legacyHash, retained.ContentHash); Assert.Equal(1, retained.Version); OperationSchemas.Parse(retained.SchemaJson);
             var templateId = await setup.OperationTemplates.Where(t => t.Key == "A02").OrderByDescending(t => t.Version).Select(t => t.Id).FirstAsync();

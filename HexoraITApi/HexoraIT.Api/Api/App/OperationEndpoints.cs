@@ -38,6 +38,8 @@ public static class OperationEndpoints
         group.MapGet("/records", async (Guid organizationId, string? search, string? status, string? risk, string? type, Guid? assetId,
             Guid? requester, Guid? implementer, string? category, DateTime? from, DateTime? to, string? sort, int? page, int? pageSize, bool? pendingApprovals, OperationService service, CancellationToken token) =>
             (await service.List(organizationId, search, status, risk, type, assetId, requester, implementer, category, from, to, sort, page ?? 1, pageSize ?? 25, token, pendingApprovals ?? false)).ToHttpResult());
+        group.MapGet("/records/recent", async (Guid organizationId, OperationService service, CancellationToken token) =>
+            (await service.Recent(organizationId, token)).ToHttpResult());
         group.MapGet("/records/{id:guid}", async (Guid organizationId, Guid id, OperationService service, CancellationToken token) =>
             (await service.Detail(organizationId, id, token)).ToHttpResult());
         group.MapPost("/records", async (Guid organizationId, OperationInput input, OperationService service, CancellationToken token) =>
@@ -53,12 +55,11 @@ public static class OperationEndpoints
     }
 
     public static async Task<IResult> Export(Guid organizationId, Guid id, string? language, OperationService service,
-        AppDbContext db, IDocumentationPdfRenderer renderer, CancellationToken token)
+        AppDbContext db, IDocumentationPdfRenderer renderer, CancellationToken token, ICurrentUserContext user)
     {
         if (language is not (null or "en" or "pl")) return Results.BadRequest("Unsupported language.");
         var detail = await service.Detail(organizationId, id, token);
         if (detail.Value is not OperationDetail d) return detail.ToHttpResult();
-        if (d.Record.Status == "Draft") return Results.Conflict("Submit the record before exporting.");
         var pl = language != "en";
         string Label(OperationLabel l) => pl ? l.Pl : l.En;
         string T(string text) => pl && Polish.TryGetValue(text, out var translated) ? translated : text;
@@ -73,12 +74,14 @@ public static class OperationEndpoints
             new("Implementer", Actor(r.ImplementerId)), new("Owner", Actor(r.OwnerId)), new("Risk", r.Risk), new("Type", r.ChangeType), new("Priority", r.Priority),
             new("Revision", r.RevisionToken.ToString()), new("Planned start UTC", r.PlannedStart?.ToString("O") ?? ""), new("Planned end UTC", r.PlannedEnd?.ToString("O") ?? ""),
             new("Actual start UTC", r.ActualStart?.ToString("O") ?? ""), new("Actual end UTC", r.ActualEnd?.ToString("O") ?? "") };
-        if (r.AssetId.HasValue)
+        if (r.AssetId.HasValue && await user.HasPermissionAsync(organizationId, "assets", false, r.AssetId))
         {
             var asset = await db.Assets.AsNoTracking().FirstOrDefaultAsync(a => a.Id == r.AssetId && a.OrganizationId == organizationId, token);
             // Individual asset permissions remain effective in exports.
             fields.Add(new("Asset reference", asset is null ? r.AssetId.Value.ToString() : $"{asset.Name} ({asset.Id})"));
         }
+        if (d.RelatedResources is { Count: > 0 })
+            fields.Add(new("Related items", string.Join(", ", d.RelatedResources.Select(resource => resource.Name))));
         fields = fields.Where(f => !string.IsNullOrWhiteSpace(f.Value)).Select(f => new DocumentationField(T(f.Label), f.Label is "Status" or "Risk" or "Type" or "Priority" ? T(f.Value) : f.Value)).ToList();
         var texts = new List<DocumentationText> { new(T("Description"), r.Description) };
         var rows = new List<DocumentationRecord>();
@@ -105,8 +108,12 @@ public static class OperationEndpoints
         foreach (var revision in revisions)
         {
             using var snapshot = JsonDocument.Parse(revision.SnapshotJson);
-            if (snapshot.RootElement.TryGetProperty("Reason", out var reason) && !string.IsNullOrWhiteSpace(reason.GetString()))
-                records.Add(new(revision.Id, $"{revision.CreatedAt:yyyy-MM-dd HH:mm} UTC · {Actor(revision.ActorId)}", [], [new(T("Decision / execution notes"), reason.GetString()!)]));
+            var notes = new List<DocumentationText>();
+            foreach (var (key, label) in new[] { ("Reason", "Decision / execution notes"), ("CorrectionSummary", "What was corrected"), ("CorrectionReason", "Why it was corrected") })
+                if (snapshot.RootElement.TryGetProperty(key, out var value) && !string.IsNullOrWhiteSpace(value.GetString()))
+                    notes.Add(new(T(label), value.GetString()!));
+            if (notes.Count > 0)
+                records.Add(new(revision.Id, $"{revision.CreatedAt:yyyy-MM-dd HH:mm} UTC · {Actor(revision.ActorId)}", [], notes));
         }
         var orgName = await db.Organizations.Where(o => o.Id == organizationId).Select(o => o.Name).SingleAsync(token);
         var snapshotPdf = new DocumentationSnapshot(orgName, "", Actor(r.RequesterId), DateTime.UtcNow,
@@ -127,6 +134,8 @@ public static class OperationEndpoints
         ["Verification"] = "Weryfikacja", ["Completed"] = "Ukończony", ["Closed"] = "Zamknięty", ["Rejected"] = "Odrzucony", ["Cancelled"] = "Anulowany",
         ["Failed"] = "Niepowodzenie", ["Rolled Back"] = "Wycofany", ["Archived"] = "Zarchiwizowany", ["Created"] = "Utworzono", ["DraftSaved"] = "Zapisano szkic",
         ["RetrospectiveReview"] = "Przegląd po zmianie awaryjnej", ["Low"] = "Niskie", ["Medium"] = "Średnie", ["High"] = "Wysokie",
-        ["Standard"] = "Standardowa", ["Normal"] = "Zwykła", ["Emergency"] = "Awaryjna"
+        ["Standard"] = "Standardowa", ["Normal"] = "Zwykła", ["Emergency"] = "Awaryjna",
+        ["Related items"] = "Powiązane elementy", ["RecordedDirectly"] = "Zapisano bezpośrednio", ["Corrected"] = "Skorygowano dokument",
+        ["What was corrected"] = "Co poprawiono", ["Why it was corrected"] = "Dlaczego wprowadzono poprawkę"
     };
 }

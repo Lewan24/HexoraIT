@@ -15,6 +15,7 @@ public interface IPasswordVaultService
     Task<ApiOperationResult> CreateAsync(Guid organizationId, CreatePasswordDto dto, CancellationToken token = default);
     Task<ApiOperationResult> ImportAsync(Guid organizationId, List<ImportPasswordDto?> entries, CancellationToken token = default);
     Task<ApiOperationResult> UpdateAsync(Guid id, UpdatePasswordDto dto, CancellationToken token = default);
+    Task<ApiOperationResult> TrashManyAsync(Guid organizationId, Guid[] ids, CancellationToken token = default);
     Task<ApiOperationResult> DeleteAsync(Guid id, CancellationToken token = default);
     Task<ApiOperationResult> ToggleStarAsync(Guid id, CancellationToken token = default);
     Task<ApiOperationResult> GetFoldersAsync(Guid organizationId, CancellationToken token = default);
@@ -226,6 +227,22 @@ public sealed partial class PasswordVaultService(AppDbContext db, AppMapper mapp
         item.EncryptedPassword = cipher.Encrypt(password);
         item.Strength = CalculateStrength(password);
         item.UpdatedAt = DateTime.UtcNow;
+    }
+
+    public async Task<ApiOperationResult> TrashManyAsync(Guid organizationId, Guid[] ids, CancellationToken token = default)
+    {
+        if (ids is not { Length: >= 1 and <= 1000 } || ids.Contains(Guid.Empty) || ids.Distinct().Count() != ids.Length)
+            return new(400);
+        var writable = await userContext.GetWritableResourceIdsAsync(organizationId, "passwords", ids, token);
+        if (!writable.IsSupersetOf(ids)) return new(403);
+        await using var transaction = await LockTitleWritesAsync(organizationId, token);
+        var entries = await db.Passwords.Where(p => p.OrganizationId == organizationId && ids.Contains(p.Id)).ToListAsync(token);
+        if (entries.Count != ids.Length) return new(404);
+        var now = DateTime.UtcNow;
+        foreach (var entry in entries) entry.DeletedAt = now;
+        try { await SaveVaultAsync(transaction, token); }
+        catch (DbUpdateConcurrencyException) { return VaultChanged(); }
+        return new(204);
     }
 
     public async Task<ApiOperationResult> DeleteAsync(Guid id, CancellationToken token = default)

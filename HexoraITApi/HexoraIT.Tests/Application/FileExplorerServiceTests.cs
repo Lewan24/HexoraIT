@@ -16,6 +16,62 @@ public sealed class FileExplorerServiceTests : IDisposable
     private FileExplorerService Service() => new(_fixture.Db, _fixture.Mapper, _fixture.UserContext, _fixture.Storage, NullLogger<FileExplorerService>.Instance);
 
     [Fact]
+    public async Task FileLinksRespectIndividualAccessToFilesAndDevices()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var visible = new Asset { OrganizationId = org.Id, Name = "Visible" };
+        var hidden = new Asset { OrganizationId = org.Id, Name = "Hidden" };
+        var file = new StoredFile { OrganizationId = org.Id, Name = "Guide", AssetIds = [visible.Id, hidden.Id] };
+        var restricted = new StoredFile { OrganizationId = org.Id, Name = "Restricted", AssetIds = [visible.Id] };
+        var role = new OrganizationRole
+        {
+            OrganizationId = org.Id, Name = "Reader",
+            Permissions = [
+                new() { Resource = "files", ResourceId = file.Id, CanRead = true },
+                new() { Resource = "assets", ResourceId = visible.Id, CanRead = true }
+            ]
+        };
+        _fixture.Db.AddRange(visible, hidden, file, restricted, role);
+        (await _fixture.Db.UserOrganizations.SingleAsync()).CustomRoleId = role.Id;
+        await _fixture.Db.SaveChangesAsync();
+        var service = Service();
+        var result = await service.GetFilesAsync(org.Id, null, null, assetId: visible.Id);
+        result.Value.Should().BeOfType<List<StoredFileDto>>().Subject.Single().AssetIds.Should().Equal(visible.Id);
+        (await service.GetFilesAsync(org.Id, null, null, assetId: hidden.Id)).StatusCode.Should().Be(404);
+        (await service.SetAssetsAsync(file.Id, new([]))).StatusCode.Should().Be(403);
+        file.AssetIds.Should().Equal(visible.Id, hidden.Id);
+    }
+
+    [Fact]
+    public async Task FileLinksSurviveMovingAndRenamingAndCanBeDetachedWithoutDeletingContent()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var asset = new Asset { OrganizationId = org.Id, Name = "Printer" };
+        var other = new Organization { Name = "Other" };
+        var foreign = new Asset { OrganizationId = other.Id, Name = "Printer" };
+        var folder = new FileFolder { OrganizationId = org.Id, Name = "Manuals" };
+        _fixture.Db.AddRange(asset, other, foreign, folder);
+        await _fixture.Db.SaveChangesAsync();
+        var service = Service();
+        using var content = new MemoryStream("Manual"u8.ToArray());
+        var file = (await service.UploadAsync(org.Id, null, File(content, "manual.txt", "text/plain")))
+            .Value.Should().BeOfType<StoredFileDto>().Subject;
+        (await service.SetAssetsAsync(file.Id, new([foreign.Id]))).StatusCode.Should().Be(400);
+        (await service.SetAssetsAsync(file.Id, new([asset.Id, asset.Id]))).StatusCode.Should().Be(400);
+        (await service.SetAssetsAsync(file.Id, new([asset.Id]))).StatusCode.Should().Be(204);
+        (await service.MoveFileAsync(file.Id, new(folder.Id))).StatusCode.Should().Be(204);
+        (await service.RenameFileAsync(file.Id, new("guide.txt"))).StatusCode.Should().Be(204);
+        (await service.GetFilesAsync(org.Id, null, null, assetId: foreign.Id)).StatusCode.Should().Be(404);
+        var page = await service.GetFilesAsync(org.Id, null, null, assetId: asset.Id);
+        page.Value.Should().BeOfType<List<StoredFileDto>>().Subject.Single().Name.Should().Be("guide.txt");
+        var assets = new AssetService(_fixture.Db, _fixture.Mapper, _fixture.UserContext);
+        (await assets.DeleteAsync(asset.Id)).StatusCode.Should().Be(409);
+        (await service.SetAssetsAsync(file.Id, new([]))).StatusCode.Should().Be(204);
+        (await assets.DeleteAsync(asset.Id)).StatusCode.Should().Be(204);
+        (await service.GetContentAsync(file.Id, true)).StatusCode.Should().Be(200);
+    }
+
+    [Fact]
     public async Task NetworkProjects_KeepSeparateListingAndReplaceContentWithoutRenaming()
     {
         var (owner, organization) = _fixture.SeedUserWithOrg();
@@ -29,6 +85,7 @@ public sealed class FileExplorerServiceTests : IDisposable
         (await service.GetFilesAsync(organization.Id, null, null, networkProjects: true)).Value.Should().BeOfType<List<StoredFileDto>>().Subject
             .Should().ContainSingle(item => item.Id == project.Id);
 
+        (await service.SetAssetsAsync(project.Id, new([]))).StatusCode.Should().Be(404);
         (await service.RenameFileAsync(project.Id, new("current.json"))).StatusCode.Should().Be(204);
         (await service.RenameFileAsync(project.Id, new("current.txt"))).StatusCode.Should().Be(400);
         using var invalid = new MemoryStream("{}"u8.ToArray());

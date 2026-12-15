@@ -14,6 +14,7 @@ export interface SearchResult {
 }
 
 interface SearchableData {
+  inventory?: import('../api/types').InventoryEntry[]
   assets: Asset[]
   passwords: PasswordEntry[]
   contacts: Contact[]
@@ -46,12 +47,15 @@ export function buildSearchResults(data: SearchableData, query: string, translat
 
   push(
     data.assets
-      .filter(a => matches(q, a.name, a.ip, a.location, a.owner, a.serial))
+      .filter(a => matches(q, a.name, a.ip, a.location, a.owner, a.technicalOwner, a.serial))
       .map(a => ({
         id: `asset-${a.id}`, type: 'Asset', label: a.name,
         sub: `${translate(a.type)} · ${a.location}`, view: 'asset-detail' as View, targetId: a.id,
       }))
   )
+
+  push((data.inventory ?? []).filter(e => matches(q, e.name, e.number))
+    .map(e => ({ id: 'inventory-' + e.id, type: 'Inventory ledger', label: e.number, sub: e.name, view: 'inventory' as View, targetId: e.id })))
 
   // Password names/categories are searchable, never the stored secret — the
   // backend doesn't even return it outside the explicit reveal endpoint.

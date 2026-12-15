@@ -29,13 +29,17 @@ public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentU
         var page = query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id)
             .Skip(window.Offset).Take(window.PageSize);
         var items = await mapper.Project(page).ToListAsync(cancellationToken);
+        await AssetLinks.FilterAsync(db, items.Select(t => t.AssetIds), cancellationToken);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
 
     public async Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var item = await db.Tasks.FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
-        return item is null ? new(StatusCodes.Status404NotFound) : new(StatusCodes.Status200OK, mapper.ToDto(item));
+        var item = await db.Tasks.AsNoTracking().FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
+        if (item is null) return new(StatusCodes.Status404NotFound);
+        var dto = mapper.ToDto(item);
+        await AssetLinks.FilterAsync(db, [dto.AssetIds], cancellationToken);
+        return new(StatusCodes.Status200OK, dto);
     }
 
     public async Task<ApiOperationResult> CreateAsync(Guid organizationId, CreateWorkTaskDto dto, CancellationToken cancellationToken = default)
@@ -44,6 +48,8 @@ public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentU
         if (!await ProjectIsAvailableAsync(organizationId, dto.ProjectId, cancellationToken)) return new(StatusCodes.Status400BadRequest, "Project is not available in this organization.");
         var item = mapper.Create(dto);
         item.OrganizationId = organizationId;
+        if (!await AssetLinks.SetAsync(db, item, dto.AssetIds, cancellationToken))
+            return new(StatusCodes.Status400BadRequest, "Invalid asset selection.");
         item.CreatedAt = DateTime.UtcNow;
         item.CreatedByUserId = userContext.UserId;
         item.CreatedByName = await db.Users.Where(user => user.Id == userContext.UserId).Select(user => user.DisplayName).SingleAsync(cancellationToken);
@@ -61,6 +67,8 @@ public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentU
         if (item is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "tasks", true, item.Id)) return new(StatusCodes.Status403Forbidden);
         if (!await ProjectIsAvailableAsync(item.OrganizationId, dto.ProjectId, cancellationToken)) return new(StatusCodes.Status400BadRequest, "Project is not available in this organization.");
+        if (!await AssetLinks.SetAsync(db, item, dto.AssetIds, cancellationToken))
+            return new(StatusCodes.Status400BadRequest, "Invalid asset selection.");
         mapper.Update(dto, item);
         await db.SaveChangesAsync(cancellationToken);
         return new(StatusCodes.Status204NoContent);

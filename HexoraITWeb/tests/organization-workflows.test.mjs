@@ -1,9 +1,14 @@
+import { reviewQueue } from '../src/lib/articleReviews.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import fs from 'node:fs'
 import vm from 'node:vm'
 import ts from 'typescript'
+import { CalendarClock, CreditCard, FileSignature, History, ListPlus, Plus, Server, ShieldAlert, ShieldCheck, Star, Target } from 'lucide-react'
 import { contextItem } from '../src/components/ui/contextItems.ts'
+import { dashboardDay, deadlineWindow, formatDashboardDay, localDashboardDay } from '../src/lib/dashboardDates.ts'
+import { dashboardSections, moveDashboardSection, normalizeDashboardLayout } from '../src/lib/dashboardLayout.ts'
+import { MODULE_ID } from '../src/lib/permissions.ts'
 
 const clipboardSource = fs.readFileSync(new URL('../src/lib/clipboard.ts', import.meta.url), 'utf8')
   .replace('export async function', 'async function')
@@ -19,7 +24,10 @@ function harness(file, component, app, slice = false) {
   if (file === 'PasswordVault.tsx') source = `${clipboardSource}\n${source}`
   const context = {
     React: { createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) },
-    contextItem, useLocale() {}, tr: value => value, locale: () => 'pl',
+    contextItem, reviewQueue, dashboardDay, deadlineWindow, formatDashboardDay, localDashboardDay,
+    CalendarClock, CreditCard, FileSignature, History, ListPlus, Plus, Server, ShieldAlert, ShieldCheck, Star, Target,
+    dashboardSections, normalizeDashboardLayout, MODULE_ID, useDashboardDrag: () => ({}),
+    useLocale() {}, tr: value => value, locale: () => 'pl',
     useState(initial) {
       const index = slot++
       if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial
@@ -103,29 +111,102 @@ test('clipboard failure reports error without success or password reveal', async
   assert.equal(errors[0][1], 'error')
 })
 
-const dashboardData = hiddenModules => ({
-  ...Object.fromEntries(['assets', 'licenses', 'knowledgeArticles', 'passwords', 'tasks', 'contracts', 'plans', 'incidents', 'warrantyItems', 'projects'].map(key => [key, []])),
-  contacts: Array.from({ length: 100 }, (_, i) => ({ id: String(i), name: `Contact ${i}`, company: '', role: '' })),
-  hiddenModules, canRead: resource => !hiddenModules.includes(resource), isLoading: false,
+const dashboardData = () => ({
+  ...Object.fromEntries(['assets', 'contacts', 'licenses', 'knowledgeArticles', 'tasks', 'contracts', 'plans', 'incidents', 'warrantyItems', 'projects'].map(key => [key, []])),
+  canRead: () => true,
+  canWrite: () => true,
+})
+const organization = { id: 'org', name: 'Example organization' }
+
+test('dashboard preserves saved order and hidden tiles, moves a tile relative to its target and includes new tiles', () => {
+  const defaults = normalizeDashboardLayout()
+  assert.deepEqual(defaults.sectionOrder.filter(id => !defaults.hiddenSections.includes(id)),
+    ['statistics', 'incidents', 'deadlines', 'reviews', 'tasks', 'audits', 'operations', 'contacts', 'activity'])
+  const saved = normalizeDashboardLayout({
+    sectionOrder: ['roadmap', 'contacts', 'statistics', 'tasks', 'tasks', 'unknown'],
+    hiddenSections: ['contacts', 'my-tasks'], maxItems: 5,
+  })
+  assert.deepEqual(saved.sectionOrder.slice(0, 4), ['statistics', 'plans', 'contacts', 'tasks'])
+  assert.equal(saved.sectionOrder.length, dashboardSections.length)
+  assert.deepEqual(saved.hiddenSections, ['tasks', 'contacts'])
+  assert.equal(saved.maxItems, 5)
+  const moved = moveDashboardSection(saved.sectionOrder, 'audits', 'plans')
+  assert.deepEqual(moved.slice(0, 5), ['statistics', 'audits', 'plans', 'contacts', 'tasks'])
+  assert.equal(moveDashboardSection(moved, 'audits', 'statistics'), moved)
+  assert.deepEqual(normalizeDashboardLayout({ ...saved, sectionOrder: moved }).sectionOrder, moved)
+  assert.deepEqual(normalizeDashboardLayout({ sectionOrder: ['incidents', 'tasks', 'deadlines', 'activity'], hiddenSections: ['activity'] }).sectionOrder, dashboardSections)
 })
 
-test('dashboard caps a hundred contacts at the personal card limit', () => {
-  const h = harness('Dashboard.tsx', 'Dashboard', dashboardData([]))
-  h.states[1] = 3
-  const all = nodes(h.render({ navigate() {} }))
-  assert.equal(all.filter(n => n.type === 'p' && /^Contact \d+$/.test(String(n.props.children[0]))).length, 3)
-  assert.ok(all.some(n => n.props?.title === 'Important Contacts'))
-  assert.equal(all.filter(n => n.props?.['data-context-resource'] === 'contacts').length, 3)
+test('dashboard previews four active incidents, prioritizes severity and opens the selected incident', () => {
+  const data = dashboardData()
+  data.incidents = Array.from({ length: 100 }, (_, i) => ({
+    id: String(i), title: 'Incident ' + i,
+    status: i === 99 ? 'closed' : 'investigating', severity: i >= 98 ? 'critical' : 'low', occurredAt: '2026-03-20',
+  }))
+  const h = harness('Dashboard.tsx', 'OrganizationDashboard', data)
+  let destination
+  const all = nodes(h.render({ organization, navigate: (...args) => { destination = args } }))
+  const rows = all.filter(n => n.props?.item?.resource === 'incidents')
+  assert.equal(rows.length, 4)
+  assert.equal(rows[0].props.title, 'Incident 98')
+  rows[0].props.open()
+  assert.deepEqual(destination, ['incidents', '98'])
+  assert.ok(all.some(n => n.props?.label === 'Active incidents' && n.props.value === 99))
 })
 
-test('hidden modules disappear from cards, quick actions, attention and statistics', () => {
-  const hidden = ['contacts', 'licenses', 'warranty', 'assets', 'passwords', 'knowledge']
-  const h = harness('Dashboard.tsx', 'Dashboard', dashboardData(hidden))
-  const targets = []
-  const all = nodes(h.render({ navigate: target => targets.push(target) }))
-  for (const title of ['Important Contacts', 'Upcoming License Renewals', 'Expiring Warranties', 'Favorite Assets', 'Recent Documents']) assert.ok(!all.some(n => n.props?.title === title), title)
-  for (const node of all.filter(n => n.type === 'button' && n.props.onClick)) node.props.onClick()
-  assert.ok(targets.every(target => !hidden.includes(target)))
+test('dashboard exposes active drag handles without opening settings and saves the dropped order', async () => {
+  const h = harness('Dashboard.tsx', 'OrganizationDashboard', dashboardData())
+  h.states[1] = normalizeDashboardLayout()
+  h.context.moveDashboardSection = moveDashboardSection
+  let dragged
+  h.context.useDashboardDrag = move => ({ bindings: id => ({ onPointerDownCapture: () => { dragged = id } }) })
+  let saved
+  h.context.dashboardApi = { save: async (orgId, layout) => { saved = { orgId, layout } } }
+  const all = nodes(h.render({ organization, navigate() {} }))
+  assert.equal(all.some(n => n.props?.id === 'dashboard-preferences'), false)
+  const statistics = all.find(n => n.props?.['aria-labelledby'] === 'dashboard-statistics')
+  const grid = all.find(n => n.props?.className?.includes('xl:grid-cols-2'))
+  assert.ok(statistics && grid)
+  assert.ok(all.indexOf(statistics) < all.indexOf(grid))
+  assert.equal(nodes(grid).includes(statistics), false)
+  const incidents = all.find(n => n.props?.id === 'incidents')
+  const handle = nodes(incidents?.props.reorder).find(n => n.props?.['aria-label'] === 'Drag {{section}}')
+  assert.ok(handle)
+  assert.equal(handle.props['aria-disabled'], false)
+  handle.props.onPointerDownCapture()
+  assert.equal(dragged, 'incidents')
+  handle.props.onKeyDown({ key: 'ArrowDown', preventDefault() {} })
+  await Promise.resolve()
+  assert.equal(saved.orgId, organization.id)
+  assert.deepEqual(saved.layout.sectionOrder.slice(0, 3), ['statistics', 'deadlines', 'incidents'])
+})
+
+test('deadline window includes today and day 30 and excludes inaccessible, undated and inactive records', () => {
+  const data = dashboardData()
+  const today = localDashboardDay(new Date())
+  const date = offset => new Date((today + offset) * 86_400_000).toISOString().slice(0, 10)
+  data.canRead = (resource, id) => resource !== 'warranty' && id !== 'denied'
+  data.canWrite = resource => resource === 'tasks'
+  data.licenses = [
+    { id: 'first', name: 'Today', expiryDate: date(0), status: 'active' },
+    { id: 'last', name: 'Last day', expiryDate: date(30), status: 'active' },
+    { id: 'late', name: 'Outside window', expiryDate: date(31), status: 'active' },
+    { id: 'old', name: 'Already expired', expiryDate: date(-1), status: 'expired' },
+    { id: 'inactive', name: 'Inactive', expiryDate: date(1), status: 'inactive' },
+    { id: 'lifetime', name: 'Perpetual', expiryDate: '0001-01-01', status: 'active' },
+    { id: 'denied', name: 'Denied', expiryDate: date(1), status: 'active' },
+  ]
+  data.warrantyItems = [{ id: 'hidden', name: 'Hidden warranty', warrantyEndDate: date(1) }]
+  const h = harness('Dashboard.tsx', 'OrganizationDashboard', data)
+  const calls = []
+  const all = nodes(h.render({ organization, navigate: (...args) => calls.push(args) }))
+  assert.deepEqual(all.filter(n => n.props?.item).map(n => n.props.title), ['Today', 'Last day'])
+  assert.ok(all.some(n => n.props?.label === 'Upcoming deadlines' && n.props.value === 2))
+  const shortcuts = all.filter(n => n.type === 'button' && ['Log Incident', 'Add Task', 'Add Asset'].includes(n.props.children.at(-1)))
+  assert.equal(shortcuts.length, 1)
+  shortcuts[0].props.onClick()
+  assert.equal(calls[0][0], 'tasks')
+  assert.equal(calls[0][2].create, true)
 })
 
 test('license key stays masked in the rendered content while copying its exact value', async () => {
@@ -138,4 +219,21 @@ test('license key stays masked in the rendered content while copying its exact v
   await nodes(tree).find(n => n.type === 'button' && n.props.children[0] === 'Copy').props.onClick()
   assert.deepEqual(copied, [license.licenseKey])
   assert.equal(h.states[0], false)
+})
+
+test('documentation queue orders urgent reviews, includes day 30 and opens only readable articles', () => {
+  const data = dashboardData()
+  const day = localDashboardDay(new Date())
+  data.knowledgeArticles = [-1, 0, 30, 31, -3, -5, 65].map((offset, index) => ({
+    id: String(index), title: 'Guide ' + index, updatedAt: '2026-01-01', requiresReview: index === 6,
+    state: index === 4 ? 'retired' : 'published', nextReview: new Date((day + offset) * 86400000).toISOString().slice(0, 10),
+  }))
+  data.canRead = (_, id) => id !== '5'
+  let destination
+  const tree = harness('Dashboard.tsx', 'OrganizationDashboard', data).render({ organization, navigate: (...args) => { destination = args } })
+  const panel = nodes(tree).find(n => n.props?.id === 'reviews')
+  const rows = nodes(panel).filter(n => n.props?.item?.resource === 'knowledge')
+  assert.deepEqual(rows.map(n => n.props.item.id), ['6', '0', '1', '2'])
+  rows[0].props.open()
+  assert.deepEqual(destination, ['knowledge', '6'])
 })

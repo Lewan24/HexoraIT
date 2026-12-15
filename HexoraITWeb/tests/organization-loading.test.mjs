@@ -73,3 +73,13 @@ test('a failed resource request preserves the successfully fetched vault list', 
   assert.deepEqual(Array.from(data.passwords), [entry])
   assert.equal(data.assets.length, 0)
 })
+
+test('an empty plan list and a failed warranty request remain distinguishable', async () => {
+  const { mutations, effects } = provider({ failLoading: true, resourceData: { assetsApi: [], plansApi: [] } })
+  effects.find(callback => callback.toString().includes('Promise.all'))()
+  await new Promise(resolve => setImmediate(resolve))
+  const failures = mutations.find(({ value }) => Array.isArray(value) && value.includes('warranty'))
+  assert.ok(failures)
+  assert.equal(failures.value.includes('plans'), false)
+  assert.equal(failures.value.includes('assets'), false)
+})

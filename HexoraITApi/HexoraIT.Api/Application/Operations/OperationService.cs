@@ -16,11 +16,13 @@ public sealed record OperationInput(
     [RegularExpression("^(Low|Medium|High)$")] string Priority = "Medium",
     Guid? ImplementerId = null, Guid? OwnerId = null, Guid? AssetId = null,
     DateTime? PlannedStart = null, DateTime? PlannedEnd = null,
-    DateTime? ActualStart = null, DateTime? ActualEnd = null, Guid? RevisionToken = null, List<OperationResourceReference>? RelatedResources = null);
+    DateTime? ActualStart = null, DateTime? ActualEnd = null, Guid? RevisionToken = null, List<OperationResourceReference>? RelatedResources = null,
+    [StringLength(40)] string? StatusOnSave = null, [StringLength(4000)] string? StatusNotes = null,
+    [StringLength(4000)] string? CorrectionSummary = null, [StringLength(4000)] string? CorrectionReason = null);
 public sealed record OperationTransition(Guid RevisionToken, [Required, StringLength(40)] string Target, [StringLength(4000)] string Reason = "", [StringLength(4000)] string ExceptionReason = "");
 public sealed record OperationList(List<OperationRecordView> Items, int Total, int Page, int PageSize);
 public sealed record OperationDetail(OperationRecordView Record, OperationTemplateVersion Template, OperationSchema Schema,
-    JsonElement Values, List<OperationActivity> Activity, List<OperationRevisionInfo> Revisions, string[] AllowedTransitions, bool CanEdit, bool CanPolicyException = false, List<OperationResourceView>? RelatedResources = null);
+    JsonElement Values, List<OperationActivity> Activity, List<OperationRevisionInfo> Revisions, string[] AllowedTransitions, bool CanEdit, bool CanPolicyException = false, List<OperationResourceView>? RelatedResources = null, bool CanCorrect = false);
 public sealed record OperationRevisionInfo(Guid Id, Guid RevisionToken, Guid ActorId, DateTime CreatedAt);
 
 public sealed class OperationService(AppDbContext db, ICurrentUserContext user)
@@ -36,6 +38,32 @@ public sealed class OperationService(AppDbContext db, ICurrentUserContext user)
     public async Task<ApiOperationResult> Templates(Guid org, CancellationToken token)
     {
         return await Administration.Templates(org, token);
+    }
+
+    public async Task<ApiOperationResult> Recent(Guid org, CancellationToken token)
+    {
+        var membership = await db.UserOrganizations.AsNoTracking()
+            .Where(m => m.OrganizationId == org && m.UserId == user.UserId && !m.Organization.IsDeleted && !m.Organization.IsArchived)
+            .Select(m => new { m.CustomRoleId, m.User.SystemRole, m.Organization.HiddenModules })
+            .SingleOrDefaultAsync(token);
+        if (membership is null || membership.HiddenModules.Contains("operations") || !await CanRead(org)) return new(403);
+
+        var records = db.OperationRecords.AsNoTracking().Where(r => r.OrganizationId == org);
+        if (membership.SystemRole == SystemRole.Client || membership.CustomRoleId.HasValue)
+        {
+            var permissions = membership.SystemRole == SystemRole.Client
+                ? db.ClientPermissions.Where(p => p.OrganizationId == org && p.UserId == user.UserId && p.Resource == "operations")
+                    .Select(p => new { p.ResourceId, p.CanRead })
+                : db.RolePermissions.Where(p => p.RoleId == membership.CustomRoleId && p.Resource == "operations")
+                    .Select(p => new { p.ResourceId, p.CanRead });
+            var moduleRead = await permissions.AnyAsync(p => p.ResourceId == Guid.Empty && p.CanRead, token);
+            records = records.Where(r => permissions.Any(p => p.ResourceId == r.Id && p.CanRead) ||
+                moduleRead && !permissions.Any(p => p.ResourceId == r.Id));
+        }
+
+        var items = await records.OrderByDescending(r => r.ModifiedAt).ThenBy(r => r.Id).Take(10)
+            .Select(r => new { r.Id, r.Number, r.Title, r.ChangeType, r.Status, r.ModifiedAt }).ToListAsync(token);
+        return new(200, new { Items = items });
     }
 
     public async Task<ApiOperationResult> List(Guid org, string? search, string? status, string? risk, string? type, Guid? assetId,
@@ -84,6 +112,7 @@ public sealed class OperationService(AppDbContext db, ICurrentUserContext user)
     {
         var r = await Find(org, id, token);
         if (r is null) return new(404);
+        if (!await user.HasPermissionAsync(org, "operations", false, id)) return new(403);
         var template = await db.OperationTemplates.AsNoTracking().SingleAsync(t => t.Id == r.TemplateVersionId, token);
         var admin = await Admin(org);
         var write = await Write(r);
@@ -103,7 +132,9 @@ public sealed class OperationService(AppDbContext db, ICurrentUserContext user)
             SchemaJson = OperationSchemas.Serialize(publicSchema), PublishedAt = template.PublishedAt, OrganizationId = template.OrganizationId, PublishedBy = template.PublishedBy };
         var related = await References.Read(org, r.ResourceLinks.OrderBy(link => link.Resource).ThenBy(link => link.ResourceId)
             .Select(link => new OperationResourceReference(link.Resource, link.ResourceId)), token);
-        return new(200, new OperationDetail(OperationRecordView.From(r), publicTemplate, publicSchema, OperationSchemas.PublicValues(schema, JsonSerializer.Deserialize<JsonElement>(r.ValuesJson), sensitive), activity, revisions, allowed.ToArray(), write && r.Status == "Draft" && (r.RequesterId == user.UserId || admin), admin && policy.AllowDocumentedExceptions, related));
+        var canEdit = write && (r.RequesterId == user.UserId || admin);
+        return new(200, new OperationDetail(OperationRecordView.From(r), publicTemplate, publicSchema, OperationSchemas.PublicValues(schema, JsonSerializer.Deserialize<JsonElement>(r.ValuesJson), sensitive),
+            activity, revisions, allowed.ToArray(), canEdit && r.Status == "Draft", admin && policy.AllowDocumentedExceptions, related, canEdit && r.Status is not ("Draft" or "Archived")));
     }
 
     private static bool CanTransition(OperationRecord r, string target, OperationSchema schema, OperationPolicy policy) =>
@@ -114,6 +145,7 @@ public sealed class OperationService(AppDbContext db, ICurrentUserContext user)
     {
         var record = await Find(org, id, token);
         if (record is null) return new(404);
+        if (!await user.HasPermissionAsync(org, "operations", false, id)) return new(403);
         var revision = await db.OperationRevisions.AsNoTracking().FirstOrDefaultAsync(r => r.OrganizationId == org && r.RecordId == id && r.Id == revisionId, token);
         if (revision is null) return new(404);
         var snapshot = JsonNode.Parse(revision.SnapshotJson)!.AsObject();
@@ -128,17 +160,39 @@ public sealed class OperationService(AppDbContext db, ICurrentUserContext user)
         return new(200, new { revision.Id, revision.ActorId, revision.CreatedAt, revision.RevisionToken, SnapshotJson = snapshot.ToJsonString() });
     }
 
-    private async Task<string?> ValidateInput(Guid org, OperationInput input, OperationSchema schema, CancellationToken token)
+    private async Task<string?> ValidateInput(Guid org, OperationInput input, OperationSchema schema, CancellationToken token, OperationRecord? correcting = null)
     {
         if (string.IsNullOrWhiteSpace(input.Title) || input.Title.Length > 200 || input.Description is null || input.Description.Length > 10000 ||
             input.ChangeType is not ("Standard" or "Normal" or "Emergency") || input.Risk is not ("Low" or "Medium" or "High") || input.Priority is not ("Low" or "Medium" or "High")) return "Invalid record fields.";
-        foreach (var id in new[] { input.ImplementerId ?? user.UserId, input.OwnerId ?? user.UserId })
-            if (!await db.UserOrganizations.AnyAsync(m => m.OrganizationId == org && m.UserId == id && m.User.SystemRole != SystemRole.Client, token)) return "Invalid organization member.";
-        if (input.AssetId.HasValue && !await db.Assets.AnyAsync(a => a.OrganizationId == org && a.Id == input.AssetId, token)) return "Invalid related asset.";
+        if (correcting is null)
+            foreach (var id in new[] { input.ImplementerId ?? user.UserId, input.OwnerId ?? user.UserId })
+                if (!await db.UserOrganizations.AnyAsync(m => m.OrganizationId == org && m.UserId == id && m.User.SystemRole != SystemRole.Client, token)) return "Invalid organization member.";
+        if (input.AssetId.HasValue && input.AssetId != correcting?.AssetId && !await db.Assets.AnyAsync(a => a.OrganizationId == org && a.Id == input.AssetId, token)) return "Invalid related asset.";
         if (input.PlannedEnd < input.PlannedStart || input.ActualEnd < input.ActualStart) return "End must not precede start.";
         if (new[] { input.PlannedStart, input.PlannedEnd, input.ActualStart, input.ActualEnd }.Any(d => d.HasValue && d.Value.Kind != DateTimeKind.Utc)) return "Dates must include the UTC timezone.";
-        var errors = OperationSchemas.Validate(schema, input.Values, false);
+        var errors = OperationSchemas.Validate(schema, input.Values, correcting is not null && correcting.Status != "Cancelled");
         return errors.Count == 0 ? null : string.Join(" ", errors.Select(e => e.Key + ": " + e.Value[0]));
+    }
+
+    private async Task<ApiOperationResult?> ApplyStatusOnSave(OperationRecord record, OperationInput input, OperationSchema schema, OperationPolicy policy, CancellationToken token)
+    {
+        var target = input.StatusOnSave;
+        if (target is not ("Submitted" or "Approved" or "In Progress" or "Completed") ||
+            target == "In Progress" && OperationCatalog.IsRecord(schema)) return new(400, "Invalid status on save.");
+        var solo = target != "Submitted" && record.RequesterId == user.UserId && record.ImplementerId == user.UserId &&
+            await Administration.IsSoloAdministrator(record.OrganizationId, token);
+        if (target != "Submitted" && !solo) return new(403, "Direct status entry is available to the sole administrator and implementer.");
+        // The default team approval steps are optional for a solo administrator. Explicit policy and template requirements still apply.
+        var useSoloDefaults = solo && policy.RevisionToken == Guid.Empty && !schema.RequiresApproval;
+        if (!useSoloDefaults && !OperationCatalog.IsRecord(schema) && record.Risk == "High" && policy.SeparateHighRiskDuties &&
+            record.RequesterId == record.ImplementerId) return new(400, "High-risk changes require a separate requester and implementer or an administrator policy exception.");
+        if (solo && !useSoloDefaults && OperationAdministrationService.NeedsApproval(record, schema, policy) &&
+            !OperationAdministrationService.CanSelfApprove(record, policy)) return new(403, "Self-approval is disabled; an independent administrator must approve or document an enabled policy exception.");
+        if (input.StatusNotes?.Length > 4000 || solo && string.IsNullOrWhiteSpace(input.StatusNotes)) return new(400, "A decision/result reason is required.");
+        var errors = OperationSchemas.Validate(schema, input.Values, true);
+        if (errors.Count > 0) return new(400, string.Join(" ", errors.Select(e => e.Key + ": " + e.Value[0])));
+        record.Status = target;
+        return null;
     }
 
     public async Task<ApiOperationResult> Create(Guid org, OperationInput input, CancellationToken token)
@@ -162,10 +216,17 @@ public sealed class OperationService(AppDbContext db, ICurrentUserContext user)
         var next = (await db.OperationRecords.IgnoreQueryFilters().Where(r => r.OrganizationId == org && r.Year == year).MaxAsync(r => (int?)r.Sequence, token) ?? 0) + 1;
         var r = new OperationRecord { OrganizationId = org, Year = year, Sequence = next, Number = $"{(OperationCatalog.IsRecord(schema) ? "OPS" : "CHG")}-{year}-{next:0000}", TemplateVersionId = template.Id,
             RequesterId = user.UserId, ModifiedBy = user.UserId, Category = schema.Category ?? (schema.Key.StartsWith("ORG_", StringComparison.Ordinal) ? "E" : schema.Key[..1]) };
-        if (!await References.Apply(r, input.RelatedResources, token)) return new(400, "One or more related resources are unavailable.");
         Apply(r, input);
+        OperationPolicy? policy = null;
+        if (input.StatusOnSave is not null)
+        {
+            policy = await Administration.Policy(org, token);
+            if (await ApplyStatusOnSave(r, input, schema, policy, token) is { } invalid) return invalid;
+        }
+        if (!await References.Apply(r, input.RelatedResources, token)) return new(400, "One or more related resources are unavailable.");
         db.OperationRecords.Add(r);
-        await Save(r, "Created", "", token);
+        var action = r.Status switch { "Draft" => "Created", "Submitted" => "Submitted", _ => "RecordedDirectly" };
+        await Save(r, action, "", token, input.StatusNotes?.Trim() ?? "", policy);
         await tx.CommitAsync(token);
         return new(201, new { r.Id }, $"/api/operations/{org}/records/{r.Id}");
     }
@@ -177,17 +238,26 @@ public sealed class OperationService(AppDbContext db, ICurrentUserContext user)
         if (!await Write(r)) return new(403);
         if (r.RequesterId != user.UserId && !await Admin(org)) return new(403);
         if (input.RevisionToken != r.RevisionToken) return new(409, "Record changed. Reload before saving.");
-        if (r.Status != "Draft") return new(409, "Only drafts can be edited. Execution evidence is recorded with workflow actions.");
+        var previousStatus = r.Status;
+        var correcting = previousStatus != "Draft";
+        if (correcting && (previousStatus == "Archived" || input.StatusOnSave is not null || input.TemplateVersionId != r.TemplateVersionId))
+            return new(409, "This document cannot be corrected with the requested changes.");
+        if (correcting && (string.IsNullOrWhiteSpace(input.CorrectionSummary) || string.IsNullOrWhiteSpace(input.CorrectionReason)))
+            return new(409, "Describe what was corrected and why.");
+        if (input.CorrectionSummary?.Length > 4000 || input.CorrectionReason?.Length > 4000) return new(400, "Invalid correction notes.");
+        if (correcting)
+            input = input with { ChangeType = r.ChangeType, Risk = r.Risk, Priority = r.Priority, ImplementerId = r.ImplementerId, OwnerId = r.OwnerId };
         var currentTemplate = await db.OperationTemplates.AsNoTracking().SingleAsync(t => t.Id == r.TemplateVersionId, token);
         var changingTemplate = input.TemplateVersionId != r.TemplateVersionId;
-        await using var conversion = changingTemplate
+        await using var transaction = changingTemplate || input.StatusOnSave is not null
             ? await db.Database.BeginTransactionAsync(db.Database.IsNpgsql() ? IsolationLevel.ReadCommitted : IsolationLevel.Serializable, token)
             : null;
+        if (transaction is not null && db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({org.ToString()}, 0))", token);
         var template = currentTemplate;
         if (changingTemplate)
         {
             if (currentTemplate.Key != "BASIC") return new(400, "Only basic drafts can be converted to another template.");
-            if (db.Database.IsNpgsql()) await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({org.ToString()}, 0))", token);
             var requested = await db.OperationTemplates.AsNoTracking()
                 .FirstOrDefaultAsync(t => t.Id == input.TemplateVersionId && (t.OrganizationId == null || t.OrganizationId == org), token);
             if (requested is null) return new(400, "Unknown template version.");
@@ -202,8 +272,16 @@ public sealed class OperationService(AppDbContext db, ICurrentUserContext user)
         var sensitive = await Administration.Sensitive(org);
         if (!sensitive && OperationSchemas.WritesProtected(schema, input.Values)) return new(403);
         input = input with { Values = OperationSchemas.PrepareValues(schema, input.Values, sensitive, changingTemplate ? null : JsonSerializer.Deserialize<JsonElement>(r.ValuesJson)) };
-        var error = await ValidateInput(org, input, schema, token);
+        var error = await ValidateInput(org, input, schema, token, correcting ? r : null);
         if (error is not null) return new(400, error);
+        OperationPolicy? policy = null;
+        if (input.StatusOnSave is not null)
+        {
+            policy = await Administration.Policy(org, token);
+            var candidate = new OperationRecord { OrganizationId = org, RequesterId = r.RequesterId };
+            Apply(candidate, input);
+            if (await ApplyStatusOnSave(candidate, input, schema, policy, token) is { } invalid) return invalid;
+        }
         if (!await References.Apply(r, input.RelatedResources, token)) return new(400, "One or more related resources are unavailable.");
         if (changingTemplate)
         {
@@ -211,8 +289,12 @@ public sealed class OperationService(AppDbContext db, ICurrentUserContext user)
             r.Category = schema.Category ?? (schema.Key.StartsWith("ORG_", StringComparison.Ordinal) ? "E" : schema.Key[..1]);
         }
         Apply(r, input);
-        var saved = await SaveResult(r, changingTemplate ? "TemplateChanged" : "DraftSaved", r.Status, token);
-        if (conversion is not null && saved.StatusCode == 200) await conversion.CommitAsync(token);
+        if (input.StatusOnSave is not null) r.Status = input.StatusOnSave;
+        var action = r.Status != previousStatus ? (r.Status == "Submitted" ? "Submitted" : "RecordedDirectly") :
+            correcting ? "Corrected" : changingTemplate ? "TemplateChanged" : "DraftSaved";
+        var saved = await SaveResult(r, action, previousStatus, token, input.StatusNotes?.Trim() ?? "", policy,
+            correcting ? input.CorrectionSummary!.Trim() : null, correcting ? input.CorrectionReason!.Trim() : null);
+        if (transaction is not null && saved.StatusCode == 200) await transaction.CommitAsync(token);
         return saved;
     }
 
@@ -277,18 +359,21 @@ public sealed class OperationService(AppDbContext db, ICurrentUserContext user)
         r.PlannedStart = i.PlannedStart; r.PlannedEnd = i.PlannedEnd; r.ActualStart = i.ActualStart; r.ActualEnd = i.ActualEnd;
     }
 
-    private async Task<ApiOperationResult> SaveResult(OperationRecord r, string action, string previous, CancellationToken token, string reason = "", OperationPolicy? policy = null)
+    private async Task<ApiOperationResult> SaveResult(OperationRecord r, string action, string previous, CancellationToken token, string reason = "", OperationPolicy? policy = null,
+        string? correctionSummary = null, string? correctionReason = null)
     {
-        try { await Save(r, action, previous, token, reason, policy); return new(200, new { r.Id, r.RevisionToken }); }
+        try { await Save(r, action, previous, token, reason, policy, correctionSummary, correctionReason); return new(200, new { r.Id, r.RevisionToken }); }
         catch (DbUpdateConcurrencyException) { return new(409, "Record changed. Reload before acting."); }
     }
 
-    private async Task Save(OperationRecord r, string action, string previous, CancellationToken token, string reason = "", OperationPolicy? policy = null)
+    private async Task Save(OperationRecord r, string action, string previous, CancellationToken token, string reason = "", OperationPolicy? policy = null,
+        string? correctionSummary = null, string? correctionReason = null)
     {
         r.RevisionToken = Guid.NewGuid(); r.ModifiedAt = DateTime.UtcNow; r.ModifiedBy = user.UserId;
         db.OperationRevisions.Add(new() { OrganizationId = r.OrganizationId, RecordId = r.Id, RevisionToken = r.RevisionToken, ActorId = user.UserId,
             SnapshotJson = JsonSerializer.Serialize(new { r.Title, r.Description, r.Number, r.Status, r.ValuesJson, r.TemplateVersionId, r.AssetId, r.RequesterId, r.ImplementerId, r.OwnerId, r.ChangeType, r.Risk, r.Priority,
-                r.PlannedStart, r.PlannedEnd, r.ActualStart, r.ActualEnd, r.ClosedAt, r.EmergencyBypassed, r.RetrospectiveReviewed, RelatedResources = r.ResourceLinks.Select(link => new OperationResourceReference(link.Resource, link.ResourceId)), Reason = reason, Policy = policy }) });
+                r.PlannedStart, r.PlannedEnd, r.ActualStart, r.ActualEnd, r.ClosedAt, r.EmergencyBypassed, r.RetrospectiveReviewed,
+                RelatedResources = r.ResourceLinks.Select(link => new OperationResourceReference(link.Resource, link.ResourceId)), Reason = reason, Policy = policy, CorrectionSummary = correctionSummary, CorrectionReason = correctionReason }) });
         db.OperationActivities.Add(new() { OrganizationId = r.OrganizationId, RecordId = r.Id, ActorId = user.UserId, EventType = action, FromStatus = previous, ToStatus = r.Status });
         await db.SaveChangesAsync(token);
     }

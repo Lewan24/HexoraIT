@@ -70,7 +70,7 @@ public static partial class OperationCatalog
         [F("content", "Document content", "Treść dokumentu", type: "multiline") with { MaxLength = 10000 },
             F("evidence", "Evidence references (no secrets)", "Odnośniki do dowodów (bez sekretów)", false, "multiline")], Kind: "Record", Category: "E");
 
-    public static IReadOnlyList<OperationSchema> All { get; } = Examples.Select(s => s.Key == "D02" ? s with { Kind = "Record", ValidationProfile = "RestoreTest" } : s).Concat(Remaining).Select(s => s with { Category = s.Key[..1] }).Append(Basic).OrderBy(s => s.Key, StringComparer.Ordinal).ToArray();
+    public static IReadOnlyList<OperationSchema> All { get; } = Examples.Select(s => s.Key == "D02" ? s with { Kind = "Record", ValidationProfile = "RestoreTest" } : s).Concat(Remaining).Concat(Infrastructure).Select(s => s with { Category = s.Key[..1] }).Append(Basic).OrderBy(s => s.Key, StringComparer.Ordinal).ToArray();
 
     public static bool IsRecord(OperationSchema schema) => schema.Kind == "Record" || schema.Key == "D02";
 

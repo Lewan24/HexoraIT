@@ -21,6 +21,8 @@ public sealed class PostgreSqlArchiveFactAttribute : FactAttribute
     }
 }
 
+// This concurrency scenario uses both process-wide archive slots.
+[Collection("Organization archive")]
 public sealed class PostgreSqlArchiveTests
 {
     [PostgreSqlArchiveFact]
@@ -48,11 +50,23 @@ public sealed class PostgreSqlArchiveTests
             var raced = new Organization { Name = "Raced" };
             await using var setup = new AppDbContext(options, provider);
             await setup.Database.EnsureCreatedAsync();
+            var asset = new Asset { OrganizationId = source.Id, Name = "Printer" };
+            var path = await storage.SaveAsync(new MemoryStream("Guide"u8.ToArray()), "guide.txt", "text/plain");
+            var router = new Asset { OrganizationId = source.Id, Name = "Router" };
+            setup.AddRange(router, new AssetRelation { OrganizationId = source.Id, SourceId = asset.Id, TargetId = router.Id, Kind = "connectsThrough" });
+            setup.AddRange(asset, new StoredFile { OrganizationId = source.Id, Name = "guide.txt", Size = 5,
+                MimeType = "text/plain", BlobPath = path, AssetIds = [asset.Id] });
             setup.AddRange(user, source, target, raced, new Contact { OrganizationId = source.Id, Name = "Archive contact" });
             setup.AddRange(new[] { source, target, raced }.Select(org => new UserOrganization { OrganizationId = org.Id, UserId = user.Id, Role = OrgRole.Owner }));
             await setup.SaveChangesAsync();
             OrganizationArchiveService Service(AppDbContext db) => new(db, new DbCurrentUserContext(db, provider), hasher, cipher, storage,
                 protection, new SecurityAuditLogger(NullLoggerFactory.Instance, new HttpContextAccessor()), NullLogger<OrganizationArchiveService>.Instance);
+            var ledger = new InventoryService(setup, new DbCurrentUserContext(setup, provider));
+            (await ledger.SaveAsync(source.Id, null, new("IT/001", "Printer", null, 123.45m, 1, [new("Room", "B")], [asset.Id]), default)).StatusCode.Should().Be(200);
+            var knowledge = new KnowledgeService(setup, new HexoraITApi.Domain.AppMapper(), new DbCurrentUserContext(setup, provider));
+            var guide = (HexoraITApi.Domain.Dtos.KnowledgeArticleDto)(await knowledge.CreateAsync(source.Id,
+                new("Manual", "", "Check", [], [asset.Id], new("IT", 30, null, [new("Check", "IT")], "Created")))).Value!;
+            (await knowledge.CommandAsync(guide.Id, new("start", guide.ChangeToken), default)).StatusCode.Should().Be(204);
             var exported = await Service(setup).ExportAsync(source.Id, new(password, true, ArchiveTestZip.Password));
             exported.StatusCode.Should().Be(200, "{0}", exported.Value);
             await using var content = ((ArchiveDownload)exported.Value!).Content;
@@ -70,6 +84,27 @@ public sealed class PostgreSqlArchiveTests
                 secondService.ImportAsync(target.Id, Upload(), new(password, review2.ReviewToken, target.Name, true, ArchiveTestZip.Password)));
             results.Select(r => r.StatusCode).Should().BeEquivalentTo([200, 409]);
             (await setup.Contacts.CountAsync(c => c.OrganizationId == target.Id)).Should().Be(1);
+
+            var imported = await setup.Assets.SingleAsync(a => a.OrganizationId == target.Id && a.Name == "Printer");
+            var inventory = new AssetService(setup, new HexoraITApi.Domain.AppMapper(), new DbCurrentUserContext(setup, provider));
+            imported.Criticality = AssetCriticality.High;
+            await setup.SaveChangesAsync();
+            var history = (await inventory.GetHistoryAsync(imported.Id, 1)).Value.Should().BeOfType<HexoraITApi.Domain.Dtos.AssetHistoryPage>().Subject;
+            history.Items.SelectMany(item => item.Changes).Should().Contain(c => c.Field == "Criticality" && c.NewValue == "High");
+            (await inventory.UpdateAsync(imported.Id, new(imported.Name, imported.Type, imported.Status, "", "", "10.1.1.1", [], "", null))).StatusCode.Should().Be(204);
+            var row = await setup.InventoryEntries.SingleAsync(e => e.OrganizationId == target.Id);
+            row.Revisions.Single().AssetIds.Should().Equal(imported.Id);
+            row.AssetIds.Should().Equal(imported.Id);
+            var manual = await setup.KnowledgeArticles.SingleAsync(a => a.OrganizationId == target.Id);
+            manual.RequiresReview.Should().BeTrue();
+            (await setup.Set<KnowledgeRecord>().CountAsync(r => r.ArticleId == manual.Id)).Should().Be(2);
+            var relation = await setup.AssetRelations.SingleAsync(r => r.OrganizationId == target.Id);
+            relation.SourceId.Should().Be(imported.Id);
+            relation.TargetId.Should().Be((await setup.Assets.SingleAsync(a => a.OrganizationId == target.Id && a.Name == "Router")).Id);
+            var browser = new FileExplorerService(setup, new HexoraITApi.Domain.AppMapper(), new DbCurrentUserContext(setup, provider),
+                storage, NullLogger<FileExplorerService>.Instance);
+            var page = await browser.GetFilesAsync(target.Id, null, null, assetId: imported.Id);
+            page.Value.Should().BeOfType<List<HexoraITApi.Domain.Dtos.StoredFileDto>>().Subject.Single().AssetIds.Should().Equal(imported.Id);
 
             // A regular service write does not know about archive locks. It must still prevent an import from merging data.
             var review3 = (ArchivePreview)(await firstService.PreviewAsync(raced.Id, Upload(), archivePassword: ArchiveTestZip.Password)).Value!;

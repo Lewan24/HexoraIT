@@ -1,3 +1,5 @@
+using System.Text.Json;
+using HexoraITApi.Domain.Dtos;
 using System.Text;
 using HexoraITApi.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -41,7 +43,7 @@ internal static class OrganizationActivityCapture
             var (organizationId, resourceId, resource) = target;
             if (organizationId == Guid.Empty) continue;
 
-            // Keep identifiers and explicitly selected labels only. Domain properties,
+            // Keep only selected labels and allowlisted device changes. Secrets,
             // passwords, document contents and personal notes never enter the activity log.
             var nameProperty = entry.Entity switch
             {
@@ -58,12 +60,20 @@ internal static class OrganizationActivityCapture
             };
             var name = nameProperty is null ? null : entry.Property(nameProperty);
             var currentName = Label(entry.State == EntityState.Deleted ? name?.OriginalValue : name?.CurrentValue);
-            foreach (var action in Actions(entry, nameProperty))
+            var changed = entry.State == EntityState.Modified
+                ? entry.Properties.Where(property => property.IsModified &&
+                    !property.Metadata.GetValueComparer().Equals(property.OriginalValue, property.CurrentValue))
+                    .Select(property => property.Metadata.Name).ToHashSet()
+                : [];
+            foreach (var action in Actions(entry, nameProperty, changed))
             {
+                var fields = entry.Entity is Asset ? AssetFields(changed, action) : null;
                 result.Add(new OrganizationActivity
                 {
                     OrganizationId = organizationId, ResourceId = resourceId, Resource = resource, ActorId = actor,
                     OccurredAt = now, Action = action, ResourceName = currentName,
+                    ChangedFields = fields,
+                    AssetChangesJson = AssetChanges(entry, fields),
                     PreviousName = action is "renamed" or "address-updated" ? Label(name?.OriginalValue) : null
                 });
             }
@@ -71,7 +81,42 @@ internal static class OrganizationActivityCapture
         return result;
     }
 
-    private static IEnumerable<string> Actions(EntityEntry entry, string? nameProperty)
+    private static string? AssetChanges(EntityEntry entry, string? fields)
+    {
+        if (string.IsNullOrEmpty(fields)) return null;
+        var changes = new List<AssetFieldChange>();
+        foreach (var field in fields.Split(','))
+        {
+            // Fields without an explicit value policy (including Notes) remain label-only.
+            if (field is not (nameof(Asset.Name) or nameof(Asset.SortIndex) or nameof(Asset.Type) or
+                nameof(Asset.Status) or nameof(Asset.Location) or nameof(Asset.Owner) or nameof(Asset.TechnicalOwner) or
+                nameof(Asset.Criticality) or nameof(Asset.Ip) or nameof(Asset.Serial) or nameof(Asset.Tags) or
+                nameof(Asset.Starred))) continue;
+            var property = entry.Property(field);
+            changes.Add(new(field, Format(property.OriginalValue), Format(property.CurrentValue)));
+        }
+        return changes.Count == 0 ? null : JsonSerializer.Serialize(changes);
+
+        static string? Format(object? value) => value switch
+        {
+            List<string> tags => string.Join(", ", tags),
+            AssetStatus or bool => value.ToString()!.ToLowerInvariant(),
+            _ => value?.ToString()
+        };
+    }
+
+    private static string? AssetFields(HashSet<string> changed, string action)
+    {
+        if (action == "renamed") return nameof(Asset.Name);
+        if (action == "reordered") return nameof(Asset.SortIndex);
+        if (action != "updated") return null;
+        return string.Join(",", changed.Where(name => name is
+            nameof(Asset.Type) or nameof(Asset.Status) or nameof(Asset.Location) or nameof(Asset.Owner) or
+            nameof(Asset.TechnicalOwner) or nameof(Asset.Criticality) or nameof(Asset.Ip) or nameof(Asset.Serial) or
+            nameof(Asset.Tags) or nameof(Asset.Notes) or nameof(Asset.Starred)).Order());
+    }
+
+    private static IEnumerable<string> Actions(EntityEntry entry, string? nameProperty, HashSet<string> changes)
     {
         if (entry.State != EntityState.Modified)
         {
@@ -81,9 +126,6 @@ internal static class OrganizationActivityCapture
             yield break;
         }
 
-        var changes = entry.Properties.Where(property => property.IsModified &&
-            !property.Metadata.GetValueComparer().Equals(property.OriginalValue, property.CurrentValue))
-            .Select(property => property.Metadata.Name).ToHashSet();
         changes.ExceptWith(["xmin", "SyncRevision", "RevisionToken", "ModifiedAt", "ModifiedBy", "UpdatedAt"]);
         if (changes.Remove("IsDeleted") && entry.Entity is Organization organization)
         {

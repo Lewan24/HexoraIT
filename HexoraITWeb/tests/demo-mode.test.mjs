@@ -97,6 +97,23 @@ test("demo user and administrator keep distinct system roles", async () => {
   )
 })
 
+test('demo dashboard layout is scoped to the current user and organization', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const [organization] = await mockApi.request('GET', '/organizations')
+  const path = '/dashboard-layout?organizationId=' + organization.id
+  const adminLayout = { sectionOrder: ['audits', 'statistics'], hiddenSections: ['contacts'], maxItems: 4 }
+  await mockApi.request('PUT', path, JSON.stringify(adminLayout))
+
+  await signIn('demo@hexorait.local', 'DemoUser123!')
+  assert.equal(await mockApi.request('GET', path), null)
+  await mockApi.request('PUT', path, JSON.stringify({ ...adminLayout, hiddenSections: [] }))
+  assert.deepEqual((await mockApi.request('GET', path)).hiddenSections, [])
+
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  assert.deepEqual(await mockApi.request('GET', path), adminLayout)
+})
+
 test('demo vault keeps nested folders, hides trashed passwords and restores the original credential', async () => {
   localStorage.clear()
   await signIn('admin@hexorait.local', 'DemoAdmin123!')
@@ -220,4 +237,145 @@ test('drag status transport preserves task fields and rejects invalid or read-on
   state.memberships.find(x => x.userId === auth.user.id).role = 'ReadOnly'
   localStorage.setItem('hexorait_demo_state_v1', JSON.stringify(state))
   await assert.rejects(mockApi.request('PATCH', path, { status: 'todo' }), error => error.status === 403)
+})
+
+test('file links span folders, reject duplicates and detach without removing the file', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const state = JSON.parse(localStorage.getItem('hexorait_demo_state_v1'))
+  const device = state.resources.assets.find(a => a.organizationId === org).id
+  state.resources.files.push({ id: 'guide', organizationId: org, name: 'guide.txt', folderId: 'manuals' })
+  localStorage.setItem('hexorait_demo_state_v1', JSON.stringify(state))
+  const setLinks = assetIds => mockApi.request('PATCH', '/files/guide/assets', JSON.stringify({ assetIds }))
+  const list = () => mockApi.request('GET', `/files?organizationId=${org}&assetId=${device}`)
+  await assert.rejects(setLinks([device, device]), { status: 400 })
+  await assert.rejects(setLinks(['unknown']), { status: 400 })
+  await setLinks([device])
+  assert.equal((await list())[0].name, 'guide.txt')
+  await assert.rejects(mockApi.request('DELETE', '/assets/' + device), { status: 409 })
+  await setLinks([])
+  assert.deepEqual(await list(), [])
+  assert.equal((await mockApi.request('GET', `/files?organizationId=${org}&folderId=manuals`))[0].id, 'guide')
+})
+
+test('one directed dependency is visible on both devices and can only be removed at its source', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const [vm, host] = await mockApi.request('GET', '/assets?organizationId=' + org)
+  const path = device => `/assets/${device.id}/relations`
+  const create = targetId => mockApi.request('POST', path(vm), JSON.stringify({ targetId, kind: 'runsOn' }))
+  await assert.rejects(create(vm.id), { status: 400 })
+  await assert.rejects(create('unknown'), { status: 400 })
+  const link = await create(host.id)
+  await assert.rejects(create(host.id), { status: 409 })
+  for (const device of [vm, host]) {
+    assert.deepEqual(await mockApi.request('GET', path(device)), [link])
+    await assert.rejects(mockApi.request('DELETE', '/assets/' + device.id), { status: 409 })
+  }
+  await assert.rejects(mockApi.request('DELETE', path(host) + '/' + link.id), { status: 404 })
+  await mockApi.request('DELETE', path(vm) + '/' + link.id)
+  assert.deepEqual(await mockApi.request('GET', path(host)), [])
+})
+
+test('device history includes field names without copying notes and respects device scope', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const [device, other] = await mockApi.request('GET', '/assets?organizationId=' + org)
+  await mockApi.request('PUT', '/assets/' + device.id, JSON.stringify({
+    type: 'VirtualMachine', technicalOwner: 'Virtualization', criticality: 'High', notes: 'SECRET_BODY',
+  }))
+  const history = await mockApi.request('GET', '/assets/' + device.id + '/history?page=1')
+  assert.deepEqual(history.items[0].changedFields, ['Type', 'TechnicalOwner', 'Criticality', 'Notes'])
+  assert.ok(history.items[0].actorName)
+  assert.doesNotMatch(JSON.stringify(history), /SECRET_BODY/)
+  assert.deepEqual(history.items[0].changes.map(c => c.field), ['Type', 'TechnicalOwner', 'Criticality'])
+  for (const location of ['Rack A', 'Rack B']) {
+    await mockApi.request('PUT', '/assets/' + device.id, JSON.stringify({ location }))
+  }
+  const moves = await mockApi.request('GET', '/assets/' + device.id + '/history')
+  assert.deepEqual(moves.items[0].changes, [{ field: 'Location', oldValue: 'Rack A', newValue: 'Rack B' }])
+  assert.equal(moves.items[1].changes[0].oldValue, device.location)
+  const activity = await mockApi.request('GET', '/organizations/' + org + '/activity')
+  assert.doesNotMatch(JSON.stringify(activity), /Rack A|Rack B/)
+  assert.deepEqual((await mockApi.request('GET', '/assets/' + other.id + '/history')).items, [])
+  await assert.rejects(mockApi.request('GET', '/assets/unknown/history'), { status: 404 })
+})
+
+test('inventory types include laptops, virtual machines and retail devices in both languages', async () => {
+  const { ASSET_TYPES } = await import('../src/lib/assetOptions.ts')
+  assert.equal(new Set(ASSET_TYPES).size, ASSET_TYPES.length)
+  for (const type of ['Laptop', 'VirtualMachine', 'CashRegister']) assert.ok(ASSET_TYPES.includes(type))
+  for (const lang of ['en', 'pl']) {
+    const labels = JSON.parse(await readFile(new URL('../src/i18n/' + lang + '.json', import.meta.url), 'utf8'))
+    for (const type of ASSET_TYPES) assert.ok(labels[type], lang + ' ' + type)
+  }
+})
+
+test('demo review cycle, device flag, publication and reports keep the correct article version', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const settings = { owner: 'Team', nextReview: '2026-02-01', reviewDays: 90, reason: 'First', draft: true,
+    steps: [{ instruction: 'Step A', responsible: 'Pat' }] }
+  const created = await mockApi.request('POST', '/knowledge?organizationId=' + org,
+    JSON.stringify({ title: 'Test', category: '', content: 'Old', tags: [], assetIds: ['a1'], settings }))
+  const url = '/knowledge/' + created.id
+  const get = () => mockApi.request('GET', url)
+  const history = () => mockApi.request('GET', url + '/history?page=1')
+  const command = async (action, extra) => mockApi.request('POST', url + '/actions', JSON.stringify({ action, changeToken: (await get()).changeToken, ...extra }))
+  assert.equal(created.state, 'draft')
+  await command('submit')
+  await command('publish')
+  await command('start')
+  const run = (await history())[0]
+  await mockApi.request('PUT', '/assets/a1', JSON.stringify({ ip: '10.20.0.22' }))
+  assert.equal((await get()).requiresReview, true)
+  assert.equal((await get()).nextReview, settings.nextReview)
+  await command('verify')
+  const verified = await get()
+  assert.equal(verified.requiresReview, false)
+  assert.equal(verified.nextReview, new Date(Date.parse(verified.verifiedAt) + 90 * 86400000).toISOString().slice(0, 10))
+  await mockApi.request('PUT', url, JSON.stringify({ content: 'Changed', settings: { ...settings, changeToken: verified.changeToken, steps: [] } }))
+  await command('confirm', { recordId: run.id, step: 0 })
+  const report = (await history()).find(r => r.kind === 'run')
+  assert.equal(report.snapshot.content, 'Old')
+  assert.equal(report.confirmations.length, 1)
+  await assert.rejects(command('confirm', { recordId: run.id, step: 0 }), { status: 409 })
+  await command('restore', { recordId: (await history()).at(-1).id, reason: 'Undo' })
+  assert.equal((await get()).content, 'Old')
+})
+
+test('inventory links stay unique and old values survive editing', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const path = '/inventory?organizationId=' + org
+  const row = { name: 'Server', number: 'IT/1', receivedOn: null, unitValue: 20, quantity: 1, assetIds: ['a1'], fields: [{ label: 'Site', value: 'A' }] }
+  const id = await mockApi.request('POST', path, JSON.stringify(row))
+  await assert.rejects(mockApi.request('POST', path, JSON.stringify({ ...row, number: 'IT/2' })), { status: 409 })
+  await assert.rejects(mockApi.request('POST', path, JSON.stringify({ ...row, number: 'it/1', assetIds: [] })), { status: 409 })
+  await mockApi.request('PUT', '/inventory/' + id + '?organizationId=' + org, JSON.stringify({ ...row, version: 1, fields: [{ label: 'Site', value: 'B' }] }))
+  const history = await mockApi.request('GET', '/inventory/' + id + '/history')
+  assert.deepEqual(history.map(e => e.fields[0].value), ['B', 'A'])
+  await assert.rejects(mockApi.request('DELETE', '/assets/a1'), { status: 409 })
+  await assert.rejects(mockApi.request('DELETE', '/inventory/' + id + '?version=2'), { status: 409 })
+})
+
+test('bulk trash rejects a stale selection without partial changes and never returns secrets', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const url = '/passwords?organizationId=' + org
+  const trash = '/passwords/trash?organizationId=' + org
+  const other = await mockApi.request('POST', url, JSON.stringify({ name: 'Another', password: 'SECRET_VALUE' }))
+  await assert.rejects(mockApi.request('POST', trash, JSON.stringify([other.id, 'missing'])), { status: 404 })
+  assert.equal((await mockApi.request('GET', url)).length, 2)
+  await mockApi.request('POST', trash, JSON.stringify([other.id, 'p1']))
+  assert.equal((await mockApi.request('GET', url)).length, 0)
+  const removed = await mockApi.request('GET', trash)
+  assert.equal(removed.length, 2)
+  assert.doesNotMatch(JSON.stringify(removed), /SECRET_VALUE/)
 })

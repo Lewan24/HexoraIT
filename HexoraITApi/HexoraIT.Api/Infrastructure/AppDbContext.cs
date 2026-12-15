@@ -31,6 +31,18 @@ public static class JsonValueConverters
 
 public static class PropertyBuilderExtensions
 {
+    public static void HasJsonRecords<T>(this Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<List<T>> builder)
+        where T : class
+    {
+        builder.HasConversion(
+            v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+            v => JsonSerializer.Deserialize<List<T>>(v, (JsonSerializerOptions?)null)!,
+            new ValueComparer<List<T>>(
+                (a, b) => (a ?? new()).SequenceEqual(b ?? new()),
+                v => v.Aggregate(0, (h, item) => HashCode.Combine(h, item)), v => v.ToList()))
+            .HasColumnType("jsonb");
+    }
+
     public static void HasJsonStringList(this Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<List<string>> builder)
     {
         builder.HasConversion(JsonValueConverters.StringList, JsonValueConverters.StringListComparer)
@@ -129,6 +141,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<OrganizationAuditUpdate> OrganizationAuditUpdates => Set<OrganizationAuditUpdate>();
     public DbSet<OrganizationAuditAttachment> OrganizationAuditAttachments => Set<OrganizationAuditAttachment>();
     public DbSet<Organization> Organizations => Set<Organization>();
+    public DbSet<AssetRelation> AssetRelations => Set<AssetRelation>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<PasswordEntry> Passwords => Set<PasswordEntry>();
     public DbSet<PasswordFolder> PasswordFolders => Set<PasswordFolder>();
@@ -139,6 +152,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<Contract> Contracts => Set<Contract>();
     public DbSet<Plan> Plans => Set<Plan>();
     public DbSet<Incident> Incidents => Set<Incident>();
+    public DbSet<InventoryEntry> InventoryEntries => Set<InventoryEntry>();
     public DbSet<KnowledgeArticle> KnowledgeArticles => Set<KnowledgeArticle>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<WorkTask> Tasks => Set<WorkTask>();
@@ -329,6 +343,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
             e.Property(a => a.Action).HasMaxLength(32);
             e.Property(a => a.Resource).HasMaxLength(64);
             e.Property(a => a.ResourceName).HasMaxLength(260);
+            e.Property(a => a.ChangedFields).HasMaxLength(256);
+            e.HasIndex(a => new { a.OrganizationId, a.ResourceId, a.OccurredAt });
             e.Property(a => a.PreviousName).HasMaxLength(260);
             e.HasOne<Organization>().WithMany().HasForeignKey(a => a.OrganizationId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(a => new { a.OrganizationId, a.OccurredAt, a.Id });
@@ -408,9 +424,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
 
         b.Entity<Asset>(e =>
         {
+            e.Property(a => a.TechnicalOwner).HasMaxLength(200);
             e.Property(a => a.Name).HasMaxLength(200).IsRequired();
             e.Property(a => a.Tags).HasJsonStringList();
             e.HasIndex(a => new { a.OrganizationId, a.Name });
+        });
+
+        b.Entity<AssetRelation>(e =>
+        {
+            e.Property(r => r.Kind).HasMaxLength(32);
+            e.HasIndex(r => new { r.SourceId, r.TargetId, r.Kind }).IsUnique();
+            e.HasOne<Asset>().WithMany().HasForeignKey(r => new { r.SourceId, r.OrganizationId })
+                .HasPrincipalKey(a => new { a.Id, a.OrganizationId }).OnDelete(DeleteBehavior.NoAction);
+            e.HasOne<Asset>().WithMany().HasForeignKey(r => new { r.TargetId, r.OrganizationId })
+                .HasPrincipalKey(a => new { a.Id, a.OrganizationId }).OnDelete(DeleteBehavior.NoAction);
+            e.ToTable(t => t.HasCheckConstraint("CK_AssetRelations_Distinct", "\"SourceId\" <> \"TargetId\""));
+            e.HasQueryFilter(r => Assets.Any(a => a.Id == r.SourceId && a.OrganizationId == r.OrganizationId)
+                && Assets.Any(a => a.Id == r.TargetId && a.OrganizationId == r.OrganizationId));
         });
 
         b.Entity<PasswordEntry>(e =>
@@ -472,10 +502,47 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
         {
             e.Property(i => i.Tags).HasJsonStringList();
             e.Property(i => i.AffectedSystems).HasJsonStringList();
+            e.Property(i => i.AssetIds).HasJsonGuidList();
+        });
+
+        b.Entity<InventoryEntry>(e =>
+        {
+            e.Property(x => x.Number).HasMaxLength(100);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.UnitValue).HasPrecision(12, 2);
+            e.HasIndex(x => new { x.OrganizationId, x.NumberKey }).IsUnique();
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.Property(x => x.AssetIds).HasJsonGuidList();
+            e.Property(x => x.Fields).HasJsonRecords();
+            e.Property(x => x.Revisions).HasJsonRecords();
+        });
+
+        b.Entity<KnowledgeRecord>(e =>
+        {
+            e.HasOne<KnowledgeArticle>().WithMany().HasForeignKey(r => r.ArticleId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(r => new { r.ArticleId, r.At });
+            e.Property(r => r.CompletedSteps).IsConcurrencyToken();
+            e.HasQueryFilter(r => KnowledgeArticles.Any(a => a.Id == r.ArticleId));
         });
 
         b.Entity<KnowledgeArticle>(e =>
         {
+            e.Property(a => a.ChangeToken).IsConcurrencyToken();
+            e.Property(a => a.Steps).HasJsonRecords();
+            // Publication is checked wherever articles are queried, including exports and links.
+            e.HasQueryFilter("Publication", a => a.State == "published" || UserOrganizations.Any(m =>
+                m.OrganizationId == a.OrganizationId && m.UserId == CurrentUserId && (
+                m.User.SystemRole == SystemRole.Client
+                    ? ClientPermissions.Any(p => p.OrganizationId == a.OrganizationId && p.UserId == m.UserId &&
+                        p.Resource == "knowledge" && p.CanWrite && (p.ResourceId == a.Id ||
+                        (p.ResourceId == Guid.Empty && !ClientPermissions.Any(x => x.OrganizationId == a.OrganizationId &&
+                            x.UserId == m.UserId && x.Resource == "knowledge" && x.ResourceId == a.Id))))
+                    : m.CustomRoleId == null ? m.Role >= OrgRole.Member :
+                        RolePermissions.Any(p => p.RoleId == m.CustomRoleId && p.Resource == "knowledge" && p.CanWrite &&
+                            (p.ResourceId == a.Id || (p.ResourceId == Guid.Empty && !RolePermissions.Any(x =>
+                                x.RoleId == m.CustomRoleId && x.Resource == "knowledge" && x.ResourceId == a.Id)))))));
+
+            e.Property(a => a.AssetIds).HasJsonGuidList();
             e.Property(a => a.Tags).HasJsonStringList();
         });
 
@@ -487,6 +554,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
         b.Entity<WorkTask>(e =>
         {
             e.Property(t => t.Tags).HasJsonStringList();
+            e.Property(t => t.AssetIds).HasJsonGuidList();
             e.HasOne(t => t.Project)
                 .WithMany(p => p.Tasks)
                 .HasForeignKey(t => t.ProjectId)
@@ -583,6 +651,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
 
         b.Entity<StoredFile>(e =>
         {
+            e.Property(f => f.AssetIds).HasJsonGuidList();
             e.Property(f => f.BlobPath).IsConcurrencyToken();
             e.Property(f => f.Name).HasMaxLength(260).IsRequired();
             e.HasOne<FileFolder>()

@@ -3,6 +3,7 @@ using HexoraITApi.Application;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
 
 namespace HexoraIT.Tests.Application;
 
@@ -11,6 +12,114 @@ public sealed class AssetServiceTests : IDisposable
     private readonly TestFixture _fixture = new();
 
     private AssetService Service() => new(_fixture.Db, _fixture.Mapper, _fixture.UserContext);
+
+    [Theory]
+    [InlineData(AssetType.VirtualMachine)]
+    [InlineData(AssetType.Laptop)]
+    [InlineData(AssetType.CashRegister)]
+    public async Task HistoryShowsSafeFieldNamesAndLegacyEditsRetainResponsibility(AssetType type)
+    {
+        var (actor, org) = _fixture.SeedUserWithOrg();
+        var service = Service();
+        var input = Asset("Test") with { Type = type, Owner = "Office", TechnicalOwner = "IT", Criticality = AssetCriticality.High };
+        var created = (await service.CreateAsync(org.Id, input)).Value.Should().BeOfType<AssetDto>().Subject;
+        created.Type.Should().Be(type);
+        var edit = new UpdateAssetDto("Test", type, AssetStatus.Maintenance, "", "Office", "", [], "SECRET_BODY", null);
+        (await service.UpdateAsync(created.Id, edit)).StatusCode.Should().Be(204);
+        var saved = (await service.GetByIdAsync(created.Id)).Value.Should().BeOfType<AssetDto>().Subject;
+        saved.Owner.Should().Be("Office");
+        saved.TechnicalOwner.Should().Be("IT");
+        saved.Criticality.Should().Be(AssetCriticality.High);
+        _fixture.Db.OrganizationActivities.Add(new OrganizationActivity { Resource = "Asset", ResourceId = created.Id,
+            OrganizationId = org.Id, ActorId = actor.Id, Action = "expired", OccurredAt = DateTime.UtcNow.AddDays(-10) });
+        await _fixture.Db.SaveChangesAsync();
+        var history = (await service.GetHistoryAsync(created.Id, 1)).Value.Should().BeOfType<AssetHistoryPage>().Subject;
+        history.Items.Select(i => i.Action).Should().Equal("updated", "created");
+        history.Items.First().ChangedFields.Should().BeEquivalentTo("Status", "Notes");
+        history.Items.First().ActorName.Should().Be(actor.DisplayName);
+        System.Text.Json.JsonSerializer.Serialize(history).Should().NotContain("SECRET_BODY");
+        (await service.GetHistoryAsync(created.Id, 0)).StatusCode.Should().Be(400);
+        (await service.GetHistoryAsync(Guid.NewGuid(), 1)).StatusCode.Should().Be(404);
+    }
+
+    [Fact]
+    public async Task HistoryKeepsEachMoveAndSeparatesRenamesFromEdits()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var service = Service();
+        var device = (AssetDto)(await service.CreateAsync(org.Id, Asset("PC") with { Location = "A" })).Value!;
+        var edit = new UpdateAssetDto("Laptop", device.Type, device.Status, "B", "", "", ["IT"], "PRIVATE", "123");
+        (await service.UpdateAsync(device.Id, edit)).StatusCode.Should().Be(204);
+        (await service.UpdateAsync(device.Id, edit with { Location = "", Serial = null })).StatusCode.Should().Be(204);
+        _fixture.Db.ChangeTracker.Clear();
+        var history = (AssetHistoryPage)(await service.GetHistoryAsync(device.Id, 1)).Value!;
+        var changes = history.Items.SelectMany(i => i.Changes).ToList();
+        changes.Should().Contain(new AssetFieldChange("Location", "A", "B"));
+        changes.Should().Contain(new AssetFieldChange("Location", "B", ""));
+        changes.Should().Contain(new AssetFieldChange("Tags", "", "IT"));
+        changes.Should().Contain(new AssetFieldChange("Serial", "123", null));
+        history.Items.Single(i => i.Action == "renamed").Changes.Should().Equal(new AssetFieldChange("Name", "PC", "Laptop"));
+        changes.Should().NotContain(c => c.Field == "Notes");
+        _fixture.Db.OrganizationActivities.ToList().Should().NotContain(a => a.AssetChangesJson != null && a.AssetChangesJson.Contains("PRIVATE"));
+    }
+
+    [Fact]
+    public async Task DirectedRelationAppearsAtBothEndsAndBlocksDeletionUntilDetached()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var source = new Asset { OrganizationId = org.Id, Name = "VM" };
+        var target = new Asset { OrganizationId = org.Id, Name = "Host" };
+        var other = new Organization { Name = "Other" };
+        var foreign = new Asset { OrganizationId = other.Id, Name = "Host" };
+        _fixture.Db.AddRange(source, target, foreign, other);
+        await _fixture.Db.SaveChangesAsync();
+        var service = Service();
+        (await service.AddRelationAsync(source.Id, new(source.Id, "runsOn"))).StatusCode.Should().Be(400);
+        (await service.AddRelationAsync(source.Id, new(foreign.Id, "runsOn"))).StatusCode.Should().Be(400);
+        (await service.AddRelationAsync(source.Id, new(target.Id, "invalid"))).StatusCode.Should().Be(400);
+        var created = await service.AddRelationAsync(source.Id, new(target.Id, "runsOn"));
+        var link = created.Value.Should().BeOfType<AssetRelationDto>().Subject;
+        (await service.AddRelationAsync(source.Id, new(target.Id, "runsOn"))).StatusCode.Should().Be(409);
+        target.Name = "Renamed";
+        await _fixture.Db.SaveChangesAsync();
+        foreach (var id in new[] { source.Id, target.Id })
+        {
+            (await service.GetRelationsAsync(id)).Value.Should().BeOfType<List<AssetRelationDto>>().Subject.Should().Equal(link);
+            (await service.DeleteAsync(id)).StatusCode.Should().Be(409);
+        }
+        (await service.RemoveRelationAsync(target.Id, link.Id)).StatusCode.Should().Be(404);
+        (await service.RemoveRelationAsync(source.Id, link.Id)).StatusCode.Should().Be(204);
+        (await service.GetRelationsAsync(target.Id)).Value.Should().BeOfType<List<AssetRelationDto>>().Subject.Should().BeEmpty();
+        (await service.DeleteAsync(target.Id)).StatusCode.Should().Be(204);
+    }
+
+    [Fact]
+    public async Task RelationsRequireReadOnBothDevicesAndWriteOnSource()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var writable = new Asset { OrganizationId = org.Id, Name = "Writable" };
+        var readOnly = new Asset { OrganizationId = org.Id, Name = "Read only" };
+        var hidden = new Asset { OrganizationId = org.Id, Name = "Hidden" };
+        var link = new AssetRelation { OrganizationId = org.Id, SourceId = writable.Id, TargetId = hidden.Id, Kind = "dependsOn" };
+        var role = new OrganizationRole
+        {
+            OrganizationId = org.Id, Name = "Custom",
+            Permissions = [
+                new() { Resource = "assets", ResourceId = writable.Id, CanRead = true, CanWrite = true },
+                new() { Resource = "assets", ResourceId = readOnly.Id, CanRead = true }
+            ]
+        };
+        _fixture.Db.AddRange(writable, readOnly, hidden, link, role);
+        (await _fixture.Db.UserOrganizations.SingleAsync()).CustomRoleId = role.Id;
+        await _fixture.Db.SaveChangesAsync();
+        var service = Service();
+        (await service.GetRelationsAsync(writable.Id)).Value.Should().BeOfType<List<AssetRelationDto>>().Subject.Should().BeEmpty();
+        (await service.GetRelationsAsync(hidden.Id)).StatusCode.Should().Be(404);
+        (await service.RemoveRelationAsync(writable.Id, link.Id)).StatusCode.Should().Be(404);
+        (await service.AddRelationAsync(writable.Id, new(hidden.Id, "runsOn"))).StatusCode.Should().Be(400);
+        (await service.AddRelationAsync(readOnly.Id, new(writable.Id, "runsOn"))).StatusCode.Should().Be(403);
+        (await service.AddRelationAsync(writable.Id, new(readOnly.Id, "dependsOn"))).StatusCode.Should().Be(201);
+    }
 
     [Fact]
     public async Task Create_ThenGetAll_ReturnsTheAsset()
