@@ -22,17 +22,18 @@ function suggestions(type: AssetType) {
 }
 
 interface AssetFormProps {
+  defaultLocation?: string
   initial?: Asset
   onSave: (data: Omit<Asset, 'id' | 'updatedAt'>) => Promise<void>
   onClose: () => void
 }
 
-export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) {
+export default function AssetForm({ initial, defaultLocation, onSave, onClose }: AssetFormProps) {
   useLocale()
   const { currentOrg } = useApp()
   const { places, failed } = useLocations(currentOrg?.id)
   const legacy = !initial?.locationId && initial?.location
-  const [choice, setChoice] = useState(initial?.locationId ?? (legacy ? 'legacy' : ''))
+  const [choice, setChoice] = useState(initial?.locationId ?? defaultLocation ?? (legacy ? 'legacy' : ''))
   const [form, setForm] = useState({
     name: initial?.name ?? '',
     type: initial?.type ?? 'Server' as AssetType,

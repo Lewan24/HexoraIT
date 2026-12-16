@@ -98,6 +98,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     private List<OrganizationActivity> CaptureOrganizationActivity()
     {
         ProtectOperationHistory();
+        foreach (var entry in ChangeTracker.Entries<WorkTask>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+        {
+            var task = entry.Entity;
+            if (task.Status != WorkTaskStatus.Todo || !string.IsNullOrWhiteSpace(task.Assignee))
+                task.ClientEditLocked = true;
+        }
         if (CurrentUserId is not { } actor || actor == Guid.Empty) return [];
         var activity = OrganizationActivityCapture.Collect(ChangeTracker, actor);
         OrganizationActivities.AddRange(activity);
@@ -158,6 +164,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<InventoryEntry> InventoryEntries => Set<InventoryEntry>();
     public DbSet<KnowledgeArticle> KnowledgeArticles => Set<KnowledgeArticle>();
     public DbSet<Project> Projects => Set<Project>();
+    public DbSet<TaskPhoto> TaskPhotos => Set<TaskPhoto>();
     public DbSet<WorkTask> Tasks => Set<WorkTask>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<WarrantyItem> WarrantyItems => Set<WarrantyItem>();
@@ -603,8 +610,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
             e.Property(p => p.Name).HasMaxLength(200).IsRequired();
         });
         
+        b.Entity<TaskPhoto>(e =>
+        {
+            e.HasKey(p => new { p.TaskId, p.Id });
+            e.HasOne<WorkTask>().WithMany().HasForeignKey(p => p.TaskId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<WorkTask>(e =>
         {
+            e.Property(t => t.PhotoIds).HasJsonGuidList();
+            e.Property(t => t.ClientEditLocked).IsConcurrencyToken();
             e.Property(t => t.Tags).HasJsonStringList();
             e.Property(t => t.AssetIds).HasJsonGuidList();
             e.HasOne(t => t.Project)

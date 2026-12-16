@@ -28,8 +28,9 @@ To, co widzisz i możesz zmieniać, zależy od uprawnień w wybranej organizacji
 3. Sprawdź nazwę aktualnej organizacji w lewym panelu. Kliknij ją, aby wybrać inną dostępną organizację.
 4. Wybierz zakładkę z menu po lewej stronie. Na małym ekranie rozwiń menu przyciskiem w nagłówku.
 5. Skorzystaj z wyszukiwarki w górnym pasku, aby znaleźć dostępne dane. Wpisz co najmniej dwa znaki.
-6. Otwórz **Menu ustawień** ikoną zębatki w górnym pasku. Znajdziesz tam **Ustawienia**, a zależnie od roli również **Dostosuj organizację**, **Dokumentację PDF organizacji** i **Panel administratora**.
-7. **Instrukcję obsługi** otworzysz ikoną książki w górnym pasku. Na małym ekranie jest w bocznym menu.
+6. Na dole menu znajdziesz **Ustawienia** i, jeśli masz odpowiednią rolę, **Panel administratora**. Przycisk **Ustawienia organizacji** na górnym pasku otwiera dostosowanie organizacji i dokumentację PDF.
+7. **Instrukcję obsługi** otworzysz przyciskiem na górnym pasku.
+8. W **Ulubionych** domyślnie znajdziesz dostępne dla Ciebie opcje z listy **Zadania, Operacje i zmiany IT, Zasoby, Hasła, Pliki**. Kliknij gwiazdkę obok pozycji, aby dodać lub usunąć skrót. Przycisk **Zarządzaj ulubionymi** pozwala je wyłączyć, ponownie włączyć albo przywrócić domyślną kolejność. Wybór jest zapisywany dla konta w tej przeglądarce.
 
 W **Ustawienia → Wygląd** zmienisz język i motyw. W **Ustawienia → Profil** możesz zmienić swoją nazwę, a w **Ustawienia → Bezpieczeństwo** — hasło, podając obecne i nowe hasło. Nowe hasło musi mieć co najmniej 15 znaków. Przycisk wylogowania znajduje się przy danych użytkownika i w górnym pasku.
 
@@ -212,17 +213,19 @@ W **Hasła** otwórz kafelek. W szczegółach przy loginie i haśle znajdują si
 
 ### Osobna ścieżka dla klienta
 
-Konto **Klient** jest przypisane do jednej organizacji. Po zalogowaniu otwiera **Zgłoś problem** i ma dostęp do osobistych ustawień konta. Dodatkowe moduły dokumentacji pojawią się po udostępnieniu ich przez opiekuna.
+Konto **Klient** jest przypisane do jednej organizacji. Po zalogowaniu otwiera **Moje zgłoszenia** i ma dostęp do osobistych ustawień konta. Dodatkowe moduły dokumentacji pojawią się po udostępnieniu ich przez opiekuna.
 
 Aby zgłosić problem:
 
-1. Otwórz **Zgłoś problem**.
+1. Na stronie **Moje zgłoszenia** wybierz **Zgłoś problem**.
 2. Wpisz tytuł, np. `Brak wydruku w księgowości`.
 3. Opisz problem, urządzenie i okoliczności wystąpienia.
 4. Wybierz priorytet i kliknij **Wyślij zgłoszenie**.
 5. Poczekaj na komunikat potwierdzający wysłanie.
 
-Zgłoszenie trafia do **Zadań** organizacji jako nowe zadanie do wykonania, początkowo bez przypisanej osoby. Klient nie zarządza zadaniami; opiekun może udostępnić mu ich odczyt. Formularz zgłoszenia jest dostępny także bez dostępu do modułu Zadania.
+Zgłoszenie trafia do **Zadań** organizacji. W **Moich zgłoszeniach** widzisz własne zgłoszenia także bez dostępu do modułu Zadania. Kliknij tytuł, aby zobaczyć szczegóły. Przycisk **Edytuj zgłoszenie** pozwala zmienić tytuł, opis i priorytet do chwili przypisania osoby, rozpoczęcia pracy lub zakończenia zadania. Późniejsze cofnięcie statusu nie odblokuje edycji.
+
+Jeśli opiekun udostępnił wizytówkę, kliknij numer telefonu lub adres e-mail, aby skontaktować się z zespołem wsparcia.
 
 ## 2. Administrator systemu — zarządzanie kontami
 
@@ -383,6 +386,8 @@ Adres e-mail nie może już należeć do istniejącego konta. Formularz tworzy n
 2. Kliknij **Uprawnienia klienta**.
 3. Zaznacz odczyt/zapis wybranych modułów albo dodaj reguły pojedynczych elementów — tak jak przy roli własnej.
 4. Kliknij **Zapisz rolę**. Tak podpisany przycisk zapisuje tutaj indywidualne uprawnienia wskazanego klienta.
+
+Przy tworzeniu konta zaznacz **Pokaż wizytówkę w panelu klienta**. Wybierz opiekuna z organizacji i wpisz firmę lub zespół wsparcia oraz telefon. Sprawdź podpowiedziany adres e-mail i opcjonalnie dodaj logo. Później w **Klientach** kliknij **Wizytówka** przy odpowiednim koncie, aby zmienić kontakt lub wyłączyć jego wyświetlanie.
 
 Domyślnie klient nie ma dostępu do dokumentacji. Jego uprawnienia ustawia się indywidualnie, bez przypisywania zwykłej roli własnej. **Zgłoś problem** i osobiste ustawienia są dostępne niezależnie od tych uprawnień. Klient nie otrzyma pulpitu ani ustawień organizacji, a do zadań można nadać wyłącznie odczyt.
 

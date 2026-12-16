@@ -2915,6 +2915,23 @@ namespace HexoraITApi.Migrations
                     b.ToTable("Subnets");
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.TaskPhoto", b =>
+                {
+                    b.Property<Guid>("TaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("TaskId", "Id");
+
+                    b.ToTable("TaskPhotos");
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2978,6 +2995,9 @@ namespace HexoraITApi.Migrations
 
                     b.Property<int>("Role")
                         .HasColumnType("integer");
+
+                    b.Property<string>("SupportCardJson")
+                        .HasColumnType("text");
 
                     b.HasKey("UserId", "OrganizationId");
 
@@ -3086,6 +3106,10 @@ namespace HexoraITApi.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("ClientEditLocked")
+                        .IsConcurrencyToken()
+                        .HasColumnType("boolean");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -3104,6 +3128,10 @@ namespace HexoraITApi.Migrations
 
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("PhotoIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
 
                     b.Property<int>("Priority")
                         .HasColumnType("integer");
@@ -3733,6 +3761,15 @@ namespace HexoraITApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.TaskPhoto", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.WorkTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.UserOrganization", b =>

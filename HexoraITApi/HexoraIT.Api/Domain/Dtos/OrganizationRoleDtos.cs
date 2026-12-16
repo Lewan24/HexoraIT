@@ -15,6 +15,6 @@ public record OrganizationAccessDto(string RoleName, bool CanManageRoles, List<P
 public record CreateClientDto(
     [Required, EmailAddress, StringLength(256)] string Email,
     [Required, StringLength(200)] string DisplayName,
-    [Required, StringLength(200, MinimumLength = 15)] string Password);
+    [Required, StringLength(200, MinimumLength = 15)] string Password, SupportCardDto? SupportCard = null);
 public record ClientSummaryDto(Guid Id, string Email, string DisplayName);
 public record CopyRoleDto([Required, CollectionCount(100)] List<Guid> OrganizationIds, bool Overwrite = false);

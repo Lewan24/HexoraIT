@@ -42,7 +42,7 @@ public sealed class SecurityPipelineTests
 
     [Theory]
     [InlineData("/api/projects", 5)]
-    [InlineData("/api/tasks", 6)]
+    [InlineData("/api/tasks", 7)]
     [InlineData("/api/subnets", 10)]
     public void ProjectTaskAndSubnetMinimalApis_AuthorizeEveryOperation(string routePrefix, int expectedCount)
     {
@@ -239,7 +239,7 @@ public sealed class SecurityPipelineTests
                 !endpoint.RoutePattern.RawText.Contains("/clients") && !endpoint.RoutePattern.RawText.Contains("/role-resources") &&
                 !endpoint.RoutePattern.RawText.EndsWith("/role", StringComparison.Ordinal))
             .ToList();
-        endpoints.Should().HaveCount(68);
+        endpoints.Should().HaveCount(70);
         endpoints.Should().AllSatisfy(endpoint => endpoint.Metadata.GetMetadata<IAuthorizeData>().Should().NotBeNull());
     }
 
@@ -255,7 +255,7 @@ public sealed class SecurityPipelineTests
                  route.Contains("/role-resources/", StringComparison.Ordinal) || route.Contains("/clients", StringComparison.Ordinal) ||
                  route.EndsWith("/role", StringComparison.Ordinal)))
             .ToList();
-        endpoints.Should().HaveCount(12);
+        endpoints.Should().HaveCount(14);
         endpoints.Should().AllSatisfy(endpoint => endpoint.Metadata.GetMetadata<IAuthorizeData>().Should().NotBeNull());
     }
 
@@ -581,6 +581,7 @@ public sealed class SecurityPipelineTests
         (await client.PatchAsJsonAsync(sheet, new CountAction(3, "close"))).StatusCode.Should().Be(HttpStatusCode.OK);
         var closed = (await client.GetFromJsonAsync<CountSheet>(sheet))!;
         closed.ClosedAt.Should().NotBeNull();
+        closed.ClosedEarly.Should().BeTrue();
         closed.Rows.Single().SeenAt.Should().BeNull();
     }
 

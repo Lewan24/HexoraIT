@@ -187,8 +187,17 @@ public class KnowledgeArticle : BaseEntity, IAssetLinks
     public bool Starred { get; set; }
 }
 
+public sealed class TaskPhoto
+{
+    public Guid TaskId { get; set; }
+    public Guid Id { get; set; }
+    public byte[] Content { get; set; } = [];
+}
+
 public class WorkTask : BaseEntity, IAssetLinks
 {
+    public List<Guid> PhotoIds { get; set; } = [];
+    public bool ClientEditLocked { get; set; }
     public List<Guid> AssetIds { get; set; } = [];
     public Guid? CreatedByUserId { get; set; }
     public string? CreatedByName { get; set; }

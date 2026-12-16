@@ -441,6 +441,7 @@ test('service renewal preserves price history and has its own PDF selection', as
   assert.deepEqual(saved.renewals.map(r => [r.oldCost, r.newCost]), [[120, 145]])
   const docs = '/organizations/' + org + '/documentation/'
   const { sections } = await mockApi.request('GET', docs + 'options')
+  assert.ok(!sections.some(section => section.key === 'diagram'))
   for (const key of ['locations', 'inventory', 'services', 'stocktakes'])
     assert.equal(sections.filter(s => s.key === key).length, 1)
   assert.ok((await mockApi.request('GET', docs + 'items/services')).some(s => s.id === created.id))

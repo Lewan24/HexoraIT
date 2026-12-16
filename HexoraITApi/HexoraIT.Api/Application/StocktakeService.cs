@@ -7,7 +7,7 @@ namespace HexoraITApi.Application;
 public record StartCount(Guid[] AssetIds);
 public record CountAction(int Version, string Action, Guid? AssetId = null, Guid? FoundId = null);
 public record CountHeader(Guid Id, DateTime StartedAt, DateTime? ClosedAt);
-public record CountSheet(Guid Id, DateTime StartedAt, DateTime? ClosedAt, int Version, List<StocktakeRow> Rows);
+public record CountSheet(Guid Id, DateTime StartedAt, DateTime? ClosedAt, int Version, List<StocktakeRow> Rows, bool ClosedEarly);
 
 public sealed class StocktakeService(AppDbContext db, ICurrentUserContext user)
 {
@@ -30,7 +30,8 @@ public sealed class StocktakeService(AppDbContext db, ICurrentUserContext user)
         var visible = (await db.Assets.Where(a => a.OrganizationId == sheet.OrganizationId && ids.Contains(a.Id))
             .Select(a => a.Id).ToListAsync(token)).ToHashSet();
         return new(200, new CountSheet(sheet.Id, sheet.StartedAt, sheet.ClosedAt, sheet.Version,
-            sheet.Rows.Where(r => visible.Contains(r.AssetId)).ToList()));
+            sheet.Rows.Where(r => visible.Contains(r.AssetId)).ToList(),
+            sheet.ClosedAt != null && sheet.Rows.Any(r => r.Expected && r.SeenAt == null)));
     }
 
     public async Task<ApiOperationResult> GetAsync(Guid org, Guid id, CancellationToken token)

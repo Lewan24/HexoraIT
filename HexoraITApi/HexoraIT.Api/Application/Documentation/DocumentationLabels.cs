@@ -93,7 +93,7 @@ public static class DocumentationLabels
         ["Prepared by"] = "Przygotował(a)", ["Recipient"] = "Odbiorca", ["Sections"] = "Sekcje", ["Records"] = "Liczba wpisów",
         ["Assets"] = "Zasoby", ["assets"] = "Zasoby", ["networks"] = "Sieci i adresacja IP", ["passwords"] = "Konta i hasła", ["licenses"] = "Licencje",
         ["contacts"] = "Kontakty", ["contracts"] = "Umowy", ["knowledge"] = "Baza wiedzy", ["warranty"] = "Gwarancje",
-        ["files"] = "Wykaz plików", ["diagram"] = "Diagram — urządzenia i połączenia", ["groups"] = "Grupy", ["projects"] = "Projekty",
+        ["files"] = "Wykaz plików", ["groups"] = "Grupy", ["projects"] = "Projekty",
         ["plans"] = "Plany", ["incidents"] = "Incydenty", ["tasks"] = "Zadania", ["private-notes"] = "Moje prywatne notatki",
         ["Runs on"] = "Działa na", ["Hosts"] = "Hostuje", ["Depends on"] = "Zależy od", ["Required by"] = "Wymagany przez",
         ["Connects through"] = "Łączy się przez", ["Provides connectivity for"] = "Zapewnia połączenie dla",
@@ -150,7 +150,7 @@ public static class DocumentationLabels
         "operations" => "IT Operations & Changes",
         "assets" => "Assets", "networks" => "Networks and IP addressing", "passwords" => "Accounts and passwords", "licenses" => "Licenses",
         "contacts" => "Contacts", "contracts" => "Contracts", "knowledge" => "Knowledge base", "warranty" => "Warranties", "files" => "File inventory",
-        "diagram" => "Diagram — devices and connections", "groups" => "Groups", "projects" => "Projects", "plans" => "Plans", "incidents" => "Incidents",
+        "groups" => "Groups", "projects" => "Projects", "plans" => "Plans", "incidents" => "Incidents",
         "tasks" => "Tasks", "private-notes" => "My private notes", _ => key
     };
 }

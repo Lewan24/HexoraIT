@@ -17,6 +17,15 @@ public sealed class DocumentationTests : IDisposable
     private DocumentationService Service() => new(fixture.Db, fixture.UserContext, fixture.Cipher, renderer);
 
     [Fact]
+    public async Task ObsoleteDiagramIsNotOfferedOrAcceptedForExport()
+    {
+        var (_, org) = fixture.SeedUserWithOrg();
+        var options = (DocumentationOptionsDto)(await Service().GetOptionsAsync(org.Id)).Value!;
+        options.Sections.Should().NotContain(section => section.Key == "diagram");
+        (await Service().GenerateAsync(org.Id, new([new("diagram")]))).StatusCode.Should().Be(400);
+    }
+
+    [Fact]
     public async Task BasicAndAdvancedSavedDocumentsAreSelectableAndIncludedWithCurrentValuesInOrganizationPdf()
     {
         var (_, org) = fixture.SeedUserWithOrg();

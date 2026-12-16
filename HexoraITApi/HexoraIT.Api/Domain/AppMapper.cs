@@ -135,10 +135,14 @@ public sealed partial class AppMapper
     public partial WorkTaskDto ToDto(WorkTask source);
     public partial IQueryable<WorkTaskDto> Project(IQueryable<WorkTask> query);
     [MapperIgnoreTarget(nameof(WorkTask.AssetIds))]
+    [MapperIgnoreTarget(nameof(WorkTask.PhotoIds))]
     [MapperIgnoreSource(nameof(CreateWorkTaskDto.AssetIds))]
+    [MapperIgnoreSource(nameof(CreateWorkTaskDto.PhotoChanges))]
     public partial WorkTask Create(CreateWorkTaskDto source);
     [MapperIgnoreTarget(nameof(WorkTask.AssetIds))]
+    [MapperIgnoreTarget(nameof(WorkTask.PhotoIds))]
     [MapperIgnoreSource(nameof(UpdateWorkTaskDto.AssetIds))]
+    [MapperIgnoreSource(nameof(UpdateWorkTaskDto.PhotoChanges))]
     public partial void Update(UpdateWorkTaskDto source, WorkTask target);
 
     public partial GroupDto ToDto(Group source);

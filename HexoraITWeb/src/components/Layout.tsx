@@ -1,7 +1,8 @@
+import ClientContact from './ClientContact'
 import { tr, useLocale } from '../i18n'
 import { useState, useEffect, useRef } from 'react'
 import {
-  LayoutDashboard, Server, KeyRound, BookOpen,
+  Star, SlidersHorizontal, LayoutDashboard, Server, KeyRound, BookOpen,
   Network, CreditCard, Settings, ChevronLeft, ChevronRight,
   Search, Bell, LogOut, ChevronDown, X, Plus, Check, Building2, Menu,
   Users, FileSignature, Lightbulb, AlertTriangle, CheckSquare,
@@ -26,48 +27,49 @@ type NavSection = { label: string; items: { id: View; label: string; icon: React
 
 const NAV_SECTIONS: NavSection[] = [
   {
-    label: 'Infrastructure',
+    label: 'Operations',
     items: [
       { id: 'dashboard', label: 'Dashboard',  icon: <LayoutDashboard size={18} /> },
-      { id: 'assets',    label: 'Assets',     icon: <Server size={18} /> },
-      { id: 'inventory', label: 'Inventory ledger', icon: <BookOpenText size={18} /> },
-      { id: 'networks',  label: 'Networks',   icon: <Network size={18} /> },
-      { id: 'licenses',  label: 'Licenses',   icon: <CreditCard size={18} /> },
-      { id: 'files', label: 'Files', icon: <FolderOpen size={18} /> },
+      { id: 'tasks',     label: 'Tasks',      icon: <CheckSquare size={18} /> },
+      { id: 'incidents', label: 'Incidents',  icon: <AlertTriangle size={18} /> },
+      { id: 'operations', label: 'IT Operations & Changes', icon: <FileText size={18} /> },
+      { id: 'plans',     label: 'Plans',      icon: <Lightbulb size={18} /> },
     ],
   },
   {
-    label: 'Security',
+    label: 'Asset management',
     items: [
+      { id: 'assets',    label: 'Assets',     icon: <Server size={18} /> },
+      { id: 'stocktake', label: 'Stocktake', icon: <ClipboardCheck size={18} /> },
+      { id: 'inventory', label: 'Inventory ledger', icon: <BookOpenText size={18} /> },
+      { id: 'warranty', label: 'Warranty',    icon: <ShieldCheck size={18} /> },
+      { id: 'groups',   label: 'Groups',      icon: <Layers size={18} /> },
+    ],
+  },
+  {
+    label: 'Infrastructure',
+    items: [
+      { id: 'networks',  label: 'Networks',   icon: <Network size={18} /> },
+      { id: 'diagram',  label: 'Network projects', icon: <FileCode size={18} /> },
       { id: 'passwords', label: 'Passwords', icon: <KeyRound size={18} /> },
     ],
   },
   {
-    label: 'Operations',
+    label: 'Agreements and services',
     items: [
-      { id: 'operations', label: 'IT Operations & Changes', icon: <FileText size={18} /> },
-      { id: 'tasks',     label: 'Tasks',      icon: <CheckSquare size={18} /> },
-      { id: 'plans',     label: 'Plans',      icon: <Lightbulb size={18} /> },
-      { id: 'incidents', label: 'Incidents',  icon: <AlertTriangle size={18} /> },
       { id: 'contracts', label: 'Contracts',  icon: <FileSignature size={18} /> },
-    ],
-  },
-  {
-    label: 'Assets & Infra',
-    items: [
-      { id: 'warranty', label: 'Warranty',    icon: <ShieldCheck size={18} /> },
-      { id: 'groups',   label: 'Groups',      icon: <Layers size={18} /> },
-      { id: 'diagram',  label: 'Network projects', icon: <FileCode size={18} /> },
+      { id: 'licenses',  label: 'Licenses',   icon: <CreditCard size={18} /> },
+      { id: 'contacts',  label: 'Contacts',       icon: <Users size={18} /> },
     ],
   },
   {
     label: 'Knowledge',
     items: [
       { id: 'knowledge', label: 'Knowledge Base', icon: <BookOpen size={18} /> },
+      { id: 'files', label: 'Files', icon: <FolderOpen size={18} /> },
       { id: 'private-notes', label: 'Private notes', icon: <BookOpen size={18} /> },
-      { id: 'contacts',  label: 'Contacts',       icon: <Users size={18} /> },
     ],
-  }
+  },
 ]
 
 function NavigationSection({ label, compact, children }: {
@@ -86,10 +88,10 @@ interface Props {
   children: React.ReactNode
 }
 
-// ─── New Org Modal ────────────────────────────────────────────────────────────
+type NavItem = NavSection['items'][number]
 
 function Sidebar({
-  currentView, navigate, onLogout, collapsed, onToggleCollapse, isMobile, onClose,
+  currentView, navigate, onLogout, collapsed, onToggleCollapse, isMobile, onClose, favorites, setFavorites,
 }: {
   currentView: View
   navigate: NavigateWorkspace
@@ -97,11 +99,14 @@ function Sidebar({
   collapsed: boolean
   onToggleCollapse: () => void
   isMobile: boolean
+  favorites: FavoriteSettings
+  setFavorites: (value: FavoriteSettings) => void
   onClose?: () => void
 }) {
   useLocale()
-  const { orgs, currentOrg, switchOrg, licenses, toast, canRead, hiddenModules } = useApp()
+  const { orgs, currentOrg, switchOrg, licenses, toast, canRead, canWrite, hiddenModules } = useApp()
   const { user } = useAuth()
+  const openActions = useContextActions()
   const compact = collapsed && !isMobile
   const [orgOpen, setOrgOpen] = useState(false)
   const orgTriggerRef = useRef<HTMLButtonElement>(null)
@@ -127,21 +132,64 @@ function Sidebar({
     onClose?.()
   }
 
+  const footer: NavItem[] = [{ id: 'settings', label: 'Settings', icon: <Settings size={18}/> }]
+  if (user?.systemRole === 'Admin') footer.push({ id: 'adminpanel', label: 'Admin Panel', icon: <ShieldCheck size={18}/> })
+
+  function menuRow(item: NavItem, canPin = true) {
+    const pinned = favorites.ids.includes(item.id)
+    const label = tr(item.label)
+    const starLabel = tr(pinned ? 'Remove from favorites' : 'Add to favorites') + ' · ' + label
+    return <div key={item.id} className="group flex items-center gap-0.5">
+      <button onClick={() => handleNav(item.id)} title={label} aria-label={label}
+        className={'sidebar-link min-w-0 flex-1' + (compact ? ' is-compact' : '')}
+        aria-current={currentView === item.id || (currentView === 'asset-detail' && item.id === 'assets') ? 'page' : undefined}>
+        {item.icon}
+        {!compact && <span className="min-w-0 flex-1">{label}</span>}
+        {!compact && item.id === 'licenses' && expiring > 0 && <span className="sidebar-badge">{expiring}</span>}
+      </button>
+      {canPin && !favorites.disabled && !compact && <button type="button" aria-label={starLabel} title={starLabel} aria-pressed={pinned}
+        onClick={() => setFavorites({ disabled: false, ids: pinned ? favorites.ids.filter(id => id !== item.id) : [...favorites.ids, item.id] })}
+        className="grid size-10 shrink-0 place-items-center rounded-lg text-ink-muted hover:bg-navy-700 hover:text-amber-400 aria-pressed:text-amber-400 motion-safe:transition motion-safe:active:scale-90 md:size-8">
+        <Star size={15} fill={pinned ? 'currentColor' : 'none'} aria-hidden="true"/>
+      </button>}
+    </div>
+  }
+  const bottomLinks = <div className="shrink-0 border-t border-edge-subtle px-2 py-1">
+    {footer.map(item => menuRow(item, false))}
+  </div>
+
   if (!currentOrg || currentOrg.isArchived || currentView === 'home') {
     const showLabels = !collapsed || isMobile
     const globalLinks: { view: View; label: string; icon: React.ReactNode }[] = [
       ...(user?.systemRole === 'Client' ? [] : [{ view: 'home' as View, label: 'Organization hub', icon: <Building2 size={17} /> }]),
       ...(currentOrg && !currentOrg.isArchived ? [{ view: (user?.systemRole === 'Client' ? 'reports' : 'dashboard') as View, label: 'Return to organization', icon: <LayoutDashboard size={17} /> }] : []),
-      ...(isMobile ? [{ view: 'help' as const, label: 'User guide', icon: <BookOpenText size={17} /> }] : []),
     ]
     return <div className="flex h-full flex-col bg-navy-900">
       <button onClick={() => handleNav(user?.systemRole === 'Client' ? 'reports' : 'home')} aria-label="HexoraIT" className={`flex items-center gap-3 py-5 ${showLabels ? 'px-5' : 'justify-center'}`}><img src={logoHex} alt="" className="h-9 w-9 shrink-0 object-contain" />{showLabels && <span className="text-xl font-semibold tracking-tight text-ink-primary">Hexora<span className="text-blue-400">IT</span></span>}</button>
       {showLabels && <p className="border-y border-edge-subtle px-5 py-4 text-xs font-medium text-ink-secondary">{tr('Your workspace')}</p>}
       <nav className="flex-1 space-y-1 overflow-y-auto p-2">{globalLinks.map(link => <button key={link.view} aria-current={currentView === link.view ? 'page' : undefined} title={tr(link.label)} onClick={() => handleNav(link.view)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] ${currentView === link.view ? 'bg-blue-500/10 text-ink-link font-semibold' : 'text-ink-secondary hover:bg-navy-700'} ${!showLabels ? 'justify-center' : ''}`}><span className="shrink-0">{link.icon}</span>{showLabels && <span className="truncate">{tr(link.label)}</span>}</button>)}</nav>
+      {bottomLinks}
       <button onClick={onLogout} title={tr('Sign out')} className={`flex items-center gap-3 border-t border-edge-subtle px-5 py-4 text-sm text-ink-muted hover:text-red-400 ${!showLabels ? 'justify-center px-0' : ''}`}><LogOut size={16} />{showLabels && tr('Sign out')}</button>
       {!isMobile && <button onClick={onToggleCollapse} title={tr(collapsed ? 'Expand' : 'Collapse')} aria-label={tr(collapsed ? 'Expand' : 'Collapse')} className="flex justify-center border-t border-edge-subtle p-3 text-ink-muted hover:text-ink-primary">{collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}</button>}
     </div>
   }
+
+  const sections = NAV_SECTIONS.map(section => ({ ...section, items: section.items.filter(({ id }) => {
+    if (id === 'stocktake') return !hiddenModules.includes('assets') && canRead('assets') && canWrite('assets')
+    if (hiddenModules.includes(id) || (id === 'private-notes' && currentOrg.isTemporary)) return false
+    if (id === 'diagram') return canRead('files')
+    return (user?.systemRole !== 'Client' && id !== 'operations') || canRead(id)
+  }) })).filter(section => section.items.length)
+  if (user?.systemRole === 'Client') sections.unshift({ label: 'Support', items: [
+    { id: 'reports', label: 'My reports', icon: <AlertTriangle size={18}/> },
+  ] })
+  if (canRead('audit-history', MODULE_ID)) sections.push({ label: 'Audits', items: [
+    { id: 'audits', label: 'Audit workspaces', icon: <ClipboardList size={18}/> },
+    { id: 'audit-studio', label: 'Conduct an audit', icon: <ClipboardCheck size={18}/> },
+  ] })
+  const available = sections.flatMap(section => section.items)
+  const shortcuts = favorites.disabled ? [] : favorites.ids.flatMap(id => available.filter(item => item.id === id))
+
 
   return (
     <div className="flex flex-col h-full bg-navy-900">
@@ -194,38 +242,23 @@ function Sidebar({
       )}
 
       <nav aria-label={tr('Main navigation')} className={`sidebar-nav flex-1 min-h-0 overflow-y-auto overflow-x-hidden ${compact ? 'is-compact' : ''}`}>
-        {user?.systemRole === 'Client' && <button className="sidebar-link" aria-label={tr('Report a problem')}
-          aria-current={currentView === 'reports' ? 'page' : undefined} onClick={() => handleNav('reports')}>
-          <AlertTriangle size={18} />{!compact && <span>{tr('Report a problem')}</span>}
-        </button>}
-        {NAV_SECTIONS.map(section => ({ ...section, items: section.items.filter(item => !(item.id === 'private-notes' && currentOrg.isTemporary) && !hiddenModules.includes(item.id) && (item.id !== 'operations' || canRead('operations')) && (item.id === 'diagram' ? canRead('files') : user?.systemRole !== 'Client' || canRead(item.id))) })).filter(section => section.items.length > 0).map(section => (
-          <NavigationSection key={section.label} label={section.label} compact={compact}>
-            {section.items.map(item => <button key={item.id} onClick={() => handleNav(item.id)}
-              title={tr(item.label)} aria-label={tr(item.label)} className="sidebar-link"
-              aria-current={currentView === item.id || (currentView === 'asset-detail' && item.id === 'assets') ? 'page' : undefined}>
-              {item.icon}{!compact && <><span className="flex-1">{tr(item.label)}</span>
-                {item.id === 'licenses' && expiring > 0 && <span className="sidebar-badge">{expiring}</span>}</>}
-            </button>)}
-          </NavigationSection>
-        ))}
-        {canRead('audit-history', MODULE_ID) && <NavigationSection label="Audits" compact={compact}>
-          {([{ id: 'audits', label: 'Audit workspaces', icon: <ClipboardList size={18} /> },
-            { id: 'audit-studio', label: 'Conduct an audit', icon: <ClipboardCheck size={18} /> }] as const).map(item => (
-            <button key={item.id} className="sidebar-link" onClick={() => handleNav(item.id)}
-              title={tr(item.label)} aria-label={tr(item.label)} aria-current={currentView === item.id ? 'page' : undefined}>
-              {item.icon}{!compact && <span>{tr(item.label)}</span>}
-            </button>))}
-        </NavigationSection>}
+        {!compact && <div className="flex items-center justify-between pl-2.5">
+          {favorites.disabled ? <span className="text-xs text-ink-muted">{tr('Manage favorites')}</span> :
+            <h2 className="flex items-center gap-2 text-xs font-semibold text-ink-secondary"><Star size={13} className="text-amber-400"/>{tr('Favorites')}</h2>}
+          <button className="rounded-lg p-2 text-ink-muted hover:bg-navy-700 hover:text-ink-primary" aria-haspopup="menu"
+            title={tr('Manage favorites')} aria-label={tr('Manage favorites')} onClick={e => openActions(e, [
+              { label: tr(favorites.disabled ? 'Enable favorites' : 'Disable favorites'), run: () => setFavorites({ ...favorites, disabled: !favorites.disabled }) },
+              { label: tr('Reset favorites'), run: () => setFavorites(defaultFavorites) },
+            ])}><SlidersHorizontal size={15}/></button>
+        </div>}
+        {!!shortcuts.length && <section aria-label={tr('Favorites')} className="sidebar-section">
+          <div className="sidebar-section-inner">{shortcuts.map(item => menuRow(item))}</div>
+        </section>}
+        {sections.map(section => <NavigationSection key={section.label} label={section.label} compact={compact}>
+          {section.items.map(item => menuRow(item))}
+        </NavigationSection>)}
       </nav>
-
-      {isMobile && <div className="border-t border-edge-subtle p-2 flex-shrink-0">
-        <button onClick={() => handleNav('help')} title={tr('User guide')} aria-label={tr('User guide')}
-          aria-current={currentView === 'help' ? 'page' : undefined}
-          className={`w-full flex items-center gap-2.5 rounded-lg px-2 py-2.5 text-[13px] transition-colors ${collapsed && !isMobile ? 'justify-center' : ''} ${currentView === 'help' ? 'bg-blue-500/10 text-ink-primary' : 'text-ink-secondary hover:bg-navy-700 hover:text-ink-primary'}`}>
-          <BookOpenText size={18} className="flex-shrink-0" />
-          {(!collapsed || isMobile) && <span>{tr('User guide')}</span>}
-        </button>
-      </div>}
+      {bottomLinks}
 
       {/* User footer */}
       {(!collapsed || isMobile) && (
@@ -306,6 +339,18 @@ function Sidebar({
 }
 
 // ─── Layout ───────────────────────────────────────────────────────────────────
+type FavoriteSettings = { ids: View[]; disabled: boolean }
+const defaultFavorites: FavoriteSettings = { ids: ['tasks', 'operations', 'assets', 'passwords', 'files'], disabled: false }
+
+function readFavorites(key: string): FavoriteSettings {
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
+    const ids = Array.isArray(saved) ? saved : saved?.ids
+    if (Array.isArray(ids)) return { ids: [...new Set<View>(ids)], disabled: saved.disabled === true }
+  } catch { /* Storage may be disabled. */ }
+  return defaultFavorites
+}
+
 export default function Layout({ currentView, navigate, onLogout, children }: Props) {
   useLocale()
   const { user } = useAuth()
@@ -389,19 +434,23 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
     }
   }
 
+  const favoriteKey = 'hexorait:favorite-views:' + user?.id
+  const [stored, setStored] = useState(() => ({ key: favoriteKey, value: readFavorites(favoriteKey) }))
+  const favorites = stored.key === favoriteKey ? stored.value : readFavorites(favoriteKey)
+  function setFavorites(value: FavoriteSettings) {
+    setStored({ key: favoriteKey, value })
+    try { localStorage.setItem(favoriteKey, JSON.stringify(value)) } catch { /* Session only. */ }
+  }
   const sidebarProps = {
+    favorites, setFavorites,
     currentView, navigate, onLogout,
     collapsed, onToggleCollapse: () => setCollapsed(v => !v),
     isMobile: false,
   }
   const organizationActions = currentOrg && !currentOrg.isArchived && canManageOrganization(currentOrg)
   const settingsActions = [
-    ...(organizationActions ? [
-      { label: tr('Customize organization'), run: () => navigate('organization-customization') },
-      { label: tr('Organization documentation PDF'), run: () => navigate('organization-documentation') },
-    ] : []),
-    { label: tr('Settings'), run: () => navigate('settings') },
-    ...(user?.systemRole === 'Admin' ? [{ label: tr('Admin Panel'), run: () => navigate('adminpanel') }] : []),
+    { label: tr('Customize organization'), run: () => navigate('organization-customization') },
+    { label: tr('Organization documentation PDF'), run: () => navigate('organization-documentation') },
   ]
 
   return (
@@ -435,7 +484,7 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
 
         {/* Topbar */}
-        <header className="workspace-header h-16 border-b border-edge-subtle bg-navy-900 flex items-center px-3 sm:px-4 gap-2 sm:gap-3 flex-shrink-0">
+        <header className="workspace-header min-h-16 flex-wrap py-2 lg:flex-nowrap border-b border-edge-subtle bg-navy-900 flex items-center px-3 sm:px-4 gap-2 sm:gap-3 flex-shrink-0">
 
           {/* Hamburger */}
           <button aria-label={tr("Open menu")} onClick={() => setMobileOpen(true)}
@@ -443,25 +492,15 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
             <Menu size={18} />
           </button>
 
-          {/* Org badge */}
-          {currentOrg && !currentOrg.isArchived && currentView !== 'home' && (
-            <div className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-navy-800 border border-edge-subtle flex-shrink-0">
-              <div className="w-4 h-4 rounded flex items-center justify-center text-[9px] font-bold text-white"
-                style={{ backgroundColor: currentOrg.color }}>{currentOrg.initials}</div>
-              <span className="text-xs text-ink-secondary font-medium hidden lg:block">{currentOrg.name}</span>
-              <Building2 size={11} className="text-ink-muted" />
-            </div>
-          )}
-
           {/* Search */}
-          {currentView !== 'home' && <button onClick={openSearch}
+          {currentView !== 'home' && <button aria-label={tr("Search assets, docs…")} onClick={openSearch}
             className="flex items-center gap-2 flex-1 min-w-0 max-w-sm px-3 py-1.5 rounded-lg bg-navy-700 border border-edge-default hover:border-edge-strong text-ink-muted transition-colors">
             <Search size={13} className="flex-shrink-0" />
-            <span className="text-xs truncate hidden sm:block">{tr("Search assets, docs…")}</span>
+            <span className="text-xs truncate">{tr("Search assets, docs…")}</span>
             <span className="ml-auto text-[10px] font-mono bg-navy-600 text-ink-muted px-1.5 py-0.5 rounded border border-edge-default hidden md:block flex-shrink-0">{tr("⌘K")}</span>
           </button>}
 
-          <div className="flex-1" />
+          <div className="ml-auto" />
 
           {/* Bell */}
           {currentView !== 'home' && <div className="relative">
@@ -494,16 +533,17 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
             )}
           </div>}
 
-          <button type="button" onClick={() => navigate('help')}
-            aria-label={tr('User guide')} title={tr('User guide')} aria-current={currentView === 'help' ? 'page' : undefined}
-            className="hidden size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-navy-700 hover:text-ink-primary md:flex">
-            <BookOpenText size={17} aria-hidden="true" />
-          </button>
-          <button type="button" aria-label={tr('Settings menu')} title={tr('Settings menu')} aria-haspopup="menu"
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-navy-700 hover:text-ink-primary"
-            onClick={event => { setNotifOpen(false); openActions(event, settingsActions) }}>
-            <Settings size={17} aria-hidden="true" />
-          </button>
+          <div className="order-last flex w-full items-center gap-2 lg:order-none lg:w-auto lg:shrink-0">
+            <button type="button" onClick={() => navigate('help')} aria-current={currentView === 'help' ? 'page' : undefined}
+              className="flex min-h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-edge-default bg-navy-800 px-2 py-1 text-xs font-medium text-ink-primary hover:bg-navy-700 lg:flex-none">
+              <BookOpenText size={17} className="shrink-0 text-ink-link"/>{tr('User guide')}
+            </button>
+            {organizationActions && <button type="button" aria-haspopup="menu"
+              className="flex min-h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-2 py-1 text-xs font-medium text-ink-link hover:bg-blue-500/20 lg:flex-none"
+              onClick={event => { setNotifOpen(false); openActions(event, settingsActions) }}>
+              <Building2 size={17} className="shrink-0"/>{tr('Organization settings')}<ChevronDown size={14} className="shrink-0"/>
+            </button>}
+          </div>
 
           {/* Theme toggle */}
           <button
@@ -522,6 +562,8 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
           </button>
         </header>
 
+        {user?.systemRole === 'Client' && currentOrg && !currentOrg.isArchived &&
+          <ClientContact key={currentOrg.id} org={currentOrg.id}/>}
         <main ref={mainRef} className="workspace-main flex-1 overflow-y-auto">
           <div className="workspace-page">
             {currentOrg && ['assets', 'inventory', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'files', 'private-notes'].includes(currentView) && (

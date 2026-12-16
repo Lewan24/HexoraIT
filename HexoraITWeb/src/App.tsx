@@ -20,6 +20,7 @@ const OrganizationHub = lazy(() => import('./components/OrganizationHub'))
 const OrganizationCustomization = lazy(() => import('./components/OrganizationCustomization'))
 const Dashboard = lazy(() => import('./components/Dashboard'))
 const InventoryLedger = lazy(() => import('./components/InventoryLedger'))
+const StocktakePage = lazy(() => import('./components/StocktakePage'))
 const AssetInventory = lazy(() => import('./components/AssetInventory'))
 const AssetDetails = lazy(() => import('./components/AssetDetails'))
 const PasswordVault = lazy(() => import('./components/PasswordVault'))
@@ -122,6 +123,7 @@ function AuthenticatedApp() {
       case 'help': return <UserGuide />
       case 'reports': return <ClientReports />
       case 'dashboard':    return <Dashboard navigate={navigate} />
+      case 'stocktake': return <StocktakePage onBack={() => navigate('assets')} />
       case 'assets':       return <AssetInventory navigate={navigate} />
       case 'asset-detail': return <AssetDetails key={url.searchParams.get('item')} assetId={url.searchParams.get('item')} navigate={navigate} />
       case 'passwords':    return <PasswordVault />
@@ -147,7 +149,7 @@ function AuthenticatedApp() {
   })()
 
   return (
-    <AppProvider loadOrganizationData={['dashboard', 'inventory', 'assets', 'asset-detail', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'operations'].includes(view)}>
+    <AppProvider loadOrganizationData={['dashboard', 'inventory', 'assets', 'stocktake', 'asset-detail', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'operations'].includes(view)}>
       {/* Keep Studio mounted on return so pending local saves can finish. */}
       {auditOpened && <div hidden={!inAudit}>
         <Suspense fallback={(

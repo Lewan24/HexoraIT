@@ -29,6 +29,8 @@ public class UserOrganization
     public Guid OrganizationId { get; set; }
     public Organization Organization { get; set; } = null!;
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? SupportCardJson { get; set; }
     public OrgRole Role { get; set; } = OrgRole.Member;
     public Guid? CustomRoleId { get; set; }
     public OrganizationRole? CustomRole { get; set; }

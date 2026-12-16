@@ -667,7 +667,8 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
 
   const updateTask = useCallback(async (t: Task) => {
     await guarded(() => tasksApi.update(t.id, t), 'Failed to update task')
-    setData(d => ({ ...d, tasks: d.tasks.map(x => x.id === t.id ? t : x) }))
+    const saved = { ...t, photoChanges: undefined }
+    setData(d => ({ ...d, tasks: d.tasks.map(x => x.id === t.id ? saved : x) }))
     toast(tr("Task \"{{value1}}\" updated", { value1: t.title }))
   }, [guarded, toast])
 

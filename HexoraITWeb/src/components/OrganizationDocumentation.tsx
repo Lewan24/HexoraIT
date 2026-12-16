@@ -5,6 +5,14 @@ import { useApp } from '../context/useApp'
 import { documentationApi, type DocumentationOptions, type DocumentationSection } from '../api/documentation'
 
 const inputClass = 'w-full rounded-lg border border-edge-default bg-navy-700 px-3 py-2 text-sm text-ink-primary outline-none focus:border-blue-500'
+const groups = [
+  { title: 'Asset management', keys: ['assets', 'locations', 'inventory', 'stocktakes', 'warranty', 'groups'] },
+  { title: 'Infrastructure', keys: ['networks', 'services', 'licenses'] },
+  { title: 'Agreements and contacts', keys: ['contracts', 'contacts'] },
+  { title: 'Operations', keys: ['operations', 'projects', 'plans', 'tasks', 'incidents'] },
+  { title: 'Knowledge', keys: ['knowledge', 'files'] },
+  { title: 'Restricted data', keys: ['passwords', 'private-notes'] },
+]
 const sectionLabels: Record<string, string> = {
   operations: 'IT Operations & Changes', 'private-notes': 'My private notes', files: 'File inventory',
   locations: 'Locations', services: 'Domains and external services', stocktakes: 'My closed stocktakes', contracts: 'Agreements',
@@ -39,8 +47,9 @@ function DocumentationEditor({ orgId, orgName }: { orgId: string; orgName: strin
     let cancelled = false
     documentationApi.options(orgId).then(options => {
       if (cancelled) return
-      setSections(options.sections)
-      setSelection(Object.fromEntries(options.sections.filter(section => section.defaultSelected).map(section => [section.key, null])))
+      const available = options.sections.filter(s => s.key !== 'diagram' && s.count > 0)
+      setSections(available)
+      setSelection(Object.fromEntries(available.filter(section => section.defaultSelected).map(section => [section.key, null])))
       setError('')
     }).catch(error => { if (!cancelled) setError(error instanceof Error ? error.message : tr('Failed to load report options')) })
       .finally(() => { if (!cancelled) setLoading(false) })
@@ -54,7 +63,7 @@ function DocumentationEditor({ orgId, orgName }: { orgId: string; orgName: strin
   })
   const generate = async () => {
     if (!approved || busy || !count) return
-    const request: DocumentationOptions = { title, recipient, language, ...flags, includeSecrets: sensitive,
+    const request: DocumentationOptions = { title, recipient, language, ...flags, includeKnowledgeContent: flags.includeKnowledgeContent && Object.hasOwn(selection, 'knowledge'), includeSecrets: sensitive,
       confirmSensitiveData: approved && sensitive, sections: selected.map(section => ({ key: section.key, itemIds: selection[section.key] ?? null })) }
     setBusy(true); setError(''); controller.current = new AbortController()
     try {
@@ -67,13 +76,36 @@ function DocumentationEditor({ orgId, orgName }: { orgId: string; orgName: strin
     finally { setBusy(false) }
   }
   if (loading) return <div className="flex justify-center p-12"><Loader2 size={22} className="animate-spin text-ink-muted" /></div>
+  if (!sections.length && !error) return <p className="p-6 text-ink-secondary">{tr('No records found.')}</p>
   if (!sections.length) return <div role="alert" className="p-6 text-red-400">{error}<button onClick={() => setLoadVersion(value => value + 1)} className="ml-3 text-blue-400">{tr('Retry')}</button></div>
   return <div className="space-y-5">
     <header className="flex items-start gap-3"><span className="rounded-xl bg-blue-500/10 p-3 text-blue-400"><FileText size={24} /></span><div><h1 className="workspace-title text-ink-primary">{tr('Documentation PDF')}</h1><p className="mt-1 text-sm text-ink-muted">{orgName}</p><p className="mt-2 text-xs text-ink-muted">{tr('Select the sections and records to share, review the scope, then download the PDF.')}</p></div></header>
     <div className="flex items-center gap-3 text-xs text-ink-muted"><span className={!review ? 'text-blue-400' : ''}>1. {tr('Select data')}</span><ChevronRight size={13} /><span className={review ? 'text-blue-400' : ''}>2. {tr('Review and generate')}</span></div>
     {!review ? <div className="grid gap-5 lg:grid-cols-[1fr_300px]">
       <section className="space-y-3"><h2 className="text-sm font-semibold text-ink-primary">{tr('Report sections')}</h2>
-        {sections.map(section => {
+        {groups.map(group => {
+          const members = sections.filter(s => group.keys.includes(s.key))
+          if (!members.length) return null
+          const enabledCount = members.filter(s => Object.hasOwn(selection, s.key)).length
+          const all = enabledCount === members.length
+          return <div key={group.title} className="flex items-start gap-3 rounded-xl border border-edge-default bg-navy-800 p-4">
+            <input type="checkbox" className="mt-1 accent-blue-500" aria-label={tr(group.title)} checked={all}
+              ref={node => { if (node) node.indeterminate = enabledCount > 0 && !all }}
+              onChange={() => setSelection(previous => {
+                const next = { ...previous }
+                for (const member of members) {
+                  if (all) delete next[member.key]
+                  else if (!Object.hasOwn(next, member.key)) next[member.key] = null
+                }
+                return next
+              })}/>
+            <details className="min-w-0 flex-1">
+              <summary className="cursor-pointer text-sm font-medium text-ink-primary">
+                {tr(group.title)} <span className="ml-1 text-xs tabular-nums text-ink-link">{enabledCount}/{members.length}</span>
+                <span className="mt-1 block text-xs font-normal text-ink-muted">{members.map(s => sectionTitle(s.key)).join(' · ')}</span>
+              </summary>
+              <div className="mt-3 space-y-2">
+              {members.map(section => {
           const enabled = Object.hasOwn(selection, section.key)
           return <div key={section.key} className={`rounded-xl border p-4 ${enabled ? 'border-blue-500/30 bg-blue-500/5' : 'border-edge-subtle bg-navy-800'}`}>
             <div className="flex flex-wrap items-center justify-between gap-3"><label className="flex cursor-pointer items-center gap-3 text-sm text-ink-primary"><input type="checkbox" checked={enabled} onChange={() => toggle(section.key)} className="accent-blue-500" /><span className="capitalize">{sectionTitle(section.key)}</span><span className="text-xs text-ink-muted">{section.count}</span></label>
@@ -81,6 +113,10 @@ function DocumentationEditor({ orgId, orgName }: { orgId: string; orgName: strin
             {enabled && <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-ink-muted"><span>{selection[section.key] === null ? tr('All records in this section') : tr('Selected records: {{count}}', { count: selection[section.key]?.length ?? 0 })}</span>{selection[section.key] !== null && <button onClick={() => setSelection(previous => ({ ...previous, [section.key]: null }))} className="text-blue-400">{tr('Include all')}</button>}</div>}
             {section.key === 'operations' && <p className="mt-2 text-xs text-ink-muted">{tr('Includes saved basic and advanced records, including drafts with their status. Save edits before generating.')}</p>}
             {section.key === 'private-notes' && <p className="mt-2 text-xs text-ink-muted">{tr('Only your own private notes are available. Other members’ notes are never exported.')}</p>}
+          </div>
+              })}
+              </div>
+            </details>
           </div>
         })}
       </section>
@@ -90,8 +126,8 @@ function DocumentationEditor({ orgId, orgName }: { orgId: string; orgName: strin
         <label className="block space-y-1.5 text-xs text-ink-muted">{tr('PDF language')}<select value={language} onChange={event => setLanguage(event.target.value as 'pl' | 'en')} className={inputClass}><option value="pl">Polski</option><option value="en">English</option></select></label>
       </section>
       <section className="space-y-3 rounded-xl border border-edge-subtle bg-navy-800 p-4"><h2 className="text-sm font-semibold text-ink-primary">{tr('Included fields')}</h2>
-        {([['includeKnowledgeContent', 'Article contents'], ['includeOrganizationDescription', 'Organization description'], ['includeNotes', 'Notes and contact descriptions'], ['includeFinancials', 'Costs and financial values'], ['includeSecrets', 'Plaintext passwords and license keys']] as const).map(([key, label]) => <label key={key} className="flex items-start gap-2 text-xs leading-relaxed text-ink-secondary"><input type="checkbox" className="mt-0.5 accent-blue-500" checked={flags[key]} onChange={event => setFlags(previous => ({ ...previous, [key]: event.target.checked }))} />{tr(label)}</label>)}
-        <p className="border-t border-edge-subtle pt-3 text-xs leading-relaxed text-ink-muted">{tr('Files and attachments are listed with their metadata. Their binary contents are not embedded in the PDF.')}</p>
+        {([['includeKnowledgeContent', 'Article contents'], ['includeOrganizationDescription', 'Organization description'], ['includeNotes', 'Notes and contact descriptions'], ['includeFinancials', 'Costs and financial values'], ['includeSecrets', 'Plaintext passwords and license keys']] as const).filter(([key]) => key !== 'includeKnowledgeContent' || Object.hasOwn(selection, 'knowledge')).map(([key, label]) => <label key={key} className="flex items-start gap-2 text-xs leading-relaxed text-ink-secondary"><input type="checkbox" className="mt-0.5 accent-blue-500" checked={flags[key]} onChange={event => setFlags(previous => ({ ...previous, [key]: event.target.checked }))} />{tr(label)}</label>)}
+        {Object.hasOwn(selection, 'files') && <p className="border-t border-edge-subtle pt-3 text-xs leading-relaxed text-ink-muted">{tr('Files and attachments are listed with their metadata. Their binary contents are not embedded in the PDF.')}</p>}
       </section>
       <button disabled={!count} onClick={() => { setReview(true); setApproved(false) }} className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-500 px-4 py-3 text-sm text-white disabled:opacity-40">{tr('Review scope')}<ChevronRight size={15} /></button>
       </aside>
@@ -100,7 +136,7 @@ function DocumentationEditor({ orgId, orgName }: { orgId: string; orgName: strin
       <dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt className="text-xs text-ink-muted">{tr('Organization')}</dt><dd className="mt-1 text-ink-primary">{orgName}</dd></div><div><dt className="text-xs text-ink-muted">{tr('Recipient')}</dt><dd className="mt-1 text-ink-primary">{recipient || '—'}</dd></div></dl>
       <ul className="divide-y divide-edge-subtle">{selected.map(section => <li key={section.key} className="flex items-center justify-between gap-3 py-2 text-sm text-ink-secondary"><span className="capitalize">{sectionTitle(section.key)}</span><span className="font-mono text-xs">{selection[section.key]?.length ?? section.count}</span></li>)}</ul>
       <div className="grid gap-2 rounded-lg bg-navy-700/50 p-4 text-xs text-ink-muted">
-        <p>{tr('Article contents')}: {tr(flags.includeKnowledgeContent ? 'Yes' : 'No')}</p><p>{tr('Organization description')}: {tr(flags.includeOrganizationDescription ? 'Yes' : 'No')}</p><p>{tr('Notes and contact descriptions')}: {tr(flags.includeNotes ? 'Yes' : 'No')}</p><p>{tr('Costs and financial values')}: {tr(flags.includeFinancials ? 'Yes' : 'No')}</p><p>{tr('Plaintext passwords and license keys')}: {tr(sensitive ? 'Yes' : 'No')}</p>
+        <p>{tr('Article contents')}: {tr(flags.includeKnowledgeContent && Object.hasOwn(selection, 'knowledge') ? 'Yes' : 'No')}</p><p>{tr('Organization description')}: {tr(flags.includeOrganizationDescription ? 'Yes' : 'No')}</p><p>{tr('Notes and contact descriptions')}: {tr(flags.includeNotes ? 'Yes' : 'No')}</p><p>{tr('Costs and financial values')}: {tr(flags.includeFinancials ? 'Yes' : 'No')}</p><p>{tr('Plaintext passwords and license keys')}: {tr(sensitive ? 'Yes' : 'No')}</p>
       </div>
       {sensitive && <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-amber-400">{tr('This PDF will contain plaintext passwords or license keys. Confirm that these credentials should be shared with the recipient.')}</p>}
       <label className="flex items-start gap-3 text-sm leading-relaxed text-ink-secondary"><input type="checkbox" disabled={busy} checked={approved} onChange={event => setApproved(event.target.checked)} className="mt-1 accent-blue-500" />{tr('I approve the selected records and fields for inclusion in this PDF.')}</label>

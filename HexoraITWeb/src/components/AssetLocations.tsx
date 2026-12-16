@@ -15,7 +15,7 @@ interface Props {
   org: string
   selected: Set<string>
   filter: string
-  onFilter: (value: string) => void
+  onFilter: (value: string, id?: string) => void
 }
 
 export default function AssetLocations({ org, selected, filter, onFilter }: Props) {
@@ -24,6 +24,7 @@ export default function AssetLocations({ org, selected, filter, onFilter }: Prop
   const dialog = useRef<HTMLDialogElement>(null)
   const [mode, setMode] = useState<'browse' | 'move' | 'add' | 'rename' | 'delete'>('browse')
   const [current, setCurrent] = useState('')
+  const [visible, setVisible] = useState(true)
   const [collapsed, setCollapsed] = useState(new Set<string>())
   const [query, setQuery] = useState('')
   const [name, setName] = useState('')
@@ -69,12 +70,11 @@ export default function AssetLocations({ org, selected, filter, onFilter }: Prop
     setCurrent(move ? '' : places.find(p => '=' + p.path === filter)?.id ?? (filter.startsWith('=') ? '' : filter))
     setError('')
     setQuery('')
-    setCollapsed(new Set())
     refresh()
     dialog.current?.showModal()
   }
   function show(key: string) {
-    onFilter(key)
+    onFilter(key, place?.id)
     dialog.current?.close()
   }
   async function save() {
@@ -108,15 +108,22 @@ export default function AssetLocations({ org, selected, filter, onFilter }: Prop
         ? tr(mode === 'delete' ? 'Location in use' : 'Location name taken') : tr('Location operation failed'))
     } finally { setBusy(false) }
   }
-  function row(id: string, title: string, count: number, icon?: ReactNode) {
-    return <button type="button" aria-pressed={current === id} onClick={() => select(id)}
+  const active = places.find(p => '=' + p.path === filter)?.id ?? filter
+  function browse(id: string) {
+    const target = places.find(p => p.id === id)
+    onFilter(target ? '=' + target.path : id, target?.id)
+    if (window.matchMedia('(max-width: 1023px)').matches) setVisible(false)
+  }
+  function row(id: string, title: string, count: number, icon?: ReactNode, inline = false) {
+    const pressed = (inline ? active : current) === id
+    return <button type="button" aria-pressed={pressed} onClick={() => inline ? browse(id) : select(id)}
       className={'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-xs transition-colors ' +
-        (current === id ? 'bg-blue-500/15 font-medium text-ink-link' : 'text-ink-secondary hover:bg-navy-700')}>
+        (pressed ? 'bg-blue-500/15 font-medium text-ink-link' : 'text-ink-secondary hover:bg-navy-700')}>
       {icon}<span className="min-w-0 flex-1 wrap-anywhere">{title}</span>
       <span className="text-xs tabular-nums text-ink-muted">{count}</span>
     </button>
   }
-  function tree(parent: string): ReactNode {
+  function tree(parent: string, inline = false): ReactNode {
     return branches.get(parent)?.map(p => {
       const children = branches.has(p.id)
       const expanded = !collapsed.has(p.id)
@@ -126,19 +133,36 @@ export default function AssetLocations({ org, selected, filter, onFilter }: Prop
             onClick={() => { const next = new Set(collapsed); if (expanded) next.add(p.id); else next.delete(p.id); setCollapsed(next) }}>
             {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button> : <span className="w-7 shrink-0" />}
-          {row(p.id, p.name, counts.get(p.path) ?? 0, p.parentId ? <MapPin size={14} /> : <Building2 size={15} />)}
+          {row(p.id, p.name, counts.get(p.path) ?? 0, p.parentId ? <MapPin size={14} /> : <Building2 size={15} />, inline)}
         </div>
-        {children && expanded && <div className="ml-3.5 border-l border-edge-default">{tree(p.id)}</div>}
+        {children && expanded && <div className="ml-3.5 border-l border-edge-default">{tree(p.id, inline)}</div>}
       </div>
     })
   }
+  function descriptions(inline: boolean) {
+    return !!legacy.size && <details className="border-t border-edge-default">
+          <summary className="cursor-pointer p-3 text-xs text-ink-muted">{tr('Previous descriptions')}</summary>
+          {[...legacy].map(([key, count]) => <div key={key} className="flex">{row(':' + key, key, count, null, inline)}</div>)}
+        </details>
+  }
   const matches = places.filter(p => p.path.toLowerCase().includes(query.trim().toLowerCase()))
   return <>
-    <button className={secondary} onClick={() => open(false)}><MapPin size={15} />{tr('Locations')}</button>
-    {!!filter && <button className={secondary + ' max-w-48'} onClick={() => onFilter('')}>
-      <span className="truncate">{filter === '-' ? tr('Without a location link') : filter.slice(1)}</span><X size={14} />
-    </button>}
-    {!!rows.length && <button className={secondary} onClick={() => open(true)}>{tr('Move to location')} ({rows.length})</button>}
+    <aside className="min-w-0 self-start rounded-xl border border-edge-default bg-navy-900/40 p-2 text-ink-primary">
+      <div className="flex items-center gap-1">
+        <button className={button + ' flex-1 justify-start'} aria-expanded={visible} onClick={() => setVisible(!visible)}>
+          {visible ? <ChevronDown size={16}/> : <ChevronRight size={16}/>} {tr('Locations')}
+        </button>
+        <button className={secondary} onClick={() => open(false)}><MapPin size={15} />{tr('Manage locations')}</button>
+      </div>
+      {visible && <div className="mt-2 max-h-[42dvh] overflow-y-auto border-t border-edge-default pt-2 lg:max-h-[65dvh]">
+        {failed && <p role="alert" className="p-2 text-xs text-red-400">{tr('Location operation failed')}</p>}
+        <div className="flex">{row('', tr('All locations'), assets.length, <Building2 size={16}/>, true)}</div>
+        {tree('', true)}
+        <div className="flex">{row('-', tr('Without a location link'), unmapped, <MapPin size={16}/>, true)}</div>
+        {descriptions(true)}
+      </div>}
+      {!!rows.length && <button className={action + ' mt-2 w-full'} onClick={() => open(true)}>{tr('Move to location')} ({rows.length})</button>}
+    </aside>
     <dialog ref={dialog} onCancel={e => { if (busy) e.preventDefault() }} aria-labelledby="locations-title"
       className="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-auto rounded-2xl border border-edge-default bg-navy-800 text-ink-primary shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm">
       <header className="flex items-center justify-between border-b border-edge-default px-5 py-3">
@@ -159,10 +183,7 @@ export default function AssetLocations({ org, selected, filter, onFilter }: Prop
               {!moving && <div className="flex">{row('', tr('All locations'), assets.length)}</div>}
               <div className="flex">{row('-', tr(moving ? 'No location' : 'Without a location link'), unmapped)}</div>
               {tree('')}
-              {!moving && !!legacy.size && <details className="mt-2 border-t border-edge-default pt-2">
-                <summary className="cursor-pointer p-2 text-xs text-ink-muted">{tr('Previous descriptions')}</summary>
-                {[...legacy].map(([key, count]) => <div key={key} className="flex">{row(':' + key, key, count)}</div>)}
-              </details>}
+              {!moving && descriptions(false)}
             </>}
           </div>
         </div>

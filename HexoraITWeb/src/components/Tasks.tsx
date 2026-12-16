@@ -1,3 +1,4 @@
+import TaskPhotos, { photoIds } from './TaskPhotos'
 import { contextItem } from './ui/contextItems'
 import { ContextDelete } from './ui/ContextCommand'
 import AssetPicker from './AssetPicker'
@@ -12,7 +13,7 @@ import {
   FolderKanban, ChevronDown, Check, Layers
 } from 'lucide-react'
 import { useApp } from '../context/useApp'
-import type { Task, Priority, TaskStatus, Project } from '../api/types'
+import type { PhotoChange, Task, Priority, TaskStatus, Project } from '../api/types'
 import { renderMarkdown, renderMarkdownCompact } from '../lib/markdown'
 import { useWorkspaceCreate, useWorkspaceRecord } from '../lib/workspaceHistory'
 
@@ -147,6 +148,8 @@ export function TaskModal({ initial, projects, defaultProjectId, assetId, onClos
   onDelete?: () => Promise<void>
 }) {
   useLocale()
+  const [photoChanges, setPhotos] = useState<PhotoChange[]>([])
+  const [preparing, setPreparing] = useState(false)
   const [assetIds, setAssetIds] = useState(initial?.assetIds ?? (assetId ? [assetId] : []))
   const [form, setForm] = useState({
     title: initial?.title ?? '',
@@ -176,6 +179,7 @@ export function TaskModal({ initial, projects, defaultProjectId, assetId, onClos
       await onSave({
         title: form.title.trim(),
         description: form.description.trim(),
+        photoIds: photoIds(initial?.photoIds, photoChanges), photoChanges,
         priority: form.priority,
         status: form.status,
         assignee: form.assignee.trim(),
@@ -199,7 +203,7 @@ export function TaskModal({ initial, projects, defaultProjectId, assetId, onClos
     }
   }
 
-  const busy = submitting || deleting
+  const busy = preparing || submitting || deleting
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => !busy && onClose()}>
@@ -226,6 +230,7 @@ export function TaskModal({ initial, projects, defaultProjectId, assetId, onClos
               {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
           </div>
+          <TaskPhotos taskId={initial?.id} ids={initial?.photoIds} changes={photoChanges} onChange={setPhotos} onBusy={setPreparing} disabled={busy}/>
           <AssetPicker assetIds={assetIds} setAssetIds={setAssetIds} busy={busy} />
           <div>
             <div className="flex items-center justify-between mb-1.5">
@@ -328,6 +333,7 @@ function TaskCard({ task, onEdit, onDelete, onStatus, onPreview, dragBindings, d
       {writable && <button data-context-action={tr("Edit")} onClick={onEdit} disabled={pending} aria-label={tr('Edit task {{name}}', { name: task.title })} className="rounded-md p-1 text-ink-muted hover:bg-navy-700 hover:text-ink-primary disabled:opacity-30"><Edit2 size={12} /></button>}
     </div>
     {writable && !pending && <ContextDelete name={task.title} run={onDelete} />}
+    {!!task.photoIds?.length && <span className="text-[11px] text-ink-link">{tr('Photos')} · {task.photoIds.length}</span>}
     {task.description.trim() && <div className="mt-2 max-h-12 overflow-hidden space-y-0.5">{renderMarkdownCompact(task.description, 2)}</div>}
     <div className="mt-3 flex flex-wrap items-center gap-2">
       <span className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[9px] ${pc.cls}`}><span className={`h-1 w-1 rounded-full ${pc.dot}`} />{tr(pc.label)}</span>
@@ -430,6 +436,7 @@ function TaskPreviewModal({
                 </div>
 
                 <div className="flex-1 overflow-y-auto px-6 py-6">
+                    <TaskPhotos taskId={task.id} ids={task.photoIds}/>
                     {task.description.trim() ? (
                         <div className="space-y-1">
                             {renderMarkdown(task.description)}

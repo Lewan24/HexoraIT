@@ -186,7 +186,10 @@ export interface KnowledgeArticle extends OrderedRecord {
 
 export interface Project extends OrderedRecord { id: string; name: string; description: string; color: string; createdAt: string; taskCount: number }
 
+export interface PhotoChange { id: string; content: string | null }
 export interface Task extends OrderedRecord {
+  photoIds?: string[]
+  photoChanges?: PhotoChange[]
   assetIds?: string[]
   createdByUserId?: string; createdByName?: string
   id: string; title: string; description: string; priority: Priority

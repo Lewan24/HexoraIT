@@ -114,7 +114,6 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
         "plans" => db.Plans.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Title, SortIndex = x.SortIndex }),
         "incidents" => db.Incidents.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Title, SortIndex = x.SortIndex }),
         "tasks" => db.Tasks.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Title, SortIndex = x.SortIndex }),
-        "diagram" => db.DiagramNodes.Where(x => x.OrganizationId == org).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Label, SortIndex = x.SortIndex }),
         "private-notes" => db.PrivateNotes.Where(x => x.OrganizationId == org && x.UserId == user.UserId).Select(x => new DocumentationItemRow { Id = x.Id, Name = x.Title, SortIndex = x.SortIndex }),
         _ => throw new ArgumentOutOfRangeException(nameof(key))
     };
@@ -398,26 +397,6 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                             ip.Status.ToString(),
                             options.IncludeNotes ? ip.Notes : "", options.IncludeNotes ? ip.PlainText ?? "" : "")).ToList();
                     records.Add(record with { Addresses = addresses });
-                }
-                break;
-            case "diagram":
-                var nodes = await ReadAsync(db.DiagramNodes.Where(x => x.OrganizationId == org), selection, x => x.Id, token);
-                var nodeIds = nodes.Select(x => x.Id).ToList();
-                var edges = await db.DiagramEdges.AsNoTracking().Where(x => x.OrganizationId == org && nodeIds.Contains(x.SourceNodeId) && nodeIds.Contains(x.TargetNodeId)).Take(DocumentationCatalog.MaxRecords + 1).ToListAsync(token);
-                if (edges.Count > DocumentationCatalog.MaxRecords) throw new DocumentationTooLargeException();
-                var nodesById = nodes.ToDictionary(node => node.Id);
-                var edgesBySource = edges.ToLookup(edge => edge.SourceNodeId);
-                foreach (var x in nodes)
-                {
-                    var record = R(x, x.Id, x.Label, F("Device type", x.DeviceType), F("IP address", x.Ip));
-                    foreach (var edge in edgesBySource[x.Id].OrderBy(edge => nodesById[edge.TargetNodeId].Label, StringComparer.OrdinalIgnoreCase).ThenBy(edge => edge.Id))
-                    {
-                        var connectionType = DocumentationLabels.Get(edge.ConnectionType.ToString(), options.Language == "pl");
-                        var connection = $"{nodesById[edge.TargetNodeId].Label} · {connectionType}";
-                        if (!string.IsNullOrWhiteSpace(edge.Label)) connection += $" · {edge.Label}";
-                        record.Fields.Add(F("Connection", connection));
-                    }
-                    records.Add(record);
                 }
                 break;
         }

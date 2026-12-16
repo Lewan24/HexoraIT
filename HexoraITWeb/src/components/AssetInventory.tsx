@@ -1,4 +1,4 @@
-import StocktakeDialog from './StocktakeDialog'
+import { LayoutGrid, List, ClipboardCheck } from 'lucide-react'
 import LabelButton from './LabelButton'
 import AssetStatusBadge from './AssetStatusBadge'
 import AssetIcon from './AssetIcon'
@@ -89,6 +89,8 @@ export default function AssetInventory({ navigate }: Props) {
   const { currentOrg, assets, inventory = [], isLoading, addAsset, updateAsset, deleteAsset, toggleStarAsset, canWrite } = useApp()
 
   const [query, setQuery] = useState('')
+  const [cards, setCards] = useState(true)
+  const [locationId, setLocationId] = useState('')
   const [place, setPlace] = useState('')
   const [typeFilter, setTypeFilter] = useState('All')
   const [criticality, setCriticality] = useState('All')
@@ -182,12 +184,19 @@ export default function AssetInventory({ navigate }: Props) {
           <p className="text-xs text-ink-muted mt-0.5 font-mono">{assets.length}  {tr("assets ·")} <span className="text-green-400">{onlineCount}  {tr('asset-status-online')}</span> · {assets.filter(a => a.status === 'offline').length}  {tr('asset-status-offline')}</p>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {currentOrg && canWrite('assets') && <StocktakeDialog org={currentOrg.id} key={'count-' + currentOrg.id}
-            scope={selected.size ? assets.filter(a => selected.has(a.id)) : filtered} selected={!!selected.size} />}
+          {currentOrg && canWrite('assets') && <button
+            className="flex items-center gap-2 rounded-lg border border-edge-default bg-navy-800 p-2 text-xs text-ink-secondary hover:bg-navy-700"
+            onClick={() => {
+              const ids = selected.size ? [...selected] : filtered.map(a => a.id)
+              try {
+                sessionStorage.setItem('stocktake:' + currentOrg.id, JSON.stringify({
+                  ids: selected.size || query || typeFilter !== 'All' || statusFilter !== 'All' || criticality !== 'All' || place.startsWith(':') ? ids : [], selected: !!selected.size,
+                  location: place.startsWith('=') ? locationId : place === '-' ? '-' : '',
+                }))
+              } catch { /* The full location picker is available without storage. */ }
+              navigate('stocktake')
+            }}><ClipboardCheck size={16}/>{tr('Stocktake')}</button>}
           {!!selected.size && <LabelButton devices={assets.filter(a => selected.has(a.id))} />}
-          {currentOrg && <AssetLocations key={currentOrg.id} org={currentOrg.id} selected={selected} filter={place}
-            onFilter={value => { setPlace(value); setPage(1); setSelected(new Set()) }} />}
-
         <button
           onClick={openCreate}
           disabled={!canWrite('assets')}
@@ -198,6 +207,24 @@ export default function AssetInventory({ navigate }: Props) {
         </div>
       </div>
 
+      <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+        {currentOrg && <AssetLocations key={currentOrg.id} org={currentOrg.id} selected={selected} filter={place}
+            onFilter={(value, id) => { setLocationId(id ?? ''); setPlace(value); setPage(1); setSelected(new Set()) }} />}
+        <section className="min-w-0 lg:col-start-2">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <h2 className="min-w-0 flex-1 wrap-anywhere text-sm font-semibold text-ink-primary">
+              {place === '-' ? tr('Without a location link') : place.slice(1) || tr('All locations')}
+              <span className="ml-2 font-mono text-xs text-ink-muted">{filtered.length}</span>
+            </h2>
+            {!!place && !selected.size && !!filtered.length && <LabelButton devices={filtered} />}
+            <div className="hidden rounded-lg border border-edge-default p-1 md:flex">
+              {[true, false].map(grid => <button key={String(grid)} aria-pressed={cards === grid}
+                aria-label={tr(grid ? 'Cards' : 'Table')} title={tr(grid ? 'Cards' : 'Table')} onClick={() => setCards(grid)}
+                className={'rounded-md p-2 ' + (cards === grid ? 'bg-blue-500/15 text-ink-link' : 'text-ink-muted hover:bg-navy-700')}>
+                {grid ? <LayoutGrid size={16}/> : <List size={16}/>}
+              </button>)}
+            </div>
+          </div>
       {/* Toolbar */}
       <div className="flex items-center gap-3 mb-4 flex-wrap">
         <div className="relative flex-1 min-w-[200px] max-w-sm">
@@ -241,8 +268,8 @@ export default function AssetInventory({ navigate }: Props) {
         )}
       </div>
 
-      {/* Mobile card list */}
-      <div className="md:hidden space-y-2">
+      <div className={cards ? '' : 'md:hidden'}>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">
         {paged.length === 0 ? (
           <div className="py-12 text-center">
             <Server size={28} className="text-ink-muted mx-auto mb-3 opacity-40" />
@@ -250,19 +277,21 @@ export default function AssetInventory({ navigate }: Props) {
             <button onClick={() => { setQuery(''); setTypeFilter('All'); setStatusFilter('All'); setCriticality('All'); setPlace('') }} className="text-xs text-blue-400 hover:text-blue-300 mt-2 transition-colors">{tr("Clear filters")}</button>
           </div>
         ) : paged.map(asset => (
-          <div key={asset.id} {...contextItem("assets", asset.id, asset.name)} data-context-native-selected={selected.has(asset.id) || undefined} className="bg-navy-800 border border-edge-subtle rounded-xl p-4 flex items-center gap-3">
+          <div key={asset.id} {...contextItem("assets", asset.id, asset.name)} data-context-native-selected={selected.has(asset.id) || undefined} className="bg-navy-800 border border-edge-subtle rounded-xl p-4 flex flex-col gap-3 transition-colors hover:border-blue-500/60 wrap-anywhere">
             <div className="flex-1 min-w-0">
               {canWrite('assets', asset.id) && <input type="checkbox" className="float-left mr-2 mt-1" aria-label={asset.name} checked={selected.has(asset.id)} data-context-toggle-native="" onChange={() => toggleSelect(asset.id)} />}
-              <div className="flex items-center gap-2 mb-1">
-                <button data-context-action={tr("View")} onClick={() => navigate('asset-detail', asset.id)} className="font-mono text-ink-link font-medium text-sm"><RecordIndex index={asset.sortIndex} />{asset.name}</button>
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <span className="rounded-lg bg-blue-500/10 p-2 text-ink-link"><AssetIcon type={asset.type} size={20}/></span>
+                <button data-context-action={tr("View")} onClick={() => navigate('asset-detail', asset.id)} className="min-w-0 flex-1 text-left text-ink-link font-semibold text-sm hover:underline"><RecordIndex index={asset.sortIndex} />{asset.name}</button>
                 {numbers.has(asset.id) && <span className="block text-xs text-ink-muted wrap-anywhere">{numbers.get(asset.id)}</span>}
                 <AssetStatusBadge status={asset.status} />
               </div>
-              <p className="text-[10px] font-mono text-ink-muted">{asset.ip} · {asset.location}</p>
-              <p className="text-[10px] text-ink-muted mt-0.5">{tr(asset.type)} · {asset.owner}</p>
+              <p className="text-xs font-mono text-ink-secondary">{asset.ip} · {asset.location}</p>
+              <p className="text-xs text-ink-muted mt-1">{tr(asset.type)} · {asset.owner}</p>
               <Criticality asset={asset} />
             </div>
-            <div className="flex items-center gap-0.5 flex-shrink-0">
+            <div className="flex items-center gap-1 border-t border-edge-subtle pt-2">
+              <LabelButton compact devices={[asset]} /><span className="flex-1" />
               <button data-context-action={tr(asset.starred ? "Unstar" : "Star")} disabled={!canWrite('assets', asset.id)} onClick={() => toggleStarAsset(asset.id)}
                 className={`p-2 rounded-md transition-colors ${asset.starred ? 'text-yellow-400' : 'text-ink-muted'}`}>
                 <Star size={14} fill={asset.starred ? 'currentColor' : 'none'} />
@@ -272,7 +301,7 @@ export default function AssetInventory({ navigate }: Props) {
             </div>
           </div>
         ))}
-        {/* Mobile pagination */}
+        </div>
         {pages > 1 && (
           <div className="flex items-center justify-between pt-2">
             <span className="text-[11px] font-mono text-ink-muted">
@@ -287,7 +316,7 @@ export default function AssetInventory({ navigate }: Props) {
       </div>
 
       {/* Desktop table */}
-      <div className="hidden md:block bg-navy-800 border border-edge-subtle rounded-xl overflow-hidden">
+      <div className={cards ? 'hidden' : 'hidden md:block bg-navy-800 border border-edge-subtle rounded-xl overflow-hidden'}>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
@@ -344,6 +373,7 @@ export default function AssetInventory({ navigate }: Props) {
                   <td className="px-3 py-3 text-ink-muted font-mono">{asset.updatedAt}</td>
                   <td className="px-3 py-3">
                     <div className="flex items-center justify-end gap-0.5">
+                      <LabelButton compact devices={[asset]} />
                       <button data-context-action={tr(asset.starred ? "Unstar" : "Star")} disabled={!canWrite('assets', asset.id)} onClick={() => toggleStarAsset(asset.id)} title={asset.starred ? tr("Unstar") : tr("Star")}
                         className={`p-1.5 rounded-md transition-colors ${asset.starred ? 'text-yellow-400' : 'text-ink-muted hover:text-yellow-400'} hover:bg-navy-600`}>
                         <Star size={13} fill={asset.starred ? 'currentColor' : 'none'} />
@@ -374,9 +404,12 @@ export default function AssetInventory({ navigate }: Props) {
         </div>
       </div>
 
+        </section>
+      </div>
+
       {/* Modals */}
       {createOpen && canWrite('assets') && (
-        <AssetForm
+        <AssetForm defaultLocation={place.startsWith('=') ? locationId : undefined}
           onSave={async data => { await addAsset(data); closeCreate() }}
           onClose={closeCreate}
         />
