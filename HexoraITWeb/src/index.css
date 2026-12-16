@@ -190,6 +190,34 @@ html, body, #root {
   scroll-behavior: smooth;
   scrollbar-gutter: stable;
 }
+.client-contact {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: .75rem 1rem 0;
+  max-height: 38dvh;
+  overflow-y: auto;
+  background: var(--_bg-950);
+}
+@media (min-width: 64rem) {
+  .workspace-main:has(> .client-contact) {
+    display: flex;
+    flex-direction: row-reverse;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .workspace-main:has(> .client-contact) > .workspace-page {
+    max-width: 68rem;
+    min-width: 0;
+    margin-inline: 0;
+  }
+  .client-contact {
+    flex: 0 0 20rem;
+    max-height: 100%;
+    padding: clamp(1rem, 2.5vw, 2rem) clamp(1rem, 2.5vw, 2rem) 1rem 0;
+    background: transparent;
+  }
+}
 .workspace-page {
   display: flex;
   flex-direction: column;

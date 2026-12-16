@@ -562,9 +562,9 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
           </button>
         </header>
 
-        {user?.systemRole === 'Client' && currentOrg && !currentOrg.isArchived &&
-          <ClientContact key={currentOrg.id} org={currentOrg.id}/>}
         <main ref={mainRef} className="workspace-main flex-1 overflow-y-auto">
+          {user?.systemRole === 'Client' && currentOrg && !currentOrg.isArchived &&
+            <ClientContact key={currentOrg.id} org={currentOrg.id}/>}
           <div className="workspace-page">
             {currentOrg && ['assets', 'inventory', 'passwords', 'networks', 'licenses', 'contacts', 'contracts', 'plans', 'incidents', 'knowledge', 'tasks', 'groups', 'warranty', 'files', 'private-notes'].includes(currentView) && (
               <div className="flex justify-end empty:hidden">

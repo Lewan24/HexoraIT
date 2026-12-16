@@ -89,6 +89,8 @@ Pole **Właściciel** zachowuje dotychczasowy opis osoby odpowiedzialnej za sprz
 
 Wybierz **Powiązane elementy → Dodaj zadanie**. W formularzu możesz przypisać projekt i zaznaczyć kolejne urządzenia. Po zapisaniu zadanie znajdziesz na karcie każdego z nich. Kliknij kafelek zadania, aby otworzyć podgląd i przejść do powiązanych zasobów.
 
+W formularzu zadania wybierz **Dodaj zdjęcia**. Do jednego zadania można dołączyć maksymalnie 5 zdjęć JPEG, PNG lub WebP po 10 MB przed kompresją. Aplikacja zmniejszy duże zdjęcia i zapisze je jako JPEG. Kliknij miniaturę, aby otworzyć podgląd. Usunięcie załącznika zatwierdzisz, zapisując zmiany. W zgłoszeniach klienta zdjęcia dodane przez opiekuna widzi także autor zgłoszenia.
+
 Zmiana statusu na zakończony zachowuje przypisania. Przed usunięciem urządzenia z ewidencji odznacz je w zadaniach i incydentach, również zakończonych.
 
 **Jak zarejestrować awarię urządzenia**
@@ -219,13 +221,13 @@ Aby zgłosić problem:
 
 1. Na stronie **Moje zgłoszenia** wybierz **Zgłoś problem**.
 2. Wpisz tytuł, np. `Brak wydruku w księgowości`.
-3. Opisz problem, urządzenie i okoliczności wystąpienia.
+3. Opisz problem, urządzenie i okoliczności wystąpienia. Wybierz **Dodaj zdjęcia**, aby dołączyć do 5 zdjęć JPEG, PNG lub WebP po 10 MB. Kliknij miniaturę, aby sprawdzić zdjęcie przed wysłaniem.
 4. Wybierz priorytet i kliknij **Wyślij zgłoszenie**.
 5. Poczekaj na komunikat potwierdzający wysłanie.
 
-Zgłoszenie trafia do **Zadań** organizacji. W **Moich zgłoszeniach** widzisz własne zgłoszenia także bez dostępu do modułu Zadania. Kliknij tytuł, aby zobaczyć szczegóły. Przycisk **Edytuj zgłoszenie** pozwala zmienić tytuł, opis i priorytet do chwili przypisania osoby, rozpoczęcia pracy lub zakończenia zadania. Późniejsze cofnięcie statusu nie odblokuje edycji.
+Zgłoszenie trafia do **Zadań** organizacji. W **Moich zgłoszeniach** widzisz własne zgłoszenia także bez dostępu do modułu Zadania. Kliknij tytuł, aby zobaczyć szczegóły. Przycisk **Edytuj zgłoszenie** pozwala zmienić tytuł, opis, zdjęcia i priorytet do chwili przypisania osoby, rozpoczęcia pracy lub zakończenia zadania. Późniejsze cofnięcie statusu nie odblokuje edycji.
 
-Jeśli opiekun udostępnił wizytówkę, kliknij numer telefonu lub adres e-mail, aby skontaktować się z zespołem wsparcia.
+Jeśli opiekun udostępnił wizytówkę, znajdziesz ją po prawej stronie zgłoszeń, a na telefonie nad listą. Kliknij numer telefonu lub adres e-mail, aby skontaktować się z zespołem wsparcia.
 
 ## 2. Administrator systemu — zarządzanie kontami
 
