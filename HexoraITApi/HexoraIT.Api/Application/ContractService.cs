@@ -38,6 +38,11 @@ public sealed class ContractService(AppDbContext db, AppMapper mapper, ICurrentU
     public async Task<ApiOperationResult> CreateAsync(Guid organizationId, CreateContractDto dto, CancellationToken token = default)
     {
         if (!await userContext.HasPermissionAsync(organizationId, "contracts", true)) return new(StatusCodes.Status403Forbidden);
+        if (dto.Service is { Scheduled: true } schedule)
+        {
+            if (schedule.NextDate(dto.StartDate, dto.StartDate) is not { } due) return new(400);
+            dto = dto with { AutoRenew = true, EndDate = due, Service = schedule with { RenewalDate = due } };
+        }
         if (dto.Service is { } service && (!service.Valid(dto.EndDate) || dto.StartDate > dto.EndDate ||
             dto.Value < 0 || !await ValidLinksAsync(organizationId, service, token))) return new(400);
         var item = mapper.Create(dto); item.OrganizationId = organizationId; item.Status = CalculateStatus(item.EndDate);
@@ -50,6 +55,15 @@ public sealed class ContractService(AppDbContext db, AppMapper mapper, ICurrentU
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "contracts", true, item.Id)) return new(StatusCodes.Status403Forbidden);
         if (item.Service != null && dto.Service == null) return new(400);
         if (item.ServiceVersion != dto.ServiceVersion) return new(409);
+        if (dto.Service is { Scheduled: true } schedule)
+        {
+            var same = item.Service is { Scheduled: true } old && old.Billing == schedule.Billing &&
+                old.IntervalDays == schedule.IntervalDays && item.StartDate == dto.StartDate;
+            var due = dto.ConfirmRenewal ? schedule.NextDate(dto.StartDate, item.EndDate)
+                : same ? item.EndDate : schedule.NextDate(dto.StartDate, item.Renewals.LastOrDefault()?.OldEnd ?? dto.StartDate);
+            if (due == null) return new(400);
+            dto = dto with { AutoRenew = true, EndDate = due.Value, Service = schedule with { RenewalDate = due } };
+        }
         if (dto.Service is { } service)
         {
             if (!service.Valid(dto.EndDate) || dto.StartDate > dto.EndDate || dto.Value < 0 ||
@@ -70,7 +84,7 @@ public sealed class ContractService(AppDbContext db, AppMapper mapper, ICurrentU
         {
             if (item.Service == null || dto.EndDate <= item.EndDate || dto.Service == null ||
                 dto.Service.RenewalDate <= item.EndDate || dto.Service.NoticeDate <= item.EndDate) return new(400);
-            item.Renewals.Add(new(DateTime.UtcNow, item.EndDate, dto.EndDate, item.Value, dto.Value, item.Currency, dto.Currency));
+            item.Renewals.Add(new(DateTime.UtcNow, item.EndDate, dto.EndDate, item.Value, dto.Value, item.Currency, dto.Currency, dto.PaidOn));
         }
         mapper.Update(dto, item);
         if (dto.Service != null) item.ServiceVersion++;

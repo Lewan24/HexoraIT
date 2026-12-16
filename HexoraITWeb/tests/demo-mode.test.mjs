@@ -8,6 +8,7 @@ const source = await readFile(
   "utf8",
 )
 const standaloneSource = source
+  .replace('"../lib/serviceSchedule"', JSON.stringify(import.meta.resolve("../src/lib/serviceSchedule.ts")))
   .replace('"../lib/ipRange"', JSON.stringify(import.meta.resolve("../src/lib/ipRange.ts")))
   .replace(
     /import \{ ApiError \} from ["']\.\/errors["']/,
@@ -444,4 +445,21 @@ test('service renewal preserves price history and has its own PDF selection', as
     assert.equal(sections.filter(s => s.key === key).length, 1)
   assert.ok((await mockApi.request('GET', docs + 'items/services')).some(s => s.id === created.id))
   assert.ok(!(await mockApi.request('GET', docs + 'items/contracts')).some(s => s.id === created.id))
+})
+
+test('rack panels are internal and port loss requires confirmation', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const path = '/assets?organizationId=' + org
+  const rack = await mockApi.request('POST', path, JSON.stringify({name:'R',type:'Rack',rackUnits:12}))
+  const panel = {id:crypto.randomUUID(), name:'PP-1',firstUnit:1,height:1,ports:[{description:'Room 101',connected:true}]}
+  const put = (version,panels,confirmLoss = false) => mockApi.request('PUT','/assets/'+rack.id+'/hardware',
+    JSON.stringify({version,panels,ports:[],managedSwitch:false,confirmLoss}))
+  await put(0,[panel])
+  const list = await mockApi.request('GET',path)
+  assert.equal(list.find(a=>a.id===rack.id).panels[0].ports[0].description,'Room 101')
+  assert.ok(!list.some(a=>a.id===panel.id))
+  await assert.rejects(put(1,[]),{status:409})
+  await put(1,[],true)
 })

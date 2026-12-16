@@ -1,7 +1,9 @@
+import { SwitchPorts } from './DevicePorts'
 import LabelButton from './LabelButton'
 import AssetStatusBadge from './AssetStatusBadge'
 import AssetHistory from './AssetHistory'
 import AssetIcon from './AssetIcon'
+import RackLayout from './RackLayout'
 import AssetRelations from './AssetRelations'
 import { AssetFiles } from './FileAssetLinks'
 import { ArticleDialog } from './KnowledgeBase'
@@ -19,7 +21,7 @@ import type { NavigateWorkspace } from '../App'
 import { updateWorkspaceParams, useWorkspaceParam } from '../lib/workspaceHistory'
 
 interface Props { assetId: string | null; navigate: NavigateWorkspace }
-type Tab = 'overview' | 'history' | 'relations' | 'related' | 'documentation' | 'files' | 'changes'
+type Tab = 'rack' | 'overview' | 'history' | 'relations' | 'related' | 'documentation' | 'files' | 'changes'
 
 export default function AssetDetails({ assetId, navigate }: Props) {
   useLocale()
@@ -35,6 +37,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
   const showDocumentation = canRead('knowledge')
   const showChanges = canRead('operations')
   const tab: Tab = section === 'related' && showRelated ? 'related'
+    : section === 'rack' && asset?.type === 'Rack' ? 'rack'
     : section === 'history' ? 'history'
     : section === 'relations' ? 'relations'
     : section === 'files' && showFiles ? 'files'
@@ -82,6 +85,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
   }
   const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Overview', icon: <Server size={13} /> },
+    ...(asset.type === 'Rack' ? [{ id: 'rack' as const, label: 'Rack layout', icon: <Server size={13} /> }] : []),
     { id: 'relations', label: 'Dependencies', icon: <Network size={13} /> },
     ...(showRelated ? [{ id: 'related' as const, label: 'Related Items', icon: <Link2 size={13} /> }] : []),
     ...(showDocumentation ? [{ id: 'documentation' as const, label: 'Documentation', icon: <FileText size={13} /> }] : []),
@@ -160,12 +164,14 @@ export default function AssetDetails({ assetId, navigate }: Props) {
         ))}
       </div>
       {tab === 'history' && <AssetHistory key={asset.id} assetId={asset.id} />}
+      {tab === 'rack' && <RackLayout key={asset.id} rack={asset} navigate={navigate} />}
       {tab === 'relations' && <AssetRelations key={asset.id} asset={asset} navigate={navigate} />}
       {tab === 'files' && currentOrg && <AssetFiles key={currentOrg.id + asset.id} orgId={currentOrg.id} assetId={asset.id} />}
       {tab === 'changes' && <Operations assetId={asset.id} />}
       {tab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 space-y-4">
+            {asset.type === 'Switch' && <SwitchPorts device={asset} />}
             {/* General info */}
             <InfoCard title={tr("General Information")} icon={<Server size={14} className="text-blue-400" />}>
               <InfoRow icon={<MapPin size={12} />} label={tr("Location")} value={asset.location || tr("No location")} />
@@ -298,6 +304,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
             <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center mx-auto mb-4"><Trash2 size={18} className="text-red-400" /></div>
             <h3 className="text-sm font-semibold text-ink-primary text-center mb-1">{tr("Delete Asset")}</h3>
             <p className="text-xs text-ink-muted text-center mb-5">{tr("Delete")} <span className="text-ink-primary font-mono">{asset.name}</span>{tr("? This cannot be undone.")}</p>
+            {(!!asset.ports?.length || !!asset.panels?.length) && <p className="mb-3 text-sm text-amber-400">{tr('Port deletion warning')}</p>}
             <div className="flex gap-2">
               <button onClick={() => setConfirmDelete(false)} disabled={deleting} className="flex-1 py-2 rounded-lg bg-navy-700 hover:bg-navy-600 text-ink-secondary text-xs transition-colors border border-edge-default disabled:opacity-40">{tr("Cancel")}</button>
               <button onClick={handleDelete} disabled={deleting} className="flex-1 py-2 rounded-lg bg-red-500 hover:bg-red-400 text-white text-xs font-medium transition-colors disabled:opacity-60 flex items-center justify-center gap-1.5">

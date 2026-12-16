@@ -141,6 +141,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<OrganizationAuditUpdate> OrganizationAuditUpdates => Set<OrganizationAuditUpdate>();
     public DbSet<OrganizationAuditAttachment> OrganizationAuditAttachments => Set<OrganizationAuditAttachment>();
     public DbSet<Organization> Organizations => Set<Organization>();
+    public DbSet<AssetCable> AssetCables => Set<AssetCable>();
     public DbSet<AssetRelation> AssetRelations => Set<AssetRelation>();
     public DbSet<Stocktake> Stocktakes => Set<Stocktake>();
     public DbSet<AssetLocation> AssetLocations => Set<AssetLocation>();
@@ -445,6 +446,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
         b.Entity<Asset>(e =>
         {
             e.Property(a => a.Specifications).HasJsonRecords();
+            e.Property(a => a.Ports).HasJsonRecords();
+            e.Property(a => a.Ports).HasDefaultValueSql("'[]'");
+            e.Property(a => a.Panels).HasJsonRecords();
+            e.Property(a => a.Panels).HasDefaultValueSql("'[]'");
             e.Property(a => a.Specifications).HasDefaultValueSql("'[]'");
             e.Property(a => a.LocationId).IsConcurrencyToken();
             e.HasOne<AssetLocation>().WithMany().HasForeignKey(a => new { a.LocationId, a.OrganizationId })
@@ -455,9 +460,25 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
             e.HasIndex(a => new { a.OrganizationId, a.Name });
         });
 
+        b.Entity<AssetCable>(e =>
+        {
+            e.Property(c => c.Label).HasMaxLength(80);
+            e.Property(c => c.SourcePort).HasMaxLength(80);
+            e.Property(c => c.TargetPort).HasMaxLength(80);
+            e.Property(c => c.Medium).HasMaxLength(8);
+            e.HasIndex(c => new { c.OrganizationId, c.Label }).IsUnique();
+            e.HasOne<Asset>().WithMany().HasForeignKey(c => new { c.SourceId, c.OrganizationId })
+                .HasPrincipalKey(a => new { a.Id, a.OrganizationId }).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Asset>().WithMany().HasForeignKey(c => new { c.TargetId, c.OrganizationId })
+                .HasPrincipalKey(a => new { a.Id, a.OrganizationId }).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<StoredFile>().WithMany().HasForeignKey(c => c.ProjectId).OnDelete(DeleteBehavior.SetNull);
+            e.HasQueryFilter(c => Assets.Any(a => a.Id == c.SourceId) && Assets.Any(a => a.Id == c.TargetId));
+        });
         b.Entity<AssetRelation>(e =>
         {
             e.Property(r => r.Kind).HasMaxLength(32);
+            e.Property(r => r.Face).HasMaxLength(5);
+            e.HasIndex(r => r.TargetId).IsUnique().HasFilter("\"Kind\" = 'rackMount'");
             e.HasIndex(r => new { r.SourceId, r.TargetId, r.Kind }).IsUnique();
             e.HasOne<Asset>().WithMany().HasForeignKey(r => new { r.SourceId, r.OrganizationId })
                 .HasPrincipalKey(a => new { a.Id, a.OrganizationId }).OnDelete(DeleteBehavior.NoAction);

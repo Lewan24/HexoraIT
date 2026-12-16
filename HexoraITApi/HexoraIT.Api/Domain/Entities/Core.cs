@@ -5,6 +5,11 @@ public enum AssetCriticality { Unspecified, Low, Medium, High, Critical }
 public class Asset : BaseEntity
 {
     public string Name { get; set; } = "";
+    public bool ManagedSwitch { get; set; }
+    public int HardwareVersion { get; set; }
+    public List<DevicePort> Ports { get; set; } = [];
+    public List<RackPanel> Panels { get; set; } = [];
+    public int? RackUnits { get; set; }
     public AssetType Type { get; set; }
     public AssetStatus Status { get; set; }
     public List<InventoryField> Specifications { get; set; } = [];

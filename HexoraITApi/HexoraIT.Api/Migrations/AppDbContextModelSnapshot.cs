@@ -65,6 +65,9 @@ namespace HexoraITApi.Migrations
                     b.Property<int>("Criticality")
                         .HasColumnType("integer");
 
+                    b.Property<int>("HardwareVersion")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Ip")
                         .IsRequired()
                         .HasColumnType("text");
@@ -76,6 +79,9 @@ namespace HexoraITApi.Migrations
                     b.Property<Guid?>("LocationId")
                         .IsConcurrencyToken()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("ManagedSwitch")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -95,6 +101,21 @@ namespace HexoraITApi.Migrations
                     b.Property<string>("Owner")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("Panels")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'");
+
+                    b.Property<string>("Ports")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'");
+
+                    b.Property<int?>("RackUnits")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Serial")
                         .HasColumnType("text");
@@ -144,6 +165,61 @@ namespace HexoraITApi.Migrations
                     b.ToTable("Assets");
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetCable", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Medium")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourcePort")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("TargetPort")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<int?>("Vlan")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId");
+
+                    b.HasIndex("OrganizationId", "Label")
+                        .IsUnique();
+
+                    b.HasIndex("SourceId", "OrganizationId");
+
+                    b.HasIndex("TargetId", "OrganizationId");
+
+                    b.ToTable("AssetCables");
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetLocation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -188,6 +264,16 @@ namespace HexoraITApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Face")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
+                    b.Property<int?>("FirstUnit")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Height")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -203,6 +289,10 @@ namespace HexoraITApi.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TargetId")
+                        .IsUnique()
+                        .HasFilter("\"Kind\" = 'rackMount'");
 
                     b.HasIndex("SourceId", "OrganizationId");
 
@@ -3076,6 +3166,28 @@ namespace HexoraITApi.Migrations
                         .OnDelete(DeleteBehavior.NoAction);
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetCable", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.StoredFile", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("HexoraITApi.Domain.Entities.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("SourceId", "OrganizationId")
+                        .HasPrincipalKey("Id", "OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("HexoraITApi.Domain.Entities.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("TargetId", "OrganizationId")
+                        .HasPrincipalKey("Id", "OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetLocation", b =>

@@ -1,6 +1,6 @@
 # HexoraIT – plan rozwoju
 
-Aktualizacja z 15 grudnia 2026 r. Plan zakłada, że jedna osoba prowadzi dokumentację, sprawdza sprzęt i obsługuje awarie. Każdy nowy etap ma być użyteczny bez kartoteki pracowników, przydzielania zadań, drugiego zatwierdzającego i połączenia z zewnętrznym systemem. Istniejące uprawnienia i izolacja organizacji pozostają w mocy.
+Aktualizacja z 16 grudnia 2026 r. Plan zakłada, że jedna osoba prowadzi dokumentację, sprawdza sprzęt i obsługuje awarie. Każdy nowy etap ma być użyteczny bez kartoteki pracowników, przydzielania zadań, drugiego zatwierdzającego i połączenia z zewnętrznym systemem. Istniejące uprawnienia i izolacja organizacji pozostają w mocy.
 
 Przy wznowieniu projektu skorzystaj z [planu na kolejne rozmowy](kontynuacja.md) i [zapisu stanu prac](stan-prac.md).
 
@@ -8,10 +8,11 @@ Przy wznowieniu projektu skorzystaj z [planu na kolejne rozmowy](kontynuacja.md)
 
 | Priorytet | Etapy | Oczekiwany rezultat |
 |---|---|---|
-| Odbiór | 1, 2, 5 i 6 | Użytkownik potwierdził działanie. |
+| Odebrane | 1, 2, 5 i 6 | Użytkownik potwierdził działanie. |
 | Do odbioru | 7 i 9 | Etykiety i spis na telefonie, odnowienia usług i rozszerzony eksport PDF. |
-| Następne | 10–11 | Administrator sprawdza odtwarzanie danych i wykrywa braki dokumentacji. |
-| Dalsze | 12–13 | Administrator odtwarza przebieg połączeń i przygotowuje plan przywrócenia usług. |
+| Pominięte | 10–11 | Decyzja użytkownika z 16 grudnia 2026 r. |
+| Do odbioru | 12 | Szafy, lokalizacje, montaż w U, patchpanele i opisy portów. |
+| Następny etap rozwoju | 13 | Administrator ustala, które usługi zależą od danego urządzenia i jak je przywrócić. |
 | Odłożone | 3, 4 i 8 | Naprawy i koszty sprzętu, cykliczne obowiązki, Mój dzień, kalendarz i powiadomienia pozostają poza planem wdrożenia. |
 
 Numeracja od punktu 6 odpowiada nowej kolejności. Etap 8 odłożono decyzją użytkownika. Terminy wykorzystują istniejący pulpit, ręczne daty i historię wpisów. Nie wymagają etapów 3 i 4.
@@ -130,20 +131,23 @@ Wrócić do planowania dopiero po potwierdzeniu potrzeby wspólnego widoku termi
 
 **Odbiór.** Maszyna wirtualna nie traci punktów za brak etykiety fizycznej. Uzupełnienie brakującej instrukcji usuwa pozycję z listy. Użytkownik może odtworzyć wynik na podstawie dostępnych reguł.
 
-## 12. Szafy RACK i okablowanie
+## 12. Szafy RACK i porty
 
-- [ ] Osadzić szafy w lokalizacjach. Dodać pojemność w U, widok przodu i tyłu, montaż urządzeń i wykrywanie kolizji.
-- [ ] Powiązać zasilanie, UPS, porty, gniazda, panele krosowe, przewody miedziane i światłowodowe oraz VLAN-y z zasobami i istniejącym diagramem.
-- [ ] Umożliwić wyszukiwanie po oznaczeniu przewodu lub gniazda oraz eksport widoku szafy i listy połączeń.
+- [x] Umieścić szafę w lokalizacji i prowadzić jeden układ jednostek U. Wykrywać kolizje przy montażu i zmianie pozycji.
+- [x] Montować switche zarządzalne i niezarządzalne. Dodawać patchpanele bezpośrednio w szafie.
+- [x] Pokazać ponumerowane porty, ich stan i opisy pomieszczeń. Udostępnić edycję portów oraz eksport układu do CSV.
+- [x] Dodać przeciąganie urządzeń i paneli między jednostkami U, menu pod prawym przyciskiem myszy oraz dymki z opisami portów.
+- [ ] Sprawdzić ostatnią wersję w przeglądarce przy użyciu myszy i dotyku. Przenieść urządzenie, spróbować upuścić je na zajęte U i odświeżyć widok po udanym zapisie. Sprawdzić położenie menu i dymku przy krawędzi ekranu.
+- [x] Przenieść demontaż do menu urządzenia i potwierdzać operacje, które mogą usunąć konfigurację.
 
-**Odbiór.** Od gniazda w pokoju można przejść do portu przełącznika. Próba montażu w zajętych jednostkach pokazuje konflikt przed zapisem.
+**Odbiór.** Administrator wskazuje port w szafie i widzi opis pokoju. Może zmienić opis, stan i liczbę portów. Anulowanie zmniejszenia liczby portów lub usunięcia panelu zachowuje dane.
 
 ## 13. Zależności usług i dokumentacja awaryjna
 
-- [ ] Opisać usługę, np. ERP, przez powiązane zasoby, umowy, dostawców i instrukcje. Wykorzystać istniejące relacje między urządzeniami.
-- [ ] Pokazać wpływ awarii na usługi, ścieżkę zależności, brakujące dane i redundancję. Zabezpieczyć widok przed zapętleniem.
-- [ ] Zapisać kolejność odtwarzania i połączyć procedury z wynikami prób z etapu 10.
-- [ ] Przygotować szyfrowany pakiet do otwarcia poza Hexorą z podglądem zakresu i rejestrem pobrania. Uwzględnić krytyczne zasoby, adresację, schematy, instrukcje, informacje o kopiach i kontakty serwisowe. Wykluczyć sekrety.
+- [ ] **13.1. Karta usługi.** Opisać usługę, np. ERP, przez powiązane zasoby, umowy, dostawców i instrukcje. Wykorzystać istniejące relacje między urządzeniami.
+- [ ] **13.2. Wpływ awarii.** Pokazać wpływ awarii na usługi, ścieżkę zależności, brakujące dane i redundancję. Zabezpieczyć widok przed zapętleniem.
+- [ ] **13.3. Instrukcja odtworzenia.** Zapisać kolejność uruchamiania zależnych elementów, przypisać procedurę i opisać sposób sprawdzenia działania usługi. Ten zakres można zrealizować niezależnie od pominiętego etapu 10.
+- [ ] **13.4. Pakiet awaryjny.** Przygotować szyfrowany pakiet do otwarcia poza Hexorą z podglądem zakresu i rejestrem pobrania. Uwzględnić krytyczne zasoby, adresację, schematy, instrukcje, informacje o kopiach i kontakty serwisowe. Wykluczyć sekrety.
 
 **Odbiór.** Administrator przechodzi od hosta przez maszynę wirtualną do ERP i znajduje instrukcję odtworzenia. Po wyłączeniu dostępu do serwera Hexory nadal może otworzyć przygotowaną kopię instrukcji.
 

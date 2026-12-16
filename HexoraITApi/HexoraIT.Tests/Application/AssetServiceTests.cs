@@ -128,6 +128,34 @@ public sealed class AssetServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task RackMountsShareOneSetOfUnitsAndProtectPortDescriptions()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var service = Service();
+        var rack = (AssetDto)(await service.CreateAsync(org.Id, Asset("Rack") with { Type = AssetType.Rack, RackUnits = 12 })).Value!;
+        rack.RackUnits.Should().Be(12);
+        var a = (AssetDto)(await service.CreateAsync(org.Id, Asset("A"))).Value!;
+        var b = (AssetDto)(await service.CreateAsync(org.Id, Asset("B"))).Value!;
+        var c = (AssetDto)(await service.CreateAsync(org.Id, Asset("C"))).Value!;
+        (await service.AddRelationAsync(rack.Id, new(a.Id, "rackMount", 2, 3, "front"))).StatusCode.Should().Be(201);
+        (await service.AddRelationAsync(rack.Id, new(b.Id, "rackMount", 4, 1, "both"))).StatusCode.Should().Be(409);
+        (await service.AddRelationAsync(rack.Id, new(b.Id, "rackMount", 4, 1, "rear"))).StatusCode.Should().Be(409);
+        (await service.AddRelationAsync(rack.Id, new(b.Id, "rackMount", 5, 1))).StatusCode.Should().Be(201);
+        var panel = new RackPanel(Guid.NewGuid(), "PP-1", 1, 1, [new("Room 101", true), new("Room 102", false)]);
+        (await service.HardwareAsync(rack.Id, new(0, false, [], [panel]), default)).StatusCode.Should().Be(204);
+        (await service.HardwareAsync(rack.Id, new(1, false, [], [panel with { FirstUnit = 5 }]), default)).StatusCode.Should().Be(409);
+        (await service.HardwareAsync(rack.Id, new(1, false, [], [panel with { Ports = [panel.Ports[0]] }]), default)).StatusCode.Should().Be(409);
+        (await service.HardwareAsync(rack.Id, new(1, false, [], [], true), default)).StatusCode.Should().Be(204);
+        var sw = (AssetDto)(await service.CreateAsync(org.Id, Asset("Switch") with { Type = AssetType.Switch, ManagedSwitch = true })).Value!;
+        sw.Ports.Should().HaveCount(24);
+        (await service.HardwareAsync(sw.Id, new(0, false, [new("Room 7", true)], [], true), default)).StatusCode.Should().Be(204);
+        _fixture.Db.ChangeTracker.Clear();
+        ((AssetDto)(await service.GetByIdAsync(sw.Id)).Value!).Ports!.Single().Description.Should().Be("Room 7");
+        (await service.AddRelationAsync(rack.Id, new(c.Id, "rackMount", 12, 2, "front"))).StatusCode.Should().Be(400);
+        (await service.GetRelationsAsync(rack.Id)).Value.Should().BeOfType<List<AssetRelationDto>>().Subject.Should().HaveCount(2);
+    }
+
+    [Fact]
     public async Task DirectedRelationAppearsAtBothEndsAndBlocksDeletionUntilDetached()
     {
         var (_, org) = _fixture.SeedUserWithOrg();

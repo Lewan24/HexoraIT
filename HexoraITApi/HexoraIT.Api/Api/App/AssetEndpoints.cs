@@ -18,6 +18,10 @@ public static class AssetEndpoints
             .Produces(StatusCodes.Status400BadRequest)
             .Produces(StatusCodes.Status403Forbidden);
 
+        group.MapPut("/{id:guid}/relations/{mountId:guid}/position", async (Guid id, Guid mountId, MountPosition position, IAssetService service, CancellationToken token) =>
+            (await service.MoveMountAsync(id, mountId, position, token)).ToHttpResult());
+        group.MapPut("/{id:guid}/hardware", async (Guid id, HardwareInput input, IAssetService service, CancellationToken token) =>
+            (await service.HardwareAsync(id, input, token)).ToHttpResult());
         group.MapGet("/locations", async (Guid organizationId, IAssetService service, CancellationToken token) =>
             (await service.LocationsAsync(organizationId, token)).ToHttpResult())
             .Produces<List<AssetLocationDto>>().Produces(403);

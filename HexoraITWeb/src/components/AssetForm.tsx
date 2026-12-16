@@ -12,6 +12,8 @@ function suggestions(type: AssetType) {
     case 'Phone': case 'Tablet': return ['Model', 'Operating system', 'Disk capacity']
     case 'Monitor': return ['Model', 'Screen size', 'Resolution']
     case 'Switch': case 'Router': case 'Firewall': case 'Network': case 'AP': return ['Model', 'Port count', 'Firmware']
+    case 'Rack': return ['Model']
+    case 'PatchPanel': case 'NetworkOutlet': return ['Port count', 'Model']
     case 'UPS': return ['Model', 'Rated power', 'Battery type']
     case 'Storage': case 'Recorder': return ['Model', 'Disk capacity', 'Disk count']
     case 'Camera': return ['Model', 'Resolution', 'Firmware']
@@ -44,6 +46,9 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
     tags: initial?.tags ?? [],
     starred: initial?.starred ?? false,
   })
+  const [managed, setManaged] = useState(false)
+  const [portCount, setPortCount] = useState(24)
+  const [rackUnits, setRackUnits] = useState(initial?.rackUnits?.toString() ?? '')
   const [specs, setSpecs] = useState(initial?.specifications ?? [])
   const [tagInput, setTagInput] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -81,6 +86,9 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
     if (!form.name.trim()) e.name = tr("Required")
     if (!form.owner.trim()) e.owner = tr("Required")
     if (form.ip && !/^[\d.]+$/.test(form.ip)) e.ip = tr("Invalid IP")
+    if (form.type === 'Rack' && (!Number.isInteger(Number(rackUnits)) || Number(rackUnits) < 1 || Number(rackUnits) > 100))
+      e.rackUnits = tr('Enter 1 to 100 units')
+    if (!initial && form.type === 'Switch' && (!Number.isInteger(portCount) || portCount < 1 || portCount > 256)) e.ports = tr('Enter port count')
     const names = specs.map(s => s.label.trim().toUpperCase())
     if (names.some((n, i) => !n || names.indexOf(n) !== i || !specs[i]?.value.trim()))
       e.specifications = tr('Enter a unique name and a value for each field.')
@@ -98,7 +106,9 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
       const locationId = choice && choice !== 'legacy' ? choice : null
       const location = place?.path ?? (choice ? initial?.location ?? '' : '')
       const specifications = specs.map(s => ({ label: s.label.trim(), value: s.value.trim() }))
-      await onSave({ ...form, specifications, location, locationId, originalLocation: initial?.originalLocation ??
+      await onSave({ ...form, ...(!initial && form.type === 'Switch' ? {
+        managedSwitch: managed, ports: Array.from({length:portCount}, () => ({ description:'', connected:false }))
+      } : {}), rackUnits: form.type === 'Rack' ? Number(rackUnits) : null, specifications, location, locationId, originalLocation: initial?.originalLocation ??
         (locationId || legacy ? initial?.location ?? '' : null) })
     } catch {
       // error toast already shown by context; keep modal open so nothing is lost
@@ -141,7 +151,7 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tr("Type")}>
               <select value={form.type} onChange={e => set('type', e.target.value)} className={input()} disabled={submitting}>
-                {ASSET_TYPES.map(t => <option key={t} value={t}>{tr(t)}</option>)}
+                {ASSET_TYPES.filter(t => t !== 'PatchPanel' || initial?.type === t).map(t => <option key={t} value={t}>{tr(t)}</option>)}
               </select>
             </Field>
             <Field label={tr("Status")}>
@@ -181,6 +191,15 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
             </Field>
           </div>
 
+          {!initial && form.type === 'Switch' && <div className="grid gap-3 sm:grid-cols-2">
+            <label>{tr('Switch mode')}<select className={input()} value={managed ? 'managed':'unmanaged'} onChange={e=>setManaged(e.target.value==='managed')}>
+              <option value="managed">{tr('Managed switch')}</option><option value="unmanaged">{tr('Unmanaged switch')}</option></select></label>
+            <Field label={tr('Port count')} error={errors.ports}><input type="number" aria-label={tr('Port count')} min="1" max="256" className={input()} value={portCount||''} onChange={e=>setPortCount(Number(e.target.value))}/></Field>
+          </div>}
+          {form.type === 'Rack' && <Field label={tr('Capacity (U)')} error={errors.rackUnits}>
+            <input aria-label={tr('Capacity (U)')} type="number" min="1" max="100" value={rackUnits}
+              onChange={e => setRackUnits(e.target.value)} className={input(errors.rackUnits)} disabled={submitting} />
+          </Field>}
           <Field label={tr("Serial Number")}>
             <input value={form.serial} onChange={e => set('serial', e.target.value)}
               placeholder={tr("e.g. BCZK1234567")} maxLength={200} className={input() + ' font-mono'} disabled={submitting} />

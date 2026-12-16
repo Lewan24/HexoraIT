@@ -305,10 +305,10 @@ public sealed class SecurityPipelineTests
             .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith("/api/assets", StringComparison.Ordinal) == true)
             .ToList();
 
-        endpoints.Should().HaveCount(15);
+        endpoints.Should().HaveCount(17);
         endpoints.SelectMany(endpoint =>
                 endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>()?.HttpMethods ?? [])
-            .Should().BeEquivalentTo(new[] { "GET", "GET", "POST", "PUT", "DELETE", "PATCH", "GET", "POST", "DELETE", "GET", "GET", "POST", "PATCH", "PUT", "DELETE" });
+            .Should().BeEquivalentTo(new[] { "GET", "GET", "POST", "PUT", "DELETE", "PATCH", "GET", "POST", "DELETE", "GET", "GET", "POST", "PATCH", "PUT", "DELETE", "PUT", "PUT" });
         endpoints.Should().AllSatisfy(endpoint =>
             endpoint.Metadata.GetMetadata<IAuthorizeData>().Should().NotBeNull());
     }

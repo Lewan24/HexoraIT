@@ -78,6 +78,9 @@ export const organizationActivityApi = {
 
 const locationsUrl = (organizationId: string) => `/assets/locations${qs({ organizationId })}`
 export const assetsApi = {
+  moveMount: (id: string, mount: string, firstUnit: number, height: number) =>
+    http.put<void>(`/assets/${id}/relations/${mount}/position`, { firstUnit, height }),
+  hardware: (id: string, input: import('./types').HardwareInput) => http.put<void>(`/assets/${id}/hardware`, input),
   renameLocation: (org: string, id: string, name: string) =>
     http.put<void>(`/assets/locations/${id}${qs({ organizationId: org })}`, { name }),
   deleteLocation: (org: string, id: string) =>
@@ -89,8 +92,8 @@ export const assetsApi = {
     http.patch<void>(locationsUrl(org), { assetIds, locationId }),
   history: (id: string, page: number) => http.get<AssetHistoryPage>(`/assets/${id}/history?page=${page}`),
   relations: (id: string) => http.get<AssetRelation[]>(`/assets/${id}/relations`),
-  addRelation: (id: string, targetId: string, kind: RelationKind) =>
-    http.post<AssetRelation>(`/assets/${id}/relations`, { targetId, kind }),
+  addRelation: (id: string, targetId: string, kind: RelationKind, mount?: Pick<AssetRelation, 'firstUnit' | 'height' | 'face'>) =>
+    http.post<AssetRelation>(`/assets/${id}/relations`, { targetId, kind, ...mount }),
   removeRelation: (id: string, relationId: string) => http.delete<void>(`/assets/${id}/relations/${relationId}`),
   getAll: (organizationId: string) => http.getAllPages<Asset>(`/assets${qs({ organizationId })}`),
   create: (organizationId: string, data: Omit<Asset, 'id' | 'updatedAt'>) =>

@@ -226,6 +226,7 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                         record.Fields.Add(F("Inventory number", entry.Number));
                         if (options.IncludeFinancials && entry.UnitValue != null) record.Fields.Add(F("Unit value", entry.UnitValue));
                     }
+                    if (x.Type == AssetType.Rack) record.Fields.Add(F("Capacity (U)", x.RackUnits));
                     foreach (var spec in x.Specifications) record.Fields.Add(F(spec.Label, spec.Value));
                     foreach (var link in outgoing[x.Id].Concat(incoming[x.Id]))
                     {
@@ -233,11 +234,12 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                         if (!names.TryGetValue(forward ? link.TargetId : link.SourceId, out var name)) continue;
                         var label = link.Kind switch
                         {
+                            "rackMount" => forward ? "Mounted device" : "Mounted in",
                             "runsOn" => forward ? "Runs on" : "Hosts",
                             "connectsThrough" => forward ? "Connects through" : "Provides connectivity for",
                             _ => forward ? "Depends on" : "Required by"
                         };
-                        record.Fields.Add(F(label, name));
+                        record.Fields.Add(F(label, link.Kind == "rackMount" ? $"{name} · U{link.FirstUnit}–U{link.FirstUnit + link.Height - 1}" : name));
                     }
                     records.Add(Text(record, "Notes", x.Notes, options.IncludeNotes));
                 }

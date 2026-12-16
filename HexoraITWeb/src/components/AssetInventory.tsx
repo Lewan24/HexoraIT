@@ -32,7 +32,7 @@ function Criticality({ asset }: { asset: Asset }) {
 
 // ─── Delete confirm dialog ─────────────────────────────────────────────────────
 
-function DeleteConfirm({ name, onConfirm, onCancel }: { name: string; onConfirm: () => Promise<void>; onCancel: () => void }) {
+function DeleteConfirm({ name, portData, onConfirm, onCancel }: { name: string; portData: boolean; onConfirm: () => Promise<void>; onCancel: () => void }) {
   useLocale()
   const [deleting, setDeleting] = useState(false)
 
@@ -62,6 +62,7 @@ function DeleteConfirm({ name, onConfirm, onCancel }: { name: string; onConfirm:
         </div>
         <h3 className="text-sm font-semibold text-ink-primary text-center mb-1">{tr("Delete Asset")}</h3>
         <p className="text-xs text-ink-muted text-center mb-5">{tr("Are you sure you want to delete")} <span className="text-ink-primary font-mono">{name}</span>{tr("? This cannot be undone.")}</p>
+        {portData && <p className="mb-3 text-sm text-amber-400">{tr('Port deletion warning')}</p>}
         <div className="flex gap-2">
           <button onClick={onCancel} disabled={deleting} className="flex-1 py-2 rounded-lg bg-navy-700 hover:bg-navy-600 text-ink-secondary text-xs transition-colors border border-edge-default disabled:opacity-40">{tr("Cancel")}</button>
           <button onClick={handleConfirm} disabled={deleting} className="flex-1 py-2 rounded-lg bg-red-500 hover:bg-red-400 text-white text-xs font-medium transition-colors disabled:opacity-60 flex items-center justify-center gap-1.5">
@@ -212,7 +213,7 @@ export default function AssetInventory({ navigate }: Props) {
           <select aria-label={tr("Type")} value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(1) }}
             className="px-2.5 py-2 rounded-lg bg-navy-800 border border-edge-default text-ink-secondary text-xs focus:outline-none focus:border-blue-500 cursor-pointer">
             <option value="All">{tr("All")}</option>
-            {ASSET_TYPES.map(t => <option key={t} value={t}>{tr(t)}</option>)}
+            {ASSET_TYPES.filter(t => t !== 'PatchPanel' || assets.some(a => a.type === t)).map(t => <option key={t} value={t}>{tr(t)}</option>)}
           </select>
           <select aria-label={tr("Status")} value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1) }}
             className="px-2.5 py-2 rounded-lg bg-navy-800 border border-edge-default text-ink-secondary text-xs focus:outline-none focus:border-blue-500 cursor-pointer">
@@ -389,7 +390,7 @@ export default function AssetInventory({ navigate }: Props) {
       )}
       {deleteTarget && (
         <DeleteConfirm
-          name={deleteTarget.name}
+          name={deleteTarget.name} portData={!!deleteTarget.ports?.length || !!deleteTarget.panels?.length}
           onConfirm={async () => { await deleteAsset(deleteTarget.id); setDeleteTarget(null) }}
           onCancel={() => setDeleteTarget(null)}
         />

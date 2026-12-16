@@ -1,5 +1,6 @@
+import { nextServiceDate } from "../lib/serviceSchedule"
 import type { CountSheet, CountRow } from '../lib/stocktake'
-import type { InventoryEntry, InventoryRevision, ArticleSettings, ArticleRecord, ArticleCommand, AssetFieldChange, AssetLocation, AssetRelation } from './types'
+import type { InventoryEntry, InventoryRevision, ArticleSettings, ArticleRecord, ArticleCommand, AssetFieldChange, AssetLocation, AssetRelation, RackPanel, DevicePort, HardwareInput } from './types'
 import { ApiError } from "./errors"
 import { formatIpAddress, parseIpRange, rangeOffset, subnetAddressKind } from "../lib/ipRange"
 import { MODULE_ID, RESOURCES } from "../lib/permissions"
@@ -1535,6 +1536,8 @@ async function request<T>(
   }
 
   function applyAssetLocation(org: string, previous?: Record<string, unknown>) {
+    if (body.rackUnits != null && (!Number.isInteger(body.rackUnits) || Number(body.rackUnits) < 1 || Number(body.rackUnits) > 100))
+      throw new ApiError(400, 'Invalid rack capacity')
     if (previous && !('location' in body) && !('locationId' in body)) return
     const place = state.assetLocations?.find(p => p.organizationId === org && p.id === body.locationId)
     if (body.locationId != null && !place) throw new ApiError(400, 'Invalid location')
@@ -1630,6 +1633,43 @@ async function request<T>(
       })) } as T
   }
 
+  const positionRoute = route.match(/^\/assets\/([^/]+)\/relations\/([^/]+)\/position$/)
+  const hardwareRoute = route.match(/^\/assets\/([^/]+)\/hardware$/)
+  if (method === 'PUT' && (hardwareRoute || positionRoute)) {
+    const device = state.resources.assets.find(a => a.id === (positionRoute ?? hardwareRoute)![1])
+    if (!device) throw new ApiError(404, 'Unknown device')
+    const org = String(device.organizationId)
+    if (!demoPermission(state,user,org,'assets',true,device.id)) throw new ApiError(403, 'Access forbidden')
+    const mounts = (state.assetRelations ?? []).filter(r => r.sourceId === device.id && r.kind === 'rackMount')
+    const panels = (device.panels ?? []) as RackPanel[]
+    const fits = (u: number, h: number) => Number.isInteger(u) && Number.isInteger(h) && u >= 1 && h >= 1 && u+h-1 <= Number(device.rackUnits)
+    const overlaps = (a:number,h:number,b:number,k:number) => a < b+k && b < a+h
+    if (positionRoute) {
+      const row = mounts.find(r => r.id === positionRoute[2] && readableAssetIds(state,user,org).has(r.targetId))
+      if (!row) throw new ApiError(404, 'Unknown mount')
+      const u = Number(body.firstUnit), h = Number(body.height)
+      if (!fits(u,h)) throw new ApiError(400,'Invalid units')
+      if (mounts.some(r=>r.id!==row.id && overlaps(u,h,r.firstUnit!,r.height!)) || panels.some(p=>overlaps(u,h,p.firstUnit,p.height))) throw new ApiError(409,'Occupied')
+      Object.assign(row,{firstUnit:u,height:h,face:'both'})
+    } else {
+      const data = body as unknown as HardwareInput
+      const validPorts = (p:DevicePort[]) => Array.isArray(p) && p.length <= 256 && p.every(v => typeof v.description==='string' && v.description.length<=250 && typeof v.connected==='boolean')
+      if ((device.hardwareVersion ?? 0) !== data.version) throw new ApiError(409,'Version conflict')
+      if (!['Rack','Switch'].includes(String(device.type)) || !validPorts(data.ports) || !Array.isArray(data.panels) ||
+          data.panels.length>100 || device.type==='Switch' && data.panels.length || device.type==='Rack' && (data.ports.length || data.managedSwitch)) throw new ApiError(400,'Invalid hardware')
+      if (!data.confirmLoss && (data.ports.length < ((device.ports ?? []) as DevicePort[]).length ||
+          panels.some(p=>!data.panels.some(n=>n.id===p.id && n.ports.length>=p.ports.length)))) throw new ApiError(409,'Confirmation required')
+      for (const [i,p] of data.panels.entries()) {
+        if (!p.id || !p.name?.trim() || p.name.length>120 || !validPorts(p.ports) || !p.ports.length || !fits(p.firstUnit,p.height)) throw new ApiError(400,'Invalid panel')
+        if (mounts.some(r=>overlaps(p.firstUnit,p.height,r.firstUnit!,r.height!)) ||
+            data.panels.slice(0,i).some(n=>p.id===n.id || overlaps(p.firstUnit,p.height,n.firstUnit,n.height))) throw new ApiError(409,'Occupied')
+      }
+      Object.assign(device,{ports:data.ports,panels:data.panels,managedSwitch:data.managedSwitch,hardwareVersion:data.version+1,updatedAt:now()})
+    }
+    writeState(state)
+    return undefined as T
+  }
+
   const relationRoute = route.match(/^\/assets\/([^/]+)\/relations(?:\/([^/]+))?$/)
   if (relationRoute) {
     const source = state.resources.assets.find(a => a.id === relationRoute[1])
@@ -1644,10 +1684,21 @@ async function request<T>(
     if (method === 'POST' && !relationRoute[2]) {
       const { targetId, kind } = body
       if (typeof targetId !== 'string' || source.id === targetId || !visible.has(targetId) ||
-        (kind !== 'runsOn' && kind !== 'dependsOn' && kind !== 'connectsThrough')) throw new ApiError(400, 'Invalid asset relation.')
+        (kind !== 'runsOn' && kind !== 'dependsOn' && kind !== 'connectsThrough' && kind !== 'rackMount')) throw new ApiError(400, 'Invalid asset relation.')
       if (relations.some(link => link.sourceId === source.id && link.targetId === targetId && link.kind === kind))
         throw new ApiError(409, 'This relation already exists.')
       const link: AssetRelation = { id: id(), sourceId: source.id, targetId, kind }
+      if (kind === 'rackMount') {
+        const first = Number(body.firstUnit), height = Number(body.height), face = 'both'
+        const target = state.resources.assets.find(a => a.id === targetId)
+        if (source.type !== 'Rack' || !source.rackUnits || target?.type === 'Rack' || target?.type === 'VirtualMachine' ||
+            !Number.isInteger(first) || !Number.isInteger(height) || first < 1 || height < 1 || first + height - 1 > Number(source.rackUnits)) throw new ApiError(400, 'Invalid rack mount')
+        if (((source.panels ?? []) as RackPanel[]).some(p => first < p.firstUnit+p.height && p.firstUnit < first+height)) throw new ApiError(409,'Occupied')
+        if (relations.some(r => r.kind === kind && (r.targetId === targetId || r.sourceId === source.id &&
+            first < r.firstUnit! + r.height! && r.firstUnit! < first + height)))
+          throw new ApiError(409, 'Rack mount conflict')
+        Object.assign(link, { firstUnit: first, height, face })
+      }
       relations.push(link)
       writeState(state)
       return link as T
@@ -1665,6 +1716,19 @@ async function request<T>(
     const s = body.service as Record<string, string> | undefined
     if (!s) return
     if (previous && (previous.serviceVersion ?? 0) !== (body.serviceVersion ?? 0)) throw new ApiError(409, 'Version conflict')
+    if (s.scheduled) {
+      if (!s.billing) throw new ApiError(400, 'Missing billing period')
+      const old = previous?.service as typeof s | undefined
+      const same = old?.scheduled && old.billing === s.billing && old.intervalDays === s.intervalDays && previous?.startDate === body.startDate
+      const start = String(body.startDate)
+      const lastRenewal = Array.isArray(previous?.renewals) ? previous.renewals.at(-1) : null
+      const due = same && !body.confirmRenewal ? String(previous?.endDate)
+        : nextServiceDate(start, s.billing, Number(s.intervalDays), body.confirmRenewal && previous ? String(previous.endDate) : lastRenewal?.oldEnd ?? start)
+      if (!due) throw new ApiError(400, 'Invalid renewal schedule')
+      body.autoRenew = true
+      body.endDate = due
+      s.renewalDate = due
+    }
     if (s.noticeDate && s.noticeDate > String(body.endDate) || s.renewalDate && s.renewalDate > String(body.endDate) ||
         Number(body.value) < 0 || String(body.startDate) > String(body.endDate)) throw new ApiError(400, 'Invalid service')
     for (const [key, resource] of [['assetId', 'assets'], ['passwordId', 'passwords'], ['articleId', 'knowledge'], ['licenseId', 'licenses']] as const)
@@ -1674,11 +1738,12 @@ async function request<T>(
     if (body.confirmRenewal && previous) {
       if (String(body.endDate) <= String(previous.endDate) || s.noticeDate && s.noticeDate <= String(previous.endDate) ||
           s.renewalDate && s.renewalDate <= String(previous.endDate)) throw new ApiError(400, 'Invalid renewal')
-      log.push({ at: now(), oldEnd: previous.endDate, newEnd: body.endDate, oldCost: previous.value,
+      log.push({ at: now(), paidOn: body.paidOn ?? null, oldEnd: previous.endDate, newEnd: body.endDate, oldCost: previous.value,
         newCost: body.value, oldCurrency: previous.currency, newCurrency: body.currency })
     }
     body.renewals = log
     body.serviceVersion = previous ? Number(previous.serviceVersion ?? 0) + 1 : 0
+    delete body.paidOn
     delete body.confirmRenewal
   }
 
@@ -1765,7 +1830,13 @@ async function request<T>(
             ? { taskCount: 0 }
             : {}
       if (collection === 'plans') body.assetIds = mergeAssetIds(body.assetIds ?? [], [], readableAssetIds(state, user, organizationId(url)))
-      if (collection === 'assets') applyAssetLocation(organizationId(url))
+      if (collection === 'assets') {
+        if (body.type === 'PatchPanel') throw new ApiError(400,'Use the rack editor')
+        body.ports = body.type === 'Switch' ? body.ports ?? Array.from({length:24},()=>({description:'',connected:false})) : []
+        body.panels = []
+        body.hardwareVersion = 0
+        applyAssetLocation(organizationId(url))
+      }
       if (collection === 'contracts') serviceData(organizationId(url))
       const created = entityStatus(collection, {
         ...defaults,
@@ -1796,7 +1867,13 @@ async function request<T>(
       if (collection === 'plans' && body.assetIds != null)
         body.assetIds = mergeAssetIds(body.assetIds, item.assetIds, readableAssetIds(state, user, String(item.organizationId)))
       if (collection === 'contracts') serviceData(String(item.organizationId), item)
-      if (collection === 'assets') applyAssetLocation(String(item.organizationId), item)
+      if (collection === 'assets') {
+        for (const key of ['ports','panels','hardwareVersion','managedSwitch']) delete body[key]
+        if (((item.panels ?? []) as RackPanel[]).some(p=>body.type !== 'Rack' || p.firstUnit+p.height-1 > Number(body.rackUnits))) throw new ApiError(409,'Occupied')
+        if (state.assetRelations?.some(r => r.kind === 'rackMount' && r.sourceId === item.id &&
+            (body.type !== 'Rack' || r.firstUnit! + r.height! - 1 > Number(body.rackUnits)))) throw new ApiError(409, 'Rack mount conflict')
+        applyAssetLocation(String(item.organizationId), item)
+      }
       if (collection === 'assets' && ['name', 'type', 'ip', 'location', 'locationId', 'serial', 'criticality'].some(key => key in body && body[key] !== item[key])) {
         for (const article of state.resources.knowledge)
           if (article.organizationId === item.organizationId && article.state !== 'retired' && !article.requiresReview &&

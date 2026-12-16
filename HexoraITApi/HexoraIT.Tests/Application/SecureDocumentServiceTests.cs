@@ -251,6 +251,26 @@ public sealed class SecureDocumentServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task ScheduledRenewalKeepsOverduePeriodUntilConfirmed()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var api = Contracts();
+        var start = new DateOnly(2024, 1, 31);
+        var input = Contract(start) with { StartDate = start, Service = new("Hosting", "Monthly", Scheduled: true) };
+        var created = (ContractDto)(await api.CreateAsync(org.Id, input)).Value!;
+        created.EndDate.Should().Be(new DateOnly(2024, 2, 29));
+        var edit = new UpdateContractDto(input.Name, input.Vendor, input.Category, start, default, 125,
+            "PLN", true, "", created.Service, ConfirmRenewal: true, PaidOn: created.EndDate);
+        (await api.UpdateAsync(created.Id, edit)).StatusCode.Should().Be(204);
+        _fixture.Db.ChangeTracker.Clear();
+        var saved = (ContractDto)(await api.GetByIdAsync(created.Id)).Value!;
+        saved.EndDate.Should().Be(new DateOnly(2024, 3, 31));
+        saved.Service!.RenewalDate.Should().Be(saved.EndDate);
+        saved.Renewals!.Single().PaidOn.Should().Be(created.EndDate);
+        (await api.UpdateAsync(created.Id, edit)).StatusCode.Should().Be(409);
+    }
+
+    [Fact]
     public async Task ExternalServiceRequiresExplicitRenewalAndRejectsStaleOrForeignLinks()
     {
         var (_, org) = _fixture.SeedUserWithOrg();

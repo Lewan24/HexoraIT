@@ -309,6 +309,7 @@ public sealed class OrganizationArchiveService(AppDbContext db, ICurrentUserCont
                     break;
                 case Asset asset: asset.LocationId = Optional("asset-locations", asset.LocationId); break;
                 case AssetLocation place: place.ParentId = Optional("asset-locations", place.ParentId); break;
+                case AssetCable c: c.SourceId = Id("assets", c.SourceId); c.TargetId = Id("assets", c.TargetId); c.ProjectId = Optional("files", c.ProjectId); break;
                 case AssetRelation link: link.SourceId = Id("assets", link.SourceId); link.TargetId = Id("assets", link.TargetId); break;
                 case IPEntry ip: ip.SubnetId = Id("networks", ip.SubnetId); ip.AssetId = Optional("assets", ip.AssetId); break;
                 case IAssetLinks linked:

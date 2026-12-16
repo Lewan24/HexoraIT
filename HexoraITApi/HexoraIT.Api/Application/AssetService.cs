@@ -9,6 +9,8 @@ namespace HexoraITApi.Application;
 
 public interface IAssetService
 {
+    Task<ApiOperationResult> MoveMountAsync(Guid id, Guid mountId, MountPosition position, CancellationToken token);
+    Task<ApiOperationResult> HardwareAsync(Guid id, HardwareInput input, CancellationToken token);
     Task<ApiOperationResult> LocationsAsync(Guid organizationId, CancellationToken token);
     Task<ApiOperationResult> CreateLocationAsync(Guid organizationId, CreateAssetLocationDto dto, CancellationToken token);
     Task<ApiOperationResult> EditLocationAsync(Guid organizationId, Guid id, string? name, CancellationToken token);
@@ -81,7 +83,10 @@ public sealed partial class AssetService(
             return new(StatusCodes.Status400BadRequest);
         var path = await ResolveLocationAsync(organizationId, dto.LocationId, cancellationToken);
         if (path is null || (dto.LocationId is null && !string.IsNullOrEmpty(dto.Location))) return new(400);
+        if (dto.Type == AssetType.PatchPanel || dto.Ports != null && !DevicePort.Valid(dto.Ports)) return new(400);
         var asset = mapper.Create(dto);
+        asset.Ports = dto.Type == AssetType.Switch ? dto.Ports ?? Enumerable.Repeat(new DevicePort("", false), 24).ToList() : [];
+        asset.ManagedSwitch = dto.Type == AssetType.Switch && dto.ManagedSwitch;
         asset.Specifications = dto.Specifications ?? [];
         asset.Location = path;
         asset.LocationId = dto.LocationId;
@@ -111,6 +116,22 @@ public sealed partial class AssetService(
         if (dto.Specifications != null && !InventoryService.ValidFields(dto.Specifications)) return new(400);
         if (!Enum.IsDefined(dto.Status) || !Enum.IsDefined(dto.Type) || dto.Criticality is { } level && !Enum.IsDefined(level))
             return new(StatusCodes.Status400BadRequest);
+        await using var rackEdit = asset.Type == AssetType.Rack || dto.Type == AssetType.Rack || asset.Type != dto.Type
+            ? await db.Database.BeginTransactionAsync(cancellationToken) : null;
+        if (rackEdit != null)
+        {
+            await LockAssetAsync(id, cancellationToken);
+            await db.Entry(asset).ReloadAsync(cancellationToken);
+            if (dto.Type is AssetType.VirtualMachine or AssetType.Rack &&
+                await db.AssetRelations.IgnoreQueryFilters().AnyAsync(r => r.TargetId == id && r.Kind == "rackMount", cancellationToken)) return new(409);
+            var capacity = dto.Type == AssetType.Rack ? dto.RackUnits ?? 0 : 0;
+            if (asset.Panels.Any(p => p.FirstUnit + p.Height - 1 > capacity)) return new(409);
+            if (await db.AssetRelations.IgnoreQueryFilters().AnyAsync(r => r.SourceId == id && r.Kind == "rackMount" &&
+                r.FirstUnit + r.Height - 1 > capacity, cancellationToken)) return new(409);
+        }
+        if (dto.Type == AssetType.PatchPanel && asset.Type != dto.Type) return new(400);
+        if (dto.Type == AssetType.Switch && asset.Type != dto.Type && asset.Ports.Count == 0)
+            asset.Ports = Enumerable.Repeat(new DevicePort("", false), 24).ToList();
         var path = asset.LocationId == dto.LocationId && dto.LocationId.HasValue
             ? asset.Location : await ResolveLocationAsync(asset.OrganizationId, dto.LocationId, cancellationToken);
         if (path is null) return new(400);
@@ -132,6 +153,7 @@ public sealed partial class AssetService(
         asset.Criticality = dto.Criticality ?? asset.Criticality;
         asset.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
+        if (rackEdit != null) await rackEdit.CommitAsync(cancellationToken);
         return new(StatusCodes.Status204NoContent);
     }
 
@@ -212,7 +234,7 @@ public sealed partial class AssetService(
         if (!await db.Assets.AnyAsync(a => a.Id == id, token)) return new(StatusCodes.Status404NotFound);
         var links = await db.AssetRelations.Where(r => r.SourceId == id || r.TargetId == id)
             .OrderBy(r => r.Kind).ThenBy(r => r.Id)
-            .Select(r => new AssetRelationDto(r.Id, r.SourceId, r.TargetId, r.Kind)).ToListAsync(token);
+            .Select(r => new AssetRelationDto(r.Id, r.SourceId, r.TargetId, r.Kind, r.FirstUnit, r.Height, r.Face)).ToListAsync(token);
         return new(StatusCodes.Status200OK, links);
     }
 
@@ -227,14 +249,33 @@ public sealed partial class AssetService(
             return new(StatusCodes.Status400BadRequest, "Invalid asset relation.");
         if (await db.AssetRelations.AnyAsync(r => r.SourceId == id && r.TargetId == dto.TargetId && r.Kind == dto.Kind, token))
             return new(StatusCodes.Status409Conflict);
-        var link = new AssetRelation { OrganizationId = source.OrganizationId, SourceId = id, TargetId = dto.TargetId, Kind = dto.Kind };
+        await using var tx = dto.Kind == "rackMount" ? await db.Database.BeginTransactionAsync(token) : null;
+        if (tx != null)
+        {
+            foreach (var endpoint in new[] { id, dto.TargetId }.Order()) await LockAssetAsync(endpoint, token);
+            await db.Entry(source).ReloadAsync(token);
+            if (source.Type != AssetType.Rack || !AssetRelation.Fits(source.RackUnits, dto.FirstUnit, dto.Height, "both") ||
+                !await db.Assets.AnyAsync(a => a.Id == dto.TargetId && a.Type != AssetType.Rack && a.Type != AssetType.VirtualMachine, token))
+                return new(400);
+            if (await PositionOccupiedAsync(source, dto.FirstUnit!.Value, dto.Height!.Value, null, token) ||
+                await db.AssetRelations.IgnoreQueryFilters().AnyAsync(r => r.TargetId == dto.TargetId && r.Kind == "rackMount", token)) return new(409);
+        }
+        else if (dto.FirstUnit != null || dto.Height != null || dto.Face != null) return new(400);
+        var link = new AssetRelation { FirstUnit = dto.FirstUnit, Height = dto.Height, Face = dto.Kind == "rackMount" ? "both" : null, OrganizationId = source.OrganizationId, SourceId = id, TargetId = dto.TargetId, Kind = dto.Kind };
         db.AssetRelations.Add(link);
         try { await db.SaveChangesAsync(token); }
         catch (DbUpdateException e) when (e.InnerException is Npgsql.PostgresException { SqlState: "23505" or "23503" })
         {
             return new(StatusCodes.Status409Conflict);
         }
-        return new(StatusCodes.Status201Created, new AssetRelationDto(link.Id, id, link.TargetId, link.Kind));
+        if (tx != null) await tx.CommitAsync(token);
+        return new(StatusCodes.Status201Created, new AssetRelationDto(link.Id, id, link.TargetId, link.Kind, link.FirstUnit, link.Height, link.Face));
+    }
+
+    private async Task LockAssetAsync(Guid id, CancellationToken token)
+    {
+        if (db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Assets\" WHERE \"Id\" = {id} FOR UPDATE", token);
     }
 
     public async Task<ApiOperationResult> RemoveRelationAsync(Guid id, Guid relationId, CancellationToken token = default)

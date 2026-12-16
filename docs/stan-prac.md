@@ -1,6 +1,14 @@
-# HexoraIT – przekazanie prac, 15 grudnia 2026
+# HexoraIT – przekazanie prac, 16 grudnia 2026
 
-**15 grudnia 2026 r.** Użytkownik zaakceptował etap 6. Etapy 3, 4 i 8 pozostają odłożone. [Punkt wznowienia](kontynuacja.md) obejmuje sprawdzenie etykiet i spisu na telefonie oraz odbiór etapu 9 i PDF.
+**Stan na 16 grudnia 2026 r.** Użytkownik odebrał etapy 1, 2, 5 i 6. Etapy 7, 9 i 12 mają otwarte próby odbiorowe. Etapy 3, 4 i 8 są odłożone, a 10 i 11 pominięte decyzją użytkownika. Kolejną funkcją jest karta usługi w etapie 13.1. [Plan wznowienia](kontynuacja.md)
+
+## 16 grudnia 2026 — usługi, szafy i porty
+
+Harmonogram odnowień wylicza terminy od daty rozpoczęcia. Zaległy okres czeka na potwierdzenie administratora. Historia przechowuje chwilę potwierdzenia, terminy, koszt i opcjonalną datę płatności. Dotychczasowe usługi zachowują ręczne daty. Etapy 10 i 11 pominięto. Szafa ma jeden układ jednostek U. Switch pozostaje zasobem ze swoją konfiguracją. Patchpanel, jego pozycja i porty należą do szafy. Menu urządzenia pozwala edytować konfigurację lub je zdemontować. Zmniejszenie liczby portów i usunięcie patchpanelu wymagają potwierdzenia. Po demontażu switch zachowuje ustawienia portów. Pozycję urządzeń i paneli można zmieniać przeciąganiem. Prawy przycisk myszy otwiera menu przy wskaźniku. Opis portu pojawia się w dymku.
+
+Etap 12 wykorzystuje migracje `RackMounts`, `AssetCables` i `RackPortConfiguration`. Moduł ręcznej ewidencji przewodów usunięto z interfejsu i API. Wcześniejsze dane przewodów zachowano dla zgodności archiwów. W Chromium w trybie demo przy 360 i 1440 px sprawdzono opisy i stan portów, potwierdzanie redukcji liczby portów, menu i demontaż oraz wcześniejszy przepływ odnowienia z datą płatności.
+
+Przed ostatnią zmianą interakcji szafy w zestawie API przeszło 418 testów, 3 pominięto. Osobny test PostgreSQL potwierdził odtworzenie opisu i stanu portu wewnętrznego panelu z archiwum. Po dodaniu przeciągania przeszły kompilacja produkcyjna, lint i test reguł pozycjonowania. Otwarta pozostaje próba najnowszego gestu, menu i dymku w przeglądarce oraz odbiór na instalacji administratora.
 
 ## Etap 9 i dokumentacja organizacji
 

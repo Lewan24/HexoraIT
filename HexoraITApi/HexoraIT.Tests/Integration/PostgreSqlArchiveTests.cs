@@ -72,6 +72,14 @@ public sealed class PostgreSqlArchiveTests
             var guide = (HexoraITApi.Domain.Dtos.KnowledgeArticleDto)(await knowledge.CreateAsync(source.Id,
                 new("Manual", "", "Check", [], [asset.Id], new("IT", 30, null, [new("Check", "IT")], "Created")))).Value!;
             (await knowledge.CommandAsync(guide.Id, new("start", guide.ChangeToken), default)).StatusCode.Should().Be(204);
+            var rack = new Asset { OrganizationId = source.Id, Type = AssetType.Rack, RackUnits = 24, Name = "Rack A" };
+            setup.Add(rack);
+            await setup.SaveChangesAsync();
+            var assets = new AssetService(setup, new HexoraITApi.Domain.AppMapper(), new DbCurrentUserContext(setup, provider));
+            (await assets.AddRelationAsync(rack.Id, new(router.Id, "rackMount", 2, 1, "both"))).StatusCode.Should().Be(201);
+            (await assets.AddRelationAsync(rack.Id, new(asset.Id, "rackMount", 2, 1, "front"))).StatusCode.Should().Be(409);
+            var internalPanel = new RackPanel(Guid.NewGuid(), "PP-1", 1, 1, [new("Room 101", true)]);
+            (await assets.HardwareAsync(rack.Id, new(0, false, [], [internalPanel]), default)).StatusCode.Should().Be(204);
             var exported = await Service(setup).ExportAsync(source.Id, new(password, true, ArchiveTestZip.Password));
             exported.StatusCode.Should().Be(200, "{0}", exported.Value);
             await using var content = ((ArchiveDownload)exported.Value!).Content;
@@ -95,6 +103,9 @@ public sealed class PostgreSqlArchiveTests
             service.Service!.AssetId.Should().Be(imported.Id);
             service.Renewals.Single().OldCost.Should().Be(120);
             var inventory = new AssetService(setup, new HexoraITApi.Domain.AppMapper(), new DbCurrentUserContext(setup, provider));
+            var importedDevices = (List<AssetDto>)(await inventory.GetAllAsync(target.Id, null)).Value!;
+            var importedPanel = importedDevices.Single(a => a.Type == AssetType.Rack).Panels!.Single();
+            importedPanel.Ports.Should().Equal(new DevicePort("Room 101", true));
             imported.Criticality = AssetCriticality.High;
             await setup.SaveChangesAsync();
             var history = (await inventory.GetHistoryAsync(imported.Id, 1)).Value.Should().BeOfType<HexoraITApi.Domain.Dtos.AssetHistoryPage>().Subject;
@@ -106,7 +117,9 @@ public sealed class PostgreSqlArchiveTests
             var manual = await setup.KnowledgeArticles.SingleAsync(a => a.OrganizationId == target.Id);
             manual.RequiresReview.Should().BeTrue();
             (await setup.Set<KnowledgeRecord>().CountAsync(r => r.ArticleId == manual.Id)).Should().Be(2);
-            var relation = await setup.AssetRelations.SingleAsync(r => r.OrganizationId == target.Id);
+            var placement = await setup.AssetRelations.SingleAsync(r => r.OrganizationId == target.Id && r.Kind == "rackMount");
+            placement.FirstUnit.Should().Be(2);
+            var relation = await setup.AssetRelations.SingleAsync(r => r.OrganizationId == target.Id && r.Kind == "connectsThrough");
             relation.SourceId.Should().Be(imported.Id);
             relation.TargetId.Should().Be((await setup.Assets.SingleAsync(a => a.OrganizationId == target.Id && a.Name == "Router")).Id);
             await VerifyLaptopMoveAsync(setup, inventory, ledger, target.Id);

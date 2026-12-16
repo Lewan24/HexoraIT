@@ -371,7 +371,7 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
     ...contracts.filter(item => item.status !== 'draft').flatMap(item => {
       const base = { id: item.id, view: 'contracts' as const, overdue: !!item.service }
       if (!item.service) return [{ ...base, title: item.name, date: item.endDate }]
-      return [['Cancellation deadline', item.service.noticeDate], ['Renewal date', item.service.renewalDate], ['Expiry', item.endDate]]
+      return [['Cancellation deadline', item.service.noticeDate], ['Renewal date', item.service.renewalDate], ['Expiry', item.service.scheduled ? null : item.endDate]]
         .flatMap(([event, date]) => event && date ? [{ ...base, title: item.name, date, event }] : [])
     }),
     ...activePlans.map(item => ({ id: item.id, view: 'plans' as const, title: item.title, date: item.targetDate })),

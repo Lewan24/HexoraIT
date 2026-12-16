@@ -1,3 +1,6 @@
+import { billingLabel } from '../lib/serviceBillingLabel'
+import { nextServiceDate } from '../lib/serviceSchedule'
+import { localDashboardDay } from '../lib/dashboardDates'
 import type { Contract, ExternalService } from '../api/types'
 import { useApp } from '../context/useApp'
 import { locale, tr } from '../i18n'
@@ -26,7 +29,9 @@ export function ServiceFields({ value, change }: { value: ExternalService; chang
       <label>{tr('Billing period')}<select className={field} value={value.billing} onChange={e => change({ ...value, billing: e.target.value })}>
         {['Monthly', 'Quarterly', 'Yearly', 'Other'].map(k => <option key={k} value={k}>{tr(k)}</option>)}
       </select></label>
-      {(['noticeDate', 'renewalDate'] as const).map(k => <label key={k}>{tr(k === 'noticeDate' ? 'Cancellation deadline' : 'Renewal date')}
+      {value.scheduled && value.billing === 'Other' && <label>{tr('Interval in days')}<input type="number" min="1" max="36500" className={field}
+        value={value.intervalDays ?? ''} onChange={e => change({ ...value, intervalDays: Number(e.target.value) || null })} /></label>}
+      {(['noticeDate', 'renewalDate'] as const).filter(k => !value.scheduled || k !== 'renewalDate').map(k => <label key={k}>{tr(k === 'noticeDate' ? 'Cancellation deadline' : 'Renewal date')}
         <input type="date" className={field} value={value[k] ?? ''} onChange={e => change({ ...value, [k]: e.target.value || null })} />
       </label>)}
       {keys(value).map(k => <label key={k}>{tr(properties[k])}
@@ -53,13 +58,16 @@ export function ServiceSummary({ contract, renew }: { contract: Contract; renew:
   const { canWrite } = useApp()
   const s = contract.service
   if (!s) return null
+  const today = new Date(localDashboardDay(new Date()) * 86400000).toISOString().slice(0, 10)
+  const forecast = s.scheduled && contract.endDate < today
+    ? nextServiceDate(contract.startDate, s.billing, s.intervalDays ?? 0, today) : null
   return <section className="mx-4 mb-4 space-y-3 rounded-xl border border-edge-default p-3 text-xs text-ink-secondary">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <strong className="text-ink-primary">{tr(s.kind)} · {tr(s.billing)}</strong>
+      <strong className="text-ink-primary">{tr(s.kind)} · {billingLabel(s)}</strong>
       {canWrite('contracts', contract.id) && <button className="rounded-lg bg-blue-500 px-3 py-2 font-medium text-white hover:bg-blue-400" onClick={renew}>{tr('Record renewal')}</button>}
     </div>
     <dl className="space-y-2">
-      {([['Cancellation deadline', s.noticeDate], ['Renewal date', s.renewalDate], ...keys(s).map(k => [properties[k], s[k]])]).map(([label, text]) =>
+      {([['Cancellation deadline', s.noticeDate], ['Renewal date', s.renewalDate], ['Next scheduled date', forecast], ...keys(s).map(k => [properties[k], s[k]])]).map(([label, text]) =>
         label && text ? <div key={label} className="flex flex-wrap justify-between gap-1"><dt className="text-ink-muted">{tr(label)}</dt><dd className="wrap-anywhere">{text}</dd></div> : null)}
     </dl>
     {options.map(o => {
@@ -72,7 +80,8 @@ export function ServiceSummary({ contract, renew }: { contract: Contract; renew:
     {!!contract.renewals?.length && <details>
       <summary className="cursor-pointer text-ink-link">{tr('Renewal history')} ({contract.renewals.length})</summary>
       {contract.renewals.slice().reverse().map(r => <div key={r.at} className="mt-2 border-t border-edge-default pt-2 tabular-nums">
-        <p className="text-ink-muted">{new Date(r.at).toLocaleDateString(locale())}</p>
+        <p className="text-ink-muted">{new Date(r.at).toLocaleString(locale())}</p>
+        {r.paidOn && <p>{tr('Payment date')} · {r.paidOn}</p>}
         <p>{r.oldEnd} → {r.newEnd}</p><p>{r.oldCost} {r.oldCurrency} → {r.newCost} {r.newCurrency}</p>
       </div>)}
     </details>}

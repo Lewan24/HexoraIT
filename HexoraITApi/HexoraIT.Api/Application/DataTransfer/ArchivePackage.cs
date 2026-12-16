@@ -136,7 +136,7 @@ public sealed class ArchivePackage : IAsyncDisposable
         var count = 0;
         foreach (var schema in ArchiveSchema.Entities)
         {
-            if ((schema.Type == typeof(PasswordFolder) || schema.Type == typeof(AssetRelation) || schema.Type == typeof(AssetLocation) || schema.Type == typeof(KnowledgeRecord) || schema.Type == typeof(InventoryEntry)) && !manifest.Records.ContainsKey(schema.Kind)) continue;
+            if ((schema.Type == typeof(PasswordFolder) || schema.Type == typeof(AssetRelation) || schema.Type == typeof(AssetCable) || schema.Type == typeof(AssetLocation) || schema.Type == typeof(KnowledgeRecord) || schema.Type == typeof(InventoryEntry)) && !manifest.Records.ContainsKey(schema.Kind)) continue;
             if (!manifest.Records.TryGetValue(schema.Kind, out var items) || items is null) Invalid("Missing data section.");
             count += items!.Count;
             if (count > ArchiveSchema.MaxRecords) Invalid("Too many records in the archive.", 413);
@@ -150,6 +150,10 @@ public sealed class ArchivePackage : IAsyncDisposable
                     fields.ExceptWith("Owner State ReviewDays NextReview VerifiedAt RequiresReview Version Steps".Split(' '));
                 if (schema.Type == typeof(Contract) && !keys.Contains(nameof(Contract.Service)))
                     fields.ExceptWith([nameof(Contract.Service), nameof(Contract.Renewals), nameof(Contract.ServiceVersion)]);
+                if (schema.Type == typeof(AssetRelation) && !keys.Contains("FirstUnit")) fields.ExceptWith(["FirstUnit", "Height", "Face"]);
+                if (schema.Type == typeof(Asset) && !keys.Contains("HardwareVersion"))
+                    fields.ExceptWith(["ManagedSwitch", "HardwareVersion", "Ports", "Panels"]);
+                if (schema.Type == typeof(Asset) && !keys.Contains("RackUnits")) fields.Remove("RackUnits");
                 if (schema.Type == typeof(Asset) && !keys.Contains(nameof(Asset.Specifications)))
                     fields.Remove(nameof(Asset.Specifications));
                 if (schema.Type == typeof(Asset) && !keys.Contains(nameof(Asset.LocationId)) && !keys.Contains(nameof(Asset.OriginalLocation)))
@@ -186,6 +190,9 @@ public sealed class ArchivePackage : IAsyncDisposable
                 if (entity is KnowledgeArticle article && (article.State is not ("draft" or "pending" or "published" or "retired") ||
                     article.Owner.Length > 200 || article.Version is < 1 or > 1000000000 || article.ReviewDays is < 1 or > 3650 ||
                     !KnowledgeService.ValidSteps(article.Steps))) Invalid("Invalid article settings.");
+                if (entity is Asset hardware && (!DevicePort.Valid(hardware.Ports) || !RackPanel.Valid(hardware.Panels, hardware.RackUnits) ||
+                    hardware.HardwareVersion < 0 || hardware.Panels.Count != 0 && hardware.Type != AssetType.Rack)) Invalid("Invalid device configuration.");
+                if (entity is Asset { RackUnits: < 1 or > 100 }) Invalid("Invalid rack capacity.");
                 if (entity is Subnet subnet)
                 {
                     if (!IpSubnetRange.TryDhcpRange(subnet.Cidr, subnet.DhcpStart, subnet.DhcpEnd, out var first, out var last))
@@ -215,6 +222,11 @@ public sealed class ArchivePackage : IAsyncDisposable
         }
         var inventoryNumbers = new HashSet<string>();
         var assigned = new HashSet<Guid>();
+        var assets = Records.Select(r => r.Entity).OfType<Asset>().ToDictionary(a => a.Id);
+        var cableNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var ports = new HashSet<(Guid Asset, string Port)>();
+        var mounted = new HashSet<Guid>();
+        var units = new HashSet<(Guid Rack, string Face, int Unit)>();
         var relations = new HashSet<(Guid Source, Guid Target, string Kind)>();
         var ids = Records.GroupBy(r => r.Schema.Kind).ToDictionary(g => g.Key, g => g.Select(r => r.OriginalId).ToHashSet());
         void Reference(string kind, Guid? id)
@@ -249,9 +261,27 @@ public sealed class ArchivePackage : IAsyncDisposable
                     if (!paths.TryGetValue(locationId, out var path) || asset.Location != path || asset.OriginalLocation is null)
                         Invalid("Invalid asset location.");
                     break;
+                case AssetCable c:
+                    Reference("assets", c.SourceId);
+                    Reference("assets", c.TargetId);
+                    Reference("files", c.ProjectId);
+                    if (!c.Valid() || !cableNames.Add(c.Label.Trim()) || !ports.Add((c.SourceId, c.SourcePort.Trim().ToUpperInvariant())) ||
+                        !ports.Add((c.TargetId, c.TargetPort.Trim().ToUpperInvariant()))) Invalid("Invalid cable or occupied port.");
+                    break;
                 case AssetRelation link:
                     Reference("assets", link.SourceId);
                     Reference("assets", link.TargetId);
+                    if (link.Kind == "rackMount")
+                    {
+                        var rack = assets[link.SourceId];
+                        if (rack.Panels.Any(p => p.FirstUnit < link.FirstUnit + link.Height && link.FirstUnit < p.FirstUnit + p.Height)) Invalid("Overlapping panel.");
+                        if (rack.Type != AssetType.Rack || assets[link.TargetId].Type is AssetType.Rack or AssetType.VirtualMachine ||
+                            !AssetRelation.Fits(rack.RackUnits, link.FirstUnit, link.Height, link.Face) || !mounted.Add(link.TargetId))
+                            Invalid("Invalid rack mount.");
+                        foreach (var face in link.Face == "both" ? new[] { "front", "rear" } : new[] { link.Face! })
+                            for (var unit = link.FirstUnit!.Value; unit < link.FirstUnit + link.Height; unit++)
+                                if (!units.Add((rack.Id, face, unit))) Invalid("Overlapping rack mounts.");
+                    }
                     if (!AssetRelation.IsValid(link.SourceId, link.TargetId, link.Kind) ||
                         !relations.Add((link.SourceId, link.TargetId, link.Kind))) Invalid("Invalid or duplicate asset relation.");
                     break;

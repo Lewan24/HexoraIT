@@ -1,6 +1,6 @@
 # HexoraIT – start kolejnej rozmowy
 
-Stan na 15 grudnia 2026 r. Ten dokument służy do wznowienia pracy po zmianie rozmowy. [Stan prac](stan-prac.md) zawiera ostatnie wyniki, migracje i decyzje. [Roadmapa](roadmap.md) jest główną listą zadań i kryteriów odbioru.
+Stan na 16 grudnia 2026 r. Ten dokument służy do wznowienia pracy po zmianie rozmowy. [Stan prac](stan-prac.md) zawiera ostatnie wyniki, migracje i decyzje. [Roadmapa](roadmap.md) jest główną listą zadań i kryteriów odbioru.
 
 ## Gotowa wiadomość do wklejenia
 
@@ -18,8 +18,9 @@ Jeśli nowa rozmowa nie ma dostępu do repozytorium, dołącz te trzy pliki. Do 
 | 6. Lokalizacje i karta sprzętu | Użytkownik potwierdził działanie | Zachować w regresji |
 | 7. QR i spis | Zaimplementowano lokalnie | Próba wydruku i skanowania telefonem |
 | 8. Naprawy, koszty i wycofywanie | Odłożone | Pominąć do zmiany decyzji |
-| 9. Usługi oraz aktualizacja PDF | Zaimplementowano lokalnie | Sprawdzić odnowienie i wydruk na danych organizacji |
-| 10–13. Plan dla pojedynczego administratora | Kierunek zaakceptowany | Następnie kopie zapasowe i testy odtworzenia |
+| 9. Usługi oraz aktualizacja PDF | Zaimplementowano lokalnie | Potwierdzić zaległe odnowienie z datą płatności, sprawdzić historię, kolejny termin i PDF na danych organizacji |
+| 10–11 | Pominięte decyzją użytkownika | Przejść do etapu 12 |
+| 12. Szafy i porty | Zaimplementowano lokalnie | Sprawdzić gest przeciągania, kolizję, menu i dymek w przeglądarce |
 
 ## Regresja etapu 5
 
@@ -28,20 +29,13 @@ Jeśli nowa rozmowa nie ma dostępu do repozytorium, dołącz te trzy pliki. Do 
 3. **Księga i sprzęt.** Do wpisu o ilości 2 przypisz dwa urządzenia. Sprawdź przejścia w obie strony, zmianę własnego pola i jego historię. Próba ponownego przypisania urządzenia do innego wpisu powinna zostać odrzucona. Sprawdź pięć statusów w edycji i filtrach.
 4. **Sejf.** Na danych testowych zaznacz dwa wpisy, sprawdź listę przed potwierdzeniem, przenieś je do kosza i przywróć jeden. Zweryfikuj, że brak uprawnień do części grupy nie powoduje częściowego usunięcia.
 
-## Plan kolejnych etapów
+## Kolejność wznowienia prac
 
-| Etap | Pierwszy zakres | Praktyczny wynik |
-|---|---|---|
-| [6. Lokalizacje](roadmap.md#6-lokalizacje-i-karta-sprzętu) | Hierarchia miejsc, przyporządkowanie starych opisów, zdjęcia i pola według typu | Znajdowanie i przenoszenie sprzętu z zachowaniem historii |
-| [7. Inwentaryzacja](roadmap.md#7-etykiety-qr-i-inwentaryzacja-z-telefonu) | Etykiety PDF, skanowanie QR, spis i raport | Każdy egzemplarz jest liczony raz, także przy wspólnym numerze księgi |
-| [8. Naprawy](roadmap.md#8-naprawy-koszty-i-wycofywanie-sprzętu) | Usterki, serwis, koszty, wymiana i wycofanie | Historia kosztów i przestojów urządzenia |
-| [9. Odnowienia](roadmap.md#9-domeny-certyfikaty-i-usługi-zewnętrzne) | Domeny, certyfikaty, abonamenty i terminy | Pulpit pokazuje bieżące terminy, historia zachowuje daty i ceny |
-| [10. Kopie zapasowe](roadmap.md#10-kopie-zapasowe-i-testy-odtworzenia) | Zakres kopii, retencja, ręczne wyniki i próby przywrócenia | Oddzielna ocena wykonania kopii i możliwości odzyskania danych |
-| [11. Kompletność](roadmap.md#11-kompletność-dokumentacji) | Reguły według typu i krytyczności, wyjątki i duplikaty | Lista braków prowadząca do konkretnych rekordów |
-| [12. Szafy RACK](roadmap.md#12-szafy-rack-i-okablowanie) | Zajętość szaf, zasilanie, porty, gniazda i przewody | Prześledzenie połączenia i wykrycie konfliktu montażowego |
-| [13. Ciągłość działania](roadmap.md#13-zależności-usług-i-dokumentacja-awaryjna) | Zależności usług, kolejność odtwarzania i pakiet awaryjny | Dostęp do instrukcji również podczas niedostępności Hexory |
+1. **Odbiór etapu 12.** W szafie z zamontowanym switchem i wewnętrznym patchpanelem sprawdzić przeciąganie myszą i dotykiem. Po odświeżeniu pozycja i opisy portów powinny pozostać zapisane. Zweryfikować dymek oraz menu urządzenia przy krawędzi ekranu.
+2. **Otwarte odbiory etapów 7 i 9.** Wykonać fizyczny skan etykiety telefonem. Na usłudze testowej potwierdzić płatność za jeden okres i sprawdzić pulpit, historię oraz PDF organizacji.
+3. **Pierwsza nowa funkcja.** Rozpocząć etap 13.1 od karty jednej usługi, np. ERP. Powiązać ją z istniejącą maszyną wirtualną, hostem, umową i instrukcją. Następnie realizować analizę wpływu awarii, kolejność odtwarzania i szyfrowany pakiet offline według [roadmapy](roadmap.md#13-zależności-usług-i-dokumentacja-awaryjna).
 
-Etapy 9 i 10 można przyspieszyć na życzenie użytkownika. Plan zakłada samodzielną pracę administratora. Kartoteka pracowników, współpraca zespołowa, synchronizacja z innymi systemami i AI pozostają poza tym zakresem.
+Plan zakłada samodzielną pracę administratora. Kartoteka pracowników, współpraca zespołowa, synchronizacja z innymi systemami i AI pozostają poza tym zakresem.
 
 ## Etap 6 zakończony
 
@@ -53,7 +47,7 @@ Etapy 9 i 10 można przyspieszyć na życzenie użytkownika. Plan zakłada samod
 
 ## Etap 7 i punkt wznowienia
 
-W Zasobach dostępne są PDF etykiet i spis z natury. Wykonano testy usług i przeglądarki z symulacją aparatu. Do weryfikacji pozostaje fizyczna etykieta na telefonie po HTTPS z rzeczywistym API. Sprawdź dwa urządzenia z jednym numerem, powtórny skan, wznowienie na telefonie, raport CSV i korektę po zamknięciu. Etap 8 pomijamy. Po odbiorze etapu 9 i PDF następny jest etap 10.
+W Zasobach dostępne są PDF etykiet i spis z natury. Wykonano testy usług i przeglądarki z symulacją aparatu. Do weryfikacji pozostaje fizyczna etykieta na telefonie po HTTPS z rzeczywistym API. Sprawdź dwa urządzenia z jednym numerem, powtórny skan, wznowienie na telefonie, raport CSV i korektę po zamknięciu. Etapy 8, 10 i 11 pomijamy. Etap 12 czeka na odbiór.
 
 ## Jak zakończyć kolejną sesję
 

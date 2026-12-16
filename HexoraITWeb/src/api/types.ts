@@ -52,8 +52,8 @@ export interface DashboardLayout { maxItems?: number; sectionOrder: string[]; hi
 
 export interface OrderedRecord { id: string; sortIndex?: number | null }
 
-export type RelationKind = 'runsOn' | 'dependsOn' | 'connectsThrough'
-export interface AssetRelation { id: string; sourceId: string; targetId: string; kind: RelationKind }
+export type RelationKind = 'runsOn' | 'dependsOn' | 'connectsThrough' | 'rackMount'
+export interface AssetRelation { id: string; sourceId: string; targetId: string; kind: RelationKind; firstUnit?: number | null; height?: number | null; face?: 'front' | 'rear' | 'both' | null }
 
 export interface AssetFieldChange {
   field: string
@@ -78,7 +78,12 @@ export interface AssetHistoryPage {
 }
 
 export interface AssetLocation { id: string; name: string; path: string; parentId: string | null }
+export interface DevicePort { description: string; connected: boolean }
+export interface RackPanel { id: string; name: string; firstUnit: number; height: number; ports: DevicePort[] }
+export interface HardwareInput { version: number; managedSwitch: boolean; ports: DevicePort[]; panels: RackPanel[]; confirmLoss: boolean }
 export interface Asset extends OrderedRecord {
+  hardwareVersion?: number; managedSwitch?: boolean; ports?: DevicePort[]; panels?: RackPanel[]
+  rackUnits?: number | null
   specifications?: InventoryValues['fields']
   locationId?: string | null
   originalLocation?: string | null
@@ -123,6 +128,7 @@ export interface Contact extends OrderedRecord {
 }
 
 export interface ExternalService {
+  scheduled?: boolean; intervalDays?: number | null
   kind: string; billing: string; noticeDate?: string | null; renewalDate?: string | null
   registrar?: string; dns?: string; issuer?: string; domains?: string; installations?: string
   assetId?: string | null; articleId?: string | null; passwordId?: string | null; licenseId?: string | null
@@ -132,7 +138,8 @@ export interface Contract extends OrderedRecord {
   service?: ExternalService | null
   serviceVersion?: number
   confirmRenewal?: boolean
-  renewals?: { at: string; oldEnd: string; newEnd: string; oldCost: number; newCost: number; oldCurrency: string; newCurrency: string }[]
+  paidOn?: string | null
+  renewals?: { paidOn?: string | null; at: string; oldEnd: string; newEnd: string; oldCost: number; newCost: number; oldCurrency: string; newCurrency: string }[]
   id: string; name: string; vendor: string; category: ContractCategory
   startDate: string; endDate: string; value: number; currency: string
   autoRenew: boolean; notes: string; starred: boolean; status: ContractStatus
