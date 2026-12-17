@@ -51,6 +51,8 @@ services:
       ReverseProxy__KnownProxies__0: *frontend_ip
       # Actual source address of the external proxy as seen by frontend Nginx.
       ReverseProxy__KnownProxies__1: 'CHANGE_ME_PROXY_IP'
+      # Comma-separated IPv4/IPv6 addresses, protected from automatic and manual bans.
+      Security__TrustedIps: "${HEXORAIT_TRUSTED_IPS:-}"
       ReverseProxy__ForwardLimit: "2"
       FileStorage__RootPath: /app/storage
       FileStorage__DataProtectionKeysPath: /app/data-protection-keys

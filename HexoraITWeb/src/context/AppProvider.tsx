@@ -331,6 +331,22 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
     toast(tr("Asset \"{{value1}}\" created", { value1: a.name }))
   }, [currentOrgId, guarded, toast])
 
+  const reloadAssets = async () => {
+    const assets = await assetsApi.getAll(currentOrgId)
+    if (currentOrgRef.current === currentOrgId) setData(d => ({ ...d, assets }))
+  }
+
+  const moveAssets = async (ids: string[], target: string | null) => {
+    await assetsApi.move(currentOrgId, ids, target)
+    const [assets, articles] = await Promise.all([
+      assetsApi.getAll(currentOrgId),
+      data.knowledgeArticles.some(a => a.assetIds?.some(id => ids.includes(id)))
+        ? knowledgeApi.getAll(currentOrgId).catch(() => null) : null,
+    ])
+    if (currentOrgRef.current === currentOrgId)
+      setData(d => ({ ...d, assets, knowledgeArticles: articles ?? d.knowledgeArticles }))
+  }
+
   const updateAsset = useCallback(async (a: Asset) => {
     await guarded(() => assetsApi.update(a.id, a), 'Failed to update asset')
     if (data.knowledgeArticles.some(article => article.assetIds?.includes(a.id))) {
@@ -338,7 +354,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
       if (currentOrgRef.current !== currentOrgId) return
       if (articles) setData(d => ({ ...d, knowledgeArticles: articles }))
     }
-    setData(d => ({ ...d, assets: d.assets.map(x => x.id === a.id ? { ...a, updatedAt: new Date().toISOString() } : x) }))
+    setData(d => ({ ...d, assets: d.assets.map(x => x.id === a.id ? { ...x, ...a, updatedAt: new Date().toISOString() } : x) }))
     toast(tr("Asset \"{{value1}}\" updated", { value1: a.name }))
   }, [guarded, toast, currentOrgId, data.knowledgeArticles])
 
@@ -524,9 +540,12 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
 
   const updateContract = useCallback(async (c: Contract) => {
     await guarded(() => contractsApi.update(c.id, c), 'Failed to update contract')
-    setData(d => ({ ...d, contracts: d.contracts.map(x => x.id === c.id ? c : x) }))
+    const updated = await guarded(() => contractsApi.get(c.id), 'Failed to reload contracts data')
+    if (currentOrgRef.current === currentOrgId)
+      setData(d => ({ ...d, contracts: d.contracts.map(x => x.id === c.id ? updated : x) }))
     toast(tr("Contract \"{{value1}}\" updated", { value1: c.name }))
-  }, [guarded, toast])
+    return updated
+  }, [guarded, toast, currentOrgId])
 
   const deleteContract = useCallback(async (id: string) => {
     const name = data.contracts.find(c => c.id === id)?.name
@@ -569,7 +588,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
 
   const updateIncident = useCallback(async (i: Incident) => {
     await guarded(() => incidentsApi.update(i.id, i), 'Failed to update incident')
-    setData(d => ({ ...d, incidents: d.incidents.map(x => x.id === i.id ? i : x) }))
+    setData(d => ({ ...d, incidents: d.incidents.map(x => x.id === i.id ? { ...i, photoChanges: undefined } : x) }))
     toast(tr("Incident \"{{value1}}\" updated", { value1: i.title }))
   }, [guarded, toast])
 
@@ -648,7 +667,8 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
 
   const updateTask = useCallback(async (t: Task) => {
     await guarded(() => tasksApi.update(t.id, t), 'Failed to update task')
-    setData(d => ({ ...d, tasks: d.tasks.map(x => x.id === t.id ? t : x) }))
+    const saved = { ...t, photoChanges: undefined }
+    setData(d => ({ ...d, tasks: d.tasks.map(x => x.id === t.id ? saved : x) }))
     toast(tr("Task \"{{value1}}\" updated", { value1: t.title }))
   }, [guarded, toast])
 
@@ -750,7 +770,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
       const inventory = await inventoryApi.list(currentOrgId)
       if (currentOrgRef.current === currentOrgId) setData(d => ({ ...d, inventory }))
     },
-    addAsset, updateAsset, deleteAsset, toggleStarAsset,
+    addAsset, reloadAssets, moveAssets, updateAsset, deleteAsset, toggleStarAsset,
     addPassword, importPasswords, reloadPasswords, updatePassword, deletePassword, toggleStarPassword, revealPassword,
     syncNetworkAssets, addSubnet, updateSubnet, deleteSubnet, addIPEntry, reserveIPEntries, updateIPEntry, deleteIPEntry,
     addLicense, updateLicense, deleteLicense, toggleStarLicense,

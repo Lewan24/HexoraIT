@@ -37,7 +37,7 @@ public static class OrganizationResources
     public static string ForEntity(Type type) => type.Name switch
     {
         nameof(InventoryEntry) => "inventory",
-        nameof(Asset) => "assets",
+        nameof(Asset) or nameof(AssetLocation) => "assets",
         nameof(OperationRecord) => "operations",
         nameof(PasswordEntry) => "passwords",
         nameof(Subnet) => "networks",

@@ -303,6 +303,13 @@ public sealed class OrganizationArchiveService(AppDbContext db, ICurrentUserCont
                     break;
                 case PasswordFolder folder: folder.ParentId = Optional("password-folders", folder.ParentId); break;
                 case KnowledgeRecord recordEntry: recordEntry.ArticleId = Id("knowledge", recordEntry.ArticleId); break;
+                case Contract { Service: { } s } contract:
+                    contract.Service = s with { AssetId = Optional("assets", s.AssetId), ArticleId = Optional("knowledge", s.ArticleId),
+                        PasswordId = Optional("passwords", s.PasswordId), LicenseId = Optional("licenses", s.LicenseId) };
+                    break;
+                case Asset asset: asset.LocationId = Optional("asset-locations", asset.LocationId); break;
+                case AssetLocation place: place.ParentId = Optional("asset-locations", place.ParentId); break;
+                case AssetCable c: c.SourceId = Id("assets", c.SourceId); c.TargetId = Id("assets", c.TargetId); c.ProjectId = Optional("files", c.ProjectId); break;
                 case AssetRelation link: link.SourceId = Id("assets", link.SourceId); link.TargetId = Id("assets", link.TargetId); break;
                 case IPEntry ip: ip.SubnetId = Id("networks", ip.SubnetId); ip.AssetId = Optional("assets", ip.AssetId); break;
                 case IAssetLinks linked:

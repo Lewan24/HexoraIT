@@ -46,7 +46,7 @@ internal static class ArchiveSelection
             switch (section)
             {
                 case "knowledge": await Load("knowledge"); await Load("knowledge-records"); break;
-                case "assets": await Load("assets"); await Load("asset-relations"); break;
+                case "assets": await Load("asset-locations"); await Load("assets"); await Load("asset-relations"); await Load("asset-cables"); break;
                 case "networks": await Load("networks"); await Load("ip-entries"); break;
                 case "diagram": await Load("diagram-nodes"); await Load("diagram-edges"); break;
                 case "passwords": await Load("password-folders"); await Load("passwords"); break;
@@ -66,6 +66,9 @@ internal static class ArchiveSelection
             foreach (var record in selected.Values)
                 switch (record.Entity)
                 {
+                    case Asset asset: Need("asset-locations", asset.LocationId); break;
+                    case AssetLocation place: Need("asset-locations", place.ParentId); break;
+                    case AssetCable c: Need("assets", c.SourceId); Need("assets", c.TargetId); Need("files", c.ProjectId); break;
                     case AssetRelation link: Need("assets", link.SourceId); Need("assets", link.TargetId); break;
                     case IPEntry ip: Need("networks", ip.SubnetId); Need("assets", ip.AssetId); break;
                     case IAssetLinks linked:
@@ -84,6 +87,12 @@ internal static class ArchiveSelection
             if (depth >= 100) throw new ArchiveValidationException("Related records exceed the maximum nesting depth.");
             foreach (var group in missing) await Load(group.Key, group.Value);
         }
+        // Optional links never pull a vault or another module into a partial export.
+        Guid? Included(string kind, Guid? id) => id is Guid key && selected.ContainsKey((kind, key)) ? key : null;
+        foreach (var contract in selected.Values.Select(r => r.Entity).OfType<Contract>())
+            if (contract.Service is { } s)
+                contract.Service = s with { AssetId = Included("assets", s.AssetId), ArticleId = Included("knowledge", s.ArticleId),
+                    PasswordId = Included("passwords", s.PasswordId), LicenseId = Included("licenses", s.LicenseId) };
         return selected.Values.ToList();
     }
 }

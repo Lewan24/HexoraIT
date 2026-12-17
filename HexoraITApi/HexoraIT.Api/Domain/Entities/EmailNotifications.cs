@@ -16,6 +16,8 @@ public class GlobalEmailSettings
 
 public class OrganizationNotificationSettings
 {
+    public string? OverridesJson { get; set; }
+    public bool InheritExpiryDays { get; set; }
     public Guid OrganizationId { get; set; }
     public Organization Organization { get; set; } = null!;
     public bool LicenseExpiring { get; set; } = true;
@@ -47,4 +49,19 @@ public class NotificationDelivery
     public Guid ResourceId { get; set; }
     public DateOnly EffectiveDate { get; set; }
     public DateTime SentAt { get; set; } = DateTime.UtcNow;
+}
+
+public sealed class NotificationPolicy
+{
+    public int Id { get; set; } = 1;
+    public string RulesJson { get; set; } = "{}";
+    public string TemplatesJson { get; set; } = "{}";
+    public int ExpiryWarningDays { get; set; } = 30;
+}
+
+public sealed class AuditSettings
+{
+    public int Id { get; set; } = 1;
+    public int LogDays { get; set; }
+    public int InventoryDays { get; set; }
 }

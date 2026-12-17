@@ -17,7 +17,7 @@ test('asset and password timestamps match backend updatedAt DTO fields', () => {
 
 test('an unresolved incident sends null instead of an invalid empty DateTime', () => {
   assert.match(types, /resolvedAt: string \| null/)
-  assert.match(incidents, /resolvedAt: form\.resolvedAt \|\| null/)
+  assert.match(incidents, /resolvedAt: form\.resolvedAt \? toUtc\(form\.resolvedAt, initial\?\.resolvedAt\) : null/)
 })
 
 test('optional UI dates are normalized to valid non-null backend date values', () => {

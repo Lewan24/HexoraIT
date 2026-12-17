@@ -55,6 +55,10 @@ public sealed class OrganizationArchiveTests : IDisposable
             manifest.Records.Remove("knowledge-records");
             foreach (var field in "Owner State ReviewDays NextReview VerifiedAt RequiresReview Version Steps".Split(' '))
                 manifest.Records["knowledge"][0].Data.Remove(field);
+            manifest.Records.Remove("asset-locations");
+            manifest.Records["assets"][0].Data.Remove("Specifications");
+            manifest.Records["assets"][0].Data.Remove("LocationId");
+            manifest.Records["assets"][0].Data.Remove("OriginalLocation");
             manifest.Records["assets"][0].Data.Remove("TechnicalOwner");
             manifest.Records["assets"][0].Data.Remove("Criticality");
             manifest.Records["incidents"][0].Data.Remove("AssetIds");
@@ -151,7 +155,17 @@ public sealed class OrganizationArchiveTests : IDisposable
         var blob = await fixture.Storage.SaveAsync(new MemoryStream(payload), "manual.txt", "text/plain");
         var projectJson = """{"name":"Office","devices":[],"links":[]}"""u8.ToArray();
         var projectBlob = await fixture.Storage.SaveAsync(new MemoryStream(projectJson), "office.json", NetworkProjectFile.ContentType);
+        var diagramFileId = Guid.NewGuid();
         var server = new Asset { OrganizationId = org.Id, Name = "Server" };
+        var site = new AssetLocation { Name = "HQ", OrganizationId = org.Id };
+        var room = new AssetLocation { Name = "IT", ParentId = site.Id, OrganizationId = org.Id };
+        fixture.Db.AddRange(site, room);
+        server.Specifications = [new("RAM", "64 GB")];
+        server.LocationId = room.Id;
+        server.OriginalLocation = "Old";
+        server.Location = "HQ › IT";
+        fixture.Db.Add(new AssetCable { OrganizationId = org.Id, SourceId = server.Id, TargetId = asset.Id,
+            Label = "LAN-01", SourcePort = "eth0", TargetPort = "GE1", Medium = "copper", Vlan = 20, ProjectId = diagramFileId });
         fixture.Db.AddRange(server, new AssetRelation { OrganizationId = org.Id, SourceId = server.Id, TargetId = asset.Id, Kind = "connectsThrough" });
         fixture.Db.AddRange(asset, subnet, project, folder, child, vaultRoot, vaultChild, node, node2,
             new DiagramEdge { OrganizationId = org.Id, SourceNodeId = node.Id, TargetNodeId = node2.Id },
@@ -163,7 +177,7 @@ public sealed class OrganizationArchiveTests : IDisposable
             new Contract { OrganizationId = org.Id, Name = "Support", DocumentName = "contract.txt", DocumentMimeType = "text/plain", DocumentSize = payload.Length, DocumentBlobPath = blob },
             new WarrantyItem { OrganizationId = org.Id, Name = "Warranty", AssetId = asset.Id, DocumentName = "warranty.txt", DocumentMimeType = "text/plain", DocumentSize = payload.Length, DocumentBlobPath = blob },
             new StoredFile { OrganizationId = org.Id, Name = "manual.txt", AssetIds = [asset.Id], MimeType = "text/plain", Size = payload.Length, BlobPath = blob, FolderId = child.Id },
-            new StoredFile { OrganizationId = org.Id, Name = "office.json", MimeType = NetworkProjectFile.ContentType, Size = projectJson.Length, BlobPath = projectBlob },
+            new StoredFile { Id = diagramFileId, OrganizationId = org.Id, Name = "office.json", MimeType = NetworkProjectFile.ContentType, Size = projectJson.Length, BlobPath = projectBlob },
             new WorkTask { OrganizationId = org.Id, Title = "Task", ProjectId = project.Id, AssetIds = [asset.Id], CreatedByUserId = user.Id, CreatedByName = "ACCOUNT_ATTRIBUTION" },
             new Plan { OrganizationId = org.Id, Title = "Plan", AssetIds = [asset.Id], SubnetIds = [subnet.Id] },
             new Incident { OrganizationId = org.Id, Title = "Incident", AssetIds = [asset.Id] },
@@ -193,6 +207,10 @@ public sealed class OrganizationArchiveTests : IDisposable
         (await Service().ImportAsync(destination.Id, Upload(zip), new(Password, preview.ReviewToken, destination.Name, true, ArchiveTestZip.Password))).StatusCode.Should().Be(200);
         fixture.Db.ChangeTracker.Clear();
         var importedAsset = await fixture.Db.Assets.SingleAsync(a => a.OrganizationId == destination.Id && a.Name == "Router");
+        var importedRoom = await fixture.Db.AssetLocations.SingleAsync(p => p.OrganizationId == destination.Id && p.Name == "IT");
+        importedRoom.ParentId.Should().NotBe(site.Id);
+        (await fixture.Db.Assets.SingleAsync(a => a.LocationId == importedRoom.Id)).Specifications.Single().Value.Should().Be("64 GB");
+        (await fixture.Db.Assets.SingleAsync(a => a.LocationId == importedRoom.Id)).OriginalLocation.Should().Be("Old");
         var importedRelation = await fixture.Db.AssetRelations.SingleAsync(r => r.OrganizationId == destination.Id);
         importedRelation.TargetId.Should().Be(importedAsset.Id);
         importedRelation.SourceId.Should().Be((await fixture.Db.Assets.SingleAsync(a => a.OrganizationId == destination.Id && a.Name == "Server")).Id);
@@ -225,6 +243,10 @@ public sealed class OrganizationArchiveTests : IDisposable
         var restoredProject = await fixture.Db.StoredFiles.SingleAsync(f => f.OrganizationId == destination.Id && f.Name == "office.json");
         restoredProject.MimeType.Should().Be(NetworkProjectFile.ContentType);
         restoredProject.FolderId.Should().BeNull();
+        var restoredCable = await fixture.Db.AssetCables.SingleAsync(c => c.OrganizationId == destination.Id);
+        restoredCable.ProjectId.Should().Be(restoredProject.Id);
+        restoredCable.TargetId.Should().Be(importedAsset.Id);
+        restoredCable.Vlan.Should().Be(20);
         var edge = await fixture.Db.DiagramEdges.SingleAsync(e => e.OrganizationId == destination.Id);
         edge.SourceNodeId.Should().NotBe(node.Id); edge.TargetNodeId.Should().NotBe(node2.Id);
         (await fixture.Db.Users.CountAsync()).Should().Be(1);

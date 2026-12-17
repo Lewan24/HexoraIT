@@ -2,21 +2,42 @@ import { tr, useLocale } from '../i18n'
 import { useState, useEffect, useRef } from 'react'
 import { X, Star, Loader2 } from 'lucide-react'
 import type { Asset, AssetType, AssetStatus } from '../api/types'
+import { useApp } from '../context/useApp'
+import { useLocations } from '../lib/useLocations'
 import { ASSET_TYPES, ASSET_STATUSES, CRITICALITIES } from '../lib/assetOptions'
 
+function suggestions(type: AssetType) {
+  switch (type) {
+    case 'Server': case 'Laptop': case 'Workstation': case 'VirtualMachine': return ['Processor', 'RAM', 'Disk capacity', 'Operating system']
+    case 'Phone': case 'Tablet': return ['Model', 'Operating system', 'Disk capacity']
+    case 'Monitor': return ['Model', 'Screen size', 'Resolution']
+    case 'Switch': case 'Router': case 'Firewall': case 'Network': case 'AP': return ['Model', 'Port count', 'Firmware']
+    case 'Rack': return ['Model']
+    case 'PatchPanel': case 'NetworkOutlet': return ['Port count', 'Model']
+    case 'UPS': return ['Model', 'Rated power', 'Battery type']
+    case 'Storage': case 'Recorder': return ['Model', 'Disk capacity', 'Disk count']
+    case 'Camera': return ['Model', 'Resolution', 'Firmware']
+    default: return ['Model', 'Firmware']
+  }
+}
+
 interface AssetFormProps {
+  defaultLocation?: string
   initial?: Asset
   onSave: (data: Omit<Asset, 'id' | 'updatedAt'>) => Promise<void>
   onClose: () => void
 }
 
-export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) {
+export default function AssetForm({ initial, defaultLocation, onSave, onClose }: AssetFormProps) {
   useLocale()
+  const { currentOrg } = useApp()
+  const { places, failed } = useLocations(currentOrg?.id)
+  const legacy = !initial?.locationId && initial?.location
+  const [choice, setChoice] = useState(initial?.locationId ?? defaultLocation ?? (legacy ? 'legacy' : ''))
   const [form, setForm] = useState({
     name: initial?.name ?? '',
     type: initial?.type ?? 'Server' as AssetType,
     status: initial?.status ?? 'online' as AssetStatus,
-    location: initial?.location ?? '',
     owner: initial?.owner ?? '',
     technicalOwner: initial?.technicalOwner ?? '',
     criticality: initial?.criticality ?? 'Unspecified',
@@ -26,6 +47,10 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
     tags: initial?.tags ?? [],
     starred: initial?.starred ?? false,
   })
+  const [managed, setManaged] = useState(false)
+  const [portCount, setPortCount] = useState(24)
+  const [rackUnits, setRackUnits] = useState(initial?.rackUnits?.toString() ?? '')
+  const [specs, setSpecs] = useState(initial?.specifications ?? [])
   const [tagInput, setTagInput] = useState('')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
@@ -60,9 +85,14 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
   const validate = () => {
     const e: Record<string, string> = {}
     if (!form.name.trim()) e.name = tr("Required")
-    if (!form.location.trim()) e.location = tr("Required")
     if (!form.owner.trim()) e.owner = tr("Required")
     if (form.ip && !/^[\d.]+$/.test(form.ip)) e.ip = tr("Invalid IP")
+    if (form.type === 'Rack' && (!Number.isInteger(Number(rackUnits)) || Number(rackUnits) < 1 || Number(rackUnits) > 100))
+      e.rackUnits = tr('Enter 1 to 100 units')
+    if (!initial && form.type === 'Switch' && (!Number.isInteger(portCount) || portCount < 1 || portCount > 256)) e.ports = tr('Enter port count')
+    const names = specs.map(s => s.label.trim().toUpperCase())
+    if (names.some((n, i) => !n || names.indexOf(n) !== i || !specs[i]?.value.trim()))
+      e.specifications = tr('Enter a unique name and a value for each field.')
     setErrors(e)
     return Object.keys(e).length === 0
   }
@@ -73,7 +103,14 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
     if (!validate() || submitting) return
     setSubmitting(true)
     try {
-      await onSave(form)
+      const place = places?.find(p => p.id === choice)
+      const locationId = choice && choice !== 'legacy' ? choice : null
+      const location = place?.path ?? (choice ? initial?.location ?? '' : '')
+      const specifications = specs.map(s => ({ label: s.label.trim(), value: s.value.trim() }))
+      await onSave({ ...form, ...(!initial && form.type === 'Switch' ? {
+        managedSwitch: managed, ports: Array.from({length:portCount}, () => ({ description:'', connected:false }))
+      } : {}), rackUnits: form.type === 'Rack' ? Number(rackUnits) : null, specifications, location, locationId, originalLocation: initial?.originalLocation ??
+        (locationId || legacy ? initial?.location ?? '' : null) })
     } catch {
       // error toast already shown by context; keep modal open so nothing is lost
     } finally {
@@ -115,7 +152,7 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={tr("Type")}>
               <select value={form.type} onChange={e => set('type', e.target.value)} className={input()} disabled={submitting}>
-                {ASSET_TYPES.map(t => <option key={t} value={t}>{tr(t)}</option>)}
+                {ASSET_TYPES.filter(t => t !== 'PatchPanel' || initial?.type === t).map(t => <option key={t} value={t}>{tr(t)}</option>)}
               </select>
             </Field>
             <Field label={tr("Status")}>
@@ -127,9 +164,15 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={tr("Location *")} error={errors.location}>
-              <input value={form.location} onChange={e => set('location', e.target.value)}
-                placeholder={tr("e.g. DC-RACK-A1")} maxLength={500} className={input(errors.location)} disabled={submitting} />
+            <Field label={tr("Location")} error={failed ? tr('Location operation failed') : undefined}>
+              <select aria-label={tr('Location')} value={choice} onChange={e => setChoice(e.target.value)}
+                className={input()} disabled={submitting || !places}>
+                <option value="">{tr('No location')}</option>
+                {legacy && <option value="legacy" disabled>{tr('Previous description')} · {legacy}</option>}
+                {choice && choice !== 'legacy' && !places?.some(p => p.id === choice) &&
+                  <option value={choice} disabled>{initial?.location}</option>}
+                {places?.map(p => <option key={p.id} value={p.id}>{p.path}</option>)}
+              </select>
             </Field>
             <Field label={tr("Owner *")} error={errors.owner}>
               <input value={form.owner} onChange={e => set('owner', e.target.value)}
@@ -149,10 +192,39 @@ export default function AssetForm({ initial, onSave, onClose }: AssetFormProps) 
             </Field>
           </div>
 
+          {!initial && form.type === 'Switch' && <div className="grid gap-3 sm:grid-cols-2">
+            <label>{tr('Switch mode')}<select className={input()} value={managed ? 'managed':'unmanaged'} onChange={e=>setManaged(e.target.value==='managed')}>
+              <option value="managed">{tr('Managed switch')}</option><option value="unmanaged">{tr('Unmanaged switch')}</option></select></label>
+            <Field label={tr('Port count')} error={errors.ports}><input type="number" aria-label={tr('Port count')} min="1" max="256" className={input()} value={portCount||''} onChange={e=>setPortCount(Number(e.target.value))}/></Field>
+          </div>}
+          {form.type === 'Rack' && <Field label={tr('Capacity (U)')} error={errors.rackUnits}>
+            <input aria-label={tr('Capacity (U)')} type="number" min="1" max="100" value={rackUnits}
+              onChange={e => setRackUnits(e.target.value)} className={input(errors.rackUnits)} disabled={submitting} />
+          </Field>}
           <Field label={tr("Serial Number")}>
             <input value={form.serial} onChange={e => set('serial', e.target.value)}
               placeholder={tr("e.g. BCZK1234567")} maxLength={200} className={input() + ' font-mono'} disabled={submitting} />
           </Field>
+
+          <fieldset className="space-y-2" disabled={submitting}>
+            <legend className="text-xs font-medium text-ink-secondary">{tr('Specifications')}</legend>
+            {specs.map((spec, i) => <div key={i} className="flex items-center gap-2">
+              <input aria-label={tr('Field name')} placeholder={tr('Field name')} maxLength={80}
+                value={spec.label} className={input() + ' min-w-0'} onChange={e =>
+                  setSpecs(specs.map((s, j) => i === j ? { ...s, label: e.target.value } : s))} />
+              <input aria-label={tr('Value')} placeholder={tr('Value')} maxLength={1000}
+                value={spec.value} className={input() + ' min-w-0'} onChange={e =>
+                  setSpecs(specs.map((s, j) => i === j ? { ...s, value: e.target.value } : s))} />
+              <button type="button" className="rounded-lg p-2 text-ink-muted hover:bg-navy-700" aria-label={tr('Remove') + ' ' + spec.label}
+                onClick={() => setSpecs(specs.filter((_, j) => j !== i))}><X size={14} /></button>
+            </div>)}
+            {specs.length < 40 && <div className="flex flex-wrap gap-1.5">
+              {[...suggestions(form.type).map(key => tr(key)), ''].filter(label => !label || !specs.some(s => s.label === label))
+                .map(label => <button type="button" key={label} className="rounded-lg border border-edge-default px-2.5 py-1.5 text-xs text-ink-link hover:bg-navy-700"
+                  onClick={() => setSpecs([...specs, { label, value: '' }])}>+ {label || tr('Custom field')}</button>)}
+            </div>}
+            {errors.specifications && <p role="alert" className="text-xs text-red-400">{errors.specifications}</p>}
+          </fieldset>
 
           <Field label={tr("Tags")}>
             <div className="flex flex-wrap gap-1.5 mb-2">

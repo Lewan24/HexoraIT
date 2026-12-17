@@ -72,6 +72,7 @@ public sealed class AdminUserService(AppDbContext db, IPasswordHasher hasher, IS
 
     private Guid ActorId => currentUser.UserId ?? Guid.Empty;
     private async Task<bool> IsLastAdminAsync(Guid excluded, CancellationToken token) =>
-        await db.Users.CountAsync(user => user.SystemRole == SystemRole.Admin && user.Id != excluded, token) == 0;
+        !await db.Users.AnyAsync(user => user.SystemRole == SystemRole.Admin && user.Id != excluded
+            && user.IsActive && !user.IsBlocked, token);
     private static AdminUserDto ToDto(User user) => new(user.Id, user.Email, user.DisplayName, user.SystemRole.ToString(), user.IsBlocked, user.CreatedAt);
 }

@@ -48,7 +48,9 @@ public sealed class AdminControllerTests : IDisposable
     public async Task LastAdministrator_CannotBeBlockedOrDemoted()
     {
         var admin = new User { Email = "last-admin@test.local", DisplayName = "Admin", PasswordHash = [1], PasswordSalt = [1], SystemRole = SystemRole.Admin };
-        _fixture.Db.Users.Add(admin);
+        _fixture.Db.Users.AddRange(admin,
+            new User { Email = "blocked@test.local", DisplayName = "Blocked", PasswordHash = [1], PasswordSalt = [1], SystemRole = SystemRole.Admin, IsBlocked = true },
+            new User { Email = "inactive@test.local", DisplayName = "Inactive", PasswordHash = [1], PasswordSalt = [1], SystemRole = SystemRole.Admin, IsActive = false });
         await _fixture.Db.SaveChangesAsync();
         var service = Service(new Pbkdf2PasswordHasher());
 

@@ -1,6 +1,6 @@
 # HexoraIT – plan rozwoju
 
-Aktualizacja z 15 grudnia 2026 r. Plan zakłada, że jedna osoba prowadzi dokumentację, sprawdza sprzęt i obsługuje awarie. Każdy nowy etap ma być użyteczny bez kartoteki pracowników, przydzielania zadań, drugiego zatwierdzającego i połączenia z zewnętrznym systemem. Istniejące uprawnienia i izolacja organizacji pozostają w mocy.
+Aktualizacja z 16 grudnia 2026 r. Plan zakłada, że jedna osoba prowadzi dokumentację, sprawdza sprzęt i obsługuje awarie. Każdy nowy etap ma być użyteczny bez kartoteki pracowników, przydzielania zadań, drugiego zatwierdzającego i połączenia z zewnętrznym systemem. Istniejące uprawnienia i izolacja organizacji pozostają w mocy.
 
 Przy wznowieniu projektu skorzystaj z [planu na kolejne rozmowy](kontynuacja.md) i [zapisu stanu prac](stan-prac.md).
 
@@ -8,13 +8,14 @@ Przy wznowieniu projektu skorzystaj z [planu na kolejne rozmowy](kontynuacja.md)
 
 | Priorytet | Etapy | Oczekiwany rezultat |
 |---|---|---|
-| Odbiór | 1, 2 i 5 oraz rozszerzenia | Etapy 1 i 2 sprawdzone. Etap 5, księga, statusy i sejf czekają na weryfikację użytkownika. |
-| Najbliższe | 6–8 | Administrator lokalizuje sprzęt, wykonuje spis i śledzi naprawy. |
-| Następne | 9–11 | Administrator pilnuje odnowień, sprawdza odtwarzanie danych i wykrywa braki dokumentacji. |
-| Dalsze | 12–13 | Administrator odtwarza przebieg połączeń i przygotowuje plan przywrócenia usług. |
-| Odłożone | 3 i 4 | Cykliczne obowiązki, Mój dzień, kalendarz i powiadomienia pozostają poza planem wdrożenia. |
+| Odebrane | 1, 2, 5 i 6 | Użytkownik potwierdził działanie. |
+| Do odbioru | 7 i 9 | Etykiety i spis na telefonie, odnowienia usług i rozszerzony eksport PDF. |
+| Pominięte | 10–11 | Decyzja użytkownika z 16 grudnia 2026 r. |
+| Do odbioru | 12 | Szafy, lokalizacje, montaż w U, patchpanele i opisy portów. |
+| Następny etap rozwoju | 13 | Administrator ustala, które usługi zależą od danego urządzenia i jak je przywrócić. |
+| Odłożone | 3, 4 i 8 | Naprawy i koszty sprzętu, cykliczne obowiązki, Mój dzień, kalendarz i powiadomienia pozostają poza planem wdrożenia. |
 
-Numeracja od punktu 6 odpowiada nowej kolejności. Etapy 9 i 10 można przyspieszyć niezależnie od prac nad sprzętem. Terminy wykorzystują istniejący pulpit, ręczne daty i historię wpisów. Nie wymagają etapów 3 i 4.
+Numeracja od punktu 6 odpowiada nowej kolejności. Etap 8 odłożono decyzją użytkownika. Terminy wykorzystują istniejący pulpit, ręczne daty i historię wpisów. Nie wymagają etapów 3 i 4.
 
 Po sprawdzeniu wyniku zaznacz odpowiednie pole. Po wydaniu dopisz datę i wersję.
 
@@ -55,7 +56,7 @@ Wykorzystać istniejące relacje operacji, gwarancji, adresów IP i planów. Naj
 - [x] Pięć statusów użytkowania i naprawy sprzętu.
 - [x] Zbiorcze przenoszenie zaznaczonych haseł do kosza.
 
-**Decyzja użytkownika z 15 grudnia 2026 r.** Etapy 3 i 4 odłożono. Etap 5 i powyższe rozszerzenia czekają na odbiór. Przed kolejnym etapem wymagana jest akceptacja.
+**Decyzja użytkownika z 15 grudnia 2026 r.** Etapy 3 i 4 odłożono. Użytkownik zaakceptował etap 5 i zlecił rozpoczęcie etapu 6.
 
 ## 3. Cykliczne obowiązki administratora – odłożone
 
@@ -78,20 +79,21 @@ Wrócić do planowania dopiero po potwierdzeniu potrzeby wspólnego widoku termi
 
 ## 6. Lokalizacje i karta sprzętu
 
-- [ ] Dodać strukturę lokalizacji organizacji, np. obiekt → budynek → piętro → pomieszczenie → miejsce. Pozwolić pominąć zbędne poziomy.
-- [ ] Pokazać dotychczasowe tekstowe lokalizacje i ich liczebność. Umożliwić ręczne przyporządkowanie do nowych miejsc z podglądem zmian. Zachować oryginalny opis i historię.
-- [ ] Dodać widok sprzętu w lokalizacji, filtry, listę urządzeń bez przyporządkowania i przenoszenie wielu zaznaczonych urządzeń. Zapisać poprzednie i nowe miejsce oraz datę.
-- [ ] Umożliwić przypięcie zdjęcia sprzętu z modułu Pliki i zdefiniowanie pól według typu urządzenia, np. RAM i procesor laptopa. Numer oraz wartość nadal pobierać z księgi.
-- [ ] Przy przeniesieniu korzystać z istniejącego oznaczania dokumentacji do przeglądu. Sama zmiana nazwy pomieszczenia nie oznacza fizycznego przeniesienia.
+- [x] Dodać strukturę lokalizacji organizacji, np. obiekt → budynek → piętro → pomieszczenie → miejsce. Pozwolić pominąć zbędne poziomy.
+- [x] Pokazać dotychczasowe tekstowe lokalizacje i ich liczebność. Umożliwić ręczne przyporządkowanie do nowych miejsc z podglądem zmian. Zachować oryginalny opis i historię.
+- [x] Dodać widok sprzętu w lokalizacji, filtry, listę urządzeń bez przyporządkowania i przenoszenie wielu zaznaczonych urządzeń. Zapisać poprzednie i nowe miejsce oraz datę.
+- [x] Umożliwić przypięcie zdjęcia sprzętu z modułu Pliki i zdefiniowanie pól według typu urządzenia, np. RAM i procesor laptopa. Numer oraz wartość nadal pobierać z księgi.
+- [x] Przy przeniesieniu korzystać z istniejącego oznaczania dokumentacji do przeglądu.
+- [x] Rozbudować listę ścieżek o rozwijane drzewo. Dodać zmianę nazwy miejsca z aktualizacją ścieżek bez oznaczania instrukcji do przeglądu.
 
 **Odbiór.** Dwa laptopy przeniesione jednym działaniem są widoczne w nowym pokoju. Każdy ma historię obu lokalizacji. Numer z księgi i wcześniejsze wpisy historii pozostają bez zmian.
 
 ## 7. Etykiety QR i inwentaryzacja z telefonu
 
-- [ ] Generować pojedyncze etykiety i arkusze PDF dla wybranych zasobów. Na etykiecie podać nazwę urządzenia i dostępny numer inwentarzowy. Kod prowadzi do konkretnego zasobu przez trwały identyfikator, także gdy kilka urządzeń dzieli jeden numer inwentarzowy.
-- [ ] Rozpoczynać spis dla lokalizacji lub wybranych urządzeń. Zachować listę oczekiwaną na dzień rozpoczęcia. Oddzielić sprzęt fizyczny od maszyn wirtualnych.
-- [ ] Umożliwić skanowanie telefonem, ręczne wyszukanie i wznowienie spisu. Rozróżniać urządzenia potwierdzone, brakujące, dodatkowe i znalezione w innym miejscu.
-- [ ] Pokazać rozbieżności przed zmianą ewidencji, wymagać potwierdzenia korekt i zapisać zamknięty raport PDF lub CSV.
+- [x] Generować pojedyncze etykiety i arkusze PDF dla wybranych zasobów. Na etykiecie podać nazwę urządzenia i dostępny numer inwentarzowy. Kod prowadzi do konkretnego zasobu przez trwały identyfikator, także gdy kilka urządzeń dzieli jeden numer inwentarzowy.
+- [x] Rozpoczynać spis dla lokalizacji lub wybranych urządzeń. Zachować listę oczekiwaną na dzień rozpoczęcia. Oddzielić sprzęt fizyczny od maszyn wirtualnych.
+- [x] Umożliwić skanowanie telefonem, ręczne wyszukanie i wznowienie spisu. Rozróżniać urządzenia potwierdzone, brakujące, dodatkowe i znalezione w innym miejscu.
+- [x] Pokazać rozbieżności przed zmianą ewidencji, wymagać potwierdzenia korekt i zapisać zamknięty raport PDF lub CSV.
 
 **Odbiór.** Powtórny skan nie zawyża wyniku. Dwa urządzenia z jednym numerem można sprawdzić oddzielnie. Skan bez uprawnień nie ujawnia danych. Raport zachowuje stan sprzed korekty.
 
@@ -106,9 +108,9 @@ Wrócić do planowania dopiero po potwierdzeniu potrzeby wspólnego widoku termi
 
 ## 9. Domeny, certyfikaty i usługi zewnętrzne
 
-- [ ] Zapisać domenę, certyfikat, hosting lub abonament, dostawcę, koszt, okres rozliczeniowy, termin i sposób odnowienia. Dla domen uwzględnić rejestratora i serwery DNS, a dla certyfikatów wystawcę, objęte domeny i miejsca instalacji. Wykorzystać istniejące umowy i licencje.
-- [ ] Pokazać na pulpicie terminy przekroczone i nadchodzące z przejściem do wpisu. Rozróżnić datę wypowiedzenia, odnowienia i wygaśnięcia.
-- [ ] Rejestrować odnowienie z poprzednią i nową datą oraz kosztem. Powiązać instrukcję, zasób i dostępny wpis sejfu bez kopiowania sekretów.
+- [x] Zapisać domenę, certyfikat, hosting lub abonament, dostawcę, koszt, okres rozliczeniowy, termin i sposób odnowienia. Dla domen uwzględnić rejestratora i serwery DNS, a dla certyfikatów wystawcę, objęte domeny i miejsca instalacji. Wykorzystać istniejące umowy i licencje.
+- [x] Pokazać na pulpicie terminy przekroczone i nadchodzące z przejściem do wpisu. Rozróżnić datę wypowiedzenia, odnowienia i wygaśnięcia.
+- [x] Rejestrować odnowienie z poprzednią i nową datą oraz kosztem. Powiązać instrukcję, zasób i dostępny wpis sejfu bez kopiowania sekretów.
 
 **Odbiór.** Po odnowieniu certyfikatu pulpit uwzględnia nowy termin. Historia zachowuje poprzednią datę i cenę. Automatyczne odnowienie wymaga potwierdzenia wyniku.
 
@@ -129,20 +131,23 @@ Wrócić do planowania dopiero po potwierdzeniu potrzeby wspólnego widoku termi
 
 **Odbiór.** Maszyna wirtualna nie traci punktów za brak etykiety fizycznej. Uzupełnienie brakującej instrukcji usuwa pozycję z listy. Użytkownik może odtworzyć wynik na podstawie dostępnych reguł.
 
-## 12. Szafy RACK i okablowanie
+## 12. Szafy RACK i porty
 
-- [ ] Osadzić szafy w lokalizacjach. Dodać pojemność w U, widok przodu i tyłu, montaż urządzeń i wykrywanie kolizji.
-- [ ] Powiązać zasilanie, UPS, porty, gniazda, panele krosowe, przewody miedziane i światłowodowe oraz VLAN-y z zasobami i istniejącym diagramem.
-- [ ] Umożliwić wyszukiwanie po oznaczeniu przewodu lub gniazda oraz eksport widoku szafy i listy połączeń.
+- [x] Umieścić szafę w lokalizacji i prowadzić jeden układ jednostek U. Wykrywać kolizje przy montażu i zmianie pozycji.
+- [x] Montować switche zarządzalne i niezarządzalne. Dodawać patchpanele bezpośrednio w szafie.
+- [x] Pokazać ponumerowane porty, ich stan i opisy pomieszczeń. Udostępnić edycję portów oraz eksport układu do CSV.
+- [x] Dodać przeciąganie urządzeń i paneli między jednostkami U, menu pod prawym przyciskiem myszy oraz dymki z opisami portów.
+- [ ] Sprawdzić ostatnią wersję w przeglądarce przy użyciu myszy i dotyku. Przenieść urządzenie, spróbować upuścić je na zajęte U i odświeżyć widok po udanym zapisie. Sprawdzić położenie menu i dymku przy krawędzi ekranu.
+- [x] Przenieść demontaż do menu urządzenia i potwierdzać operacje, które mogą usunąć konfigurację.
 
-**Odbiór.** Od gniazda w pokoju można przejść do portu przełącznika. Próba montażu w zajętych jednostkach pokazuje konflikt przed zapisem.
+**Odbiór.** Administrator wskazuje port w szafie i widzi opis pokoju. Może zmienić opis, stan i liczbę portów. Anulowanie zmniejszenia liczby portów lub usunięcia panelu zachowuje dane.
 
 ## 13. Zależności usług i dokumentacja awaryjna
 
-- [ ] Opisać usługę, np. ERP, przez powiązane zasoby, umowy, dostawców i instrukcje. Wykorzystać istniejące relacje między urządzeniami.
-- [ ] Pokazać wpływ awarii na usługi, ścieżkę zależności, brakujące dane i redundancję. Zabezpieczyć widok przed zapętleniem.
-- [ ] Zapisać kolejność odtwarzania i połączyć procedury z wynikami prób z etapu 10.
-- [ ] Przygotować szyfrowany pakiet do otwarcia poza Hexorą z podglądem zakresu i rejestrem pobrania. Uwzględnić krytyczne zasoby, adresację, schematy, instrukcje, informacje o kopiach i kontakty serwisowe. Wykluczyć sekrety.
+- [ ] **13.1. Karta usługi.** Opisać usługę, np. ERP, przez powiązane zasoby, umowy, dostawców i instrukcje. Wykorzystać istniejące relacje między urządzeniami.
+- [ ] **13.2. Wpływ awarii.** Pokazać wpływ awarii na usługi, ścieżkę zależności, brakujące dane i redundancję. Zabezpieczyć widok przed zapętleniem.
+- [ ] **13.3. Instrukcja odtworzenia.** Zapisać kolejność uruchamiania zależnych elementów, przypisać procedurę i opisać sposób sprawdzenia działania usługi. Ten zakres można zrealizować niezależnie od pominiętego etapu 10.
+- [ ] **13.4. Pakiet awaryjny.** Przygotować szyfrowany pakiet do otwarcia poza Hexorą z podglądem zakresu i rejestrem pobrania. Uwzględnić krytyczne zasoby, adresację, schematy, instrukcje, informacje o kopiach i kontakty serwisowe. Wykluczyć sekrety.
 
 **Odbiór.** Administrator przechodzi od hosta przez maszynę wirtualną do ERP i znajduje instrukcję odtworzenia. Po wyłączeniu dostępu do serwera Hexory nadal może otworzyć przygotowaną kopię instrukcji.
 

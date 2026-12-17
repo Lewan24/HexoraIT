@@ -1,3 +1,4 @@
+import RetentionControl from './RetentionControl'
 import { useEffect, useRef, useState } from 'react'
 import { Activity, ArrowDownLeft, ArrowUpRight, Ban, ChevronLeft, ChevronRight, Fingerprint, Globe, Loader2, Search, ShieldAlert, ShieldCheck, SlidersHorizontal, TriangleAlert, X } from 'lucide-react'
 import { auditApi, type AuditEvent, type AuditPage, type AuditSummary } from '../api/audit'
@@ -9,7 +10,7 @@ const field = 'w-full rounded-xl border border-edge-default bg-navy-900 px-3 py-
 const tones: Record<string, string> = { info: 'bg-blue-500/10 text-blue-400', warning: 'bg-orange-500/10 text-orange-400', error: 'bg-red-500/10 text-red-400' }
 function eventName(value: string) { return value.replaceAll('_', ' ') }
 
-function AuditDetails({ event, close, search }: { event: AuditEvent; close: () => void; search: (key: string, value: string) => void }) {
+function AuditDetails({ event, close, search, openIp }: { openIp: (ip: string) => void; event: AuditEvent; close: () => void; search: (key: string, value: string) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialog.current?.showModal() }, [])
   const details = [
@@ -29,6 +30,7 @@ function AuditDetails({ event, close, search }: { event: AuditEvent; close: () =
     <div className="p-6">
       <div className="flex flex-wrap gap-2 mb-5">
         {event.clientIp && <button className="audit-button" onClick={() => search('ip', event.clientIp!)}><Globe size={13} />{tr('Activity from this IP')}</button>}
+        {event.clientIp && <button className="audit-button" onClick={() => openIp(event.clientIp!)}><ShieldCheck size={13} />{tr('IP inventory')}</button>}
         {event.userId && <button className="audit-button" onClick={() => search('userId', event.userId!)}><Fingerprint size={13} />{tr('Activity for this user')}</button>}
         {event.sessionId && <button className="audit-button" onClick={() => search('sessionId', event.sessionId!)}>{tr('Activity for this session')}</button>}
       </div>
@@ -38,7 +40,7 @@ function AuditDetails({ event, close, search }: { event: AuditEvent; close: () =
   </dialog>
 }
 
-export default function AuditLog() {
+export default function AuditLog({ openIp }: { openIp: (ip: string) => void }) {
   useLocale()
   const [draft, setDraft] = useState(emptyFilters)
   const [filters, setFilters] = useState<Record<string, string>>({})
@@ -70,7 +72,7 @@ export default function AuditLog() {
   const input = (key: keyof typeof emptyFilters, label: string, type = 'text') => <label className="block text-[11px] text-ink-muted">{tr(label)}<input type={type} value={draft[key]} onChange={e => setDraft(v => ({ ...v, [key]: e.target.value }))} className={`${field} mt-1.5`} maxLength={2048} /></label>
   return <section className="space-y-5">
     <div className="audit-hero rounded-2xl border border-blue-500/20 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-5"><div className="flex items-center gap-4"><div className="rounded-2xl border border-blue-500/20 bg-blue-500/10 p-3 text-blue-400"><ShieldCheck size={26} /></div><div><h2 className="text-lg font-semibold tracking-tight">{tr('Security audit')}</h2><p className="mt-1 text-xs text-ink-secondary">{tr('Last 24 hours · investigate account and request activity')}</p></div></div><button className="audit-button" onClick={reload} disabled={loading}><Activity size={14} className={loading ? 'animate-pulse' : ''} />{tr('Refresh')}</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-5"><div className="flex items-center gap-4"><div className="rounded-2xl border border-blue-500/20 bg-blue-500/10 p-3 text-blue-400"><ShieldCheck size={26} /></div><div><h2 className="text-lg font-semibold tracking-tight">{tr('Security audit')}</h2><p className="mt-1 text-xs text-ink-secondary">{tr('Last 24 hours · investigate account and request activity')}</p></div></div><RetentionControl/><button className="audit-button" onClick={reload} disabled={loading}><Activity size={14} className={loading ? 'animate-pulse' : ''} />{tr('Refresh')}</button></div>
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
         {[
           { label: 'Warnings', value: summary?.warnings ?? 0, icon: TriangleAlert, cls: 'text-orange-400' },
@@ -103,6 +105,6 @@ export default function AuditLog() {
       </tr>)}</tbody></table></div>}
       <div className="flex justify-between items-center border-t border-edge-subtle p-4"><p className="text-xs text-ink-muted">{tr('Page')} {page} / {Math.max(1, Math.ceil((data?.total ?? 0) / 50))}</p><div className="flex gap-2"><button aria-label={tr('Previous page')} disabled={loading || page === 1} className="audit-button" onClick={() => { setLoading(true); setPage(v => v - 1) }}><ChevronLeft size={15} /></button><button aria-label={tr('Next page')} disabled={loading || page * 50 >= (data?.total ?? 0)} className="audit-button" onClick={() => { setLoading(true); setPage(v => v + 1) }}><ChevronRight size={15} /></button></div></div>
     </div>
-    {selected && <AuditDetails event={selected} close={() => setSelected(null)} search={pivot} />}
+    {selected && <AuditDetails event={selected} close={() => setSelected(null)} search={pivot} openIp={openIp} />}
   </section>
 }

@@ -1,0 +1,95 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using HexoraITApi.Domain.Entities;
+using HexoraITApi.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+
+namespace HexoraITApi.Application;
+
+public sealed record MailTemplate(string Subject, string Body);
+public sealed record PolicyInput(Dictionary<string, string> Rules, Dictionary<string, MailTemplate> Templates, int ExpiryWarningDays);
+
+public static class NotificationRules
+{
+    internal static readonly Dictionary<string, string> Defaults = new()
+    {
+        ["client_task_created"] = "caretakers", ["client_task_updated"] = "off",
+        ["task_created"] = "off", ["task_status_changed"] = "off", ["task_due"] = "off",
+        ["incident_created"] = "managers", ["incident_status_changed"] = "off",
+        ["project_created"] = "off", ["role_membership_changed"] = "managers",
+        ["license_expiring"] = "managers", ["contract_expiring"] = "managers",
+        ["warranty_expiring"] = "managers", ["article_review"] = "off",
+        ["plan_due"] = "off", ["asset_unavailable"] = "off",
+        ["authentication_failed"] = "admins", ["ip_banned"] = "admins",
+        ["security_probe_detected"] = "admins", ["archive_reauthentication_failed"] = "admins"
+    };
+
+    internal static bool Security(string key) => Defaults.GetValueOrDefault(key) == "admins";
+
+    internal static bool ValidRule(string key, string? value, bool global) =>
+        Defaults.ContainsKey(key) && (Security(key)
+            ? global && value is "off" or "admins"
+            : value is "off" or "owners" or "managers" ||
+              key != "role_membership_changed" && value is "team" or "caretakers");
+
+    internal static async Task<NotificationPolicy> ReadAsync(AppDbContext db, CancellationToken ct) =>
+        await db.NotificationPolicies.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct) ?? new();
+
+    internal static Dictionary<string, string> Global(NotificationPolicy policy, bool includeSecurity = false)
+    {
+        var saved = JsonSerializer.Deserialize<Dictionary<string, string>>(policy.RulesJson)!;
+        return Defaults.Where(x => includeSecurity || !Security(x.Key))
+            .ToDictionary(x => x.Key, x => saved.GetValueOrDefault(x.Key, x.Value));
+    }
+
+    internal static Dictionary<string, string> Overrides(OrganizationNotificationSettings? settings)
+    {
+        if (settings is null) return [];
+        if (settings.OverridesJson is not null)
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(settings.OverridesJson)!;
+        // Preserve the six preferences saved before per-event inheritance was available.
+        return new()
+        {
+            ["client_task_created"] = settings.ClientTaskCreated ? "caretakers" : "off",
+            ["incident_created"] = settings.IncidentCreated ? "managers" : "off",
+            ["license_expiring"] = settings.LicenseExpiring ? "managers" : "off",
+            ["contract_expiring"] = settings.ContractExpiring ? "managers" : "off",
+            ["warranty_expiring"] = settings.WarrantyExpiring ? "managers" : "off",
+            ["role_membership_changed"] = settings.RoleOrMembershipChanged ? "managers" : "off"
+        };
+    }
+
+    internal static int Days(NotificationPolicy policy, OrganizationNotificationSettings? local) =>
+        local is null || local.InheritExpiryDays ? policy.ExpiryWarningDays : local.ExpiryWarningDays;
+
+    internal static MailTemplate DefaultTemplate(string key) => Security(key)
+        ? new("[HexoraIT] {subject}", "{message}\nIP: {ip}\nKonto: {account}\nUTC: {time}")
+        : new("[{organization}] {subject}", "{message}\n\n{organization} · {time} UTC");
+
+    internal static Dictionary<string, MailTemplate> Templates(NotificationPolicy policy) =>
+        JsonSerializer.Deserialize<Dictionary<string, MailTemplate>>(policy.TemplatesJson)!;
+
+    private static readonly Regex Token = new(@"\{(subject|message|organization|time|ip|account)\}", RegexOptions.CultureInvariant);
+
+    internal static bool ValidTemplate(string key, MailTemplate? template)
+    {
+        if (!Defaults.ContainsKey(key) || template is null || string.IsNullOrWhiteSpace(template.Subject) ||
+            template.Subject.Length > 200 || template.Subject.Any(char.IsControl) ||
+            string.IsNullOrWhiteSpace(template.Body) || template.Body.Length > 8000 || template.Body.Contains('\0')) return false;
+        bool ValidField(string text) => Token.Replace(text, "").IndexOfAny(['{', '}']) < 0 &&
+            (Security(key) || !text.Contains("{ip}") && !text.Contains("{account}"));
+        return ValidField(template.Subject) && ValidField(template.Body);
+    }
+
+    internal static MailTemplate Render(NotificationPolicy policy, string key, string subject, string message,
+        string? organization = null, string? ip = null, string? account = null, DateTime? time = null)
+    {
+        var template = Templates(policy).GetValueOrDefault(key, DefaultTemplate(key));
+        string Fill(string text) => Token.Replace(text, match => match.Groups[1].Value switch
+        {
+            "subject" => subject, "message" => message, "organization" => organization ?? "HexoraIT",
+            "ip" => ip ?? "—", "account" => account ?? "—", _ => (time ?? DateTime.UtcNow).ToString("yyyy-MM-dd HH:mm:ss")
+        });
+        return new(AuditCapture.Clean(Fill(template.Subject), 250), Fill(template.Body));
+    }
+}

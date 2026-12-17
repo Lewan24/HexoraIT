@@ -8,6 +8,7 @@ const source = await readFile(
   "utf8",
 )
 const standaloneSource = source
+  .replace('"../lib/serviceSchedule"', JSON.stringify(import.meta.resolve("../src/lib/serviceSchedule.ts")))
   .replace('"../lib/ipRange"', JSON.stringify(import.meta.resolve("../src/lib/ipRange.ts")))
   .replace(
     /import \{ ApiError \} from ["']\.\/errors["']/,
@@ -279,6 +280,48 @@ test('one directed dependency is visible on both devices and can only be removed
   assert.deepEqual(await mockApi.request('GET', path(host)), [])
 })
 
+test('stocktake resumes after a scan and prevents double counting and edits after close', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const url = '/stocktakes?organizationId=' + org
+  const [device, extra] = await mockApi.request('GET', '/assets?organizationId=' + org)
+  const sheet = await mockApi.request('POST', url, JSON.stringify({ assetIds: [device.id] }))
+  const endpoint = '/stocktakes/' + sheet.id + '?organizationId=' + org
+  const update = (version, action, assetId) => mockApi.request('PATCH', endpoint, JSON.stringify({ version, action, assetId }))
+  await update(1, 'scan', device.id)
+  assert.equal((await mockApi.request('GET', url))[0].id, sheet.id)
+  assert.equal((await update(2, 'scan', device.id)).version, 2)
+  await update(2, 'scan', extra.id)
+  const saved = await mockApi.request('GET', endpoint)
+  assert.equal(saved.rows.filter(r => r.expected && r.seenAt).length, 1)
+  assert.equal(saved.rows.filter(r => !r.expected).length, 1)
+  await update(3, 'close')
+  await assert.rejects(update(4, 'undo', device.id), { status: 409 })
+})
+
+test('location selection, rename and clearing preserve original descriptions and hardware fields', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const url = '/assets/locations?organizationId=' + org
+  const [device] = await mockApi.request('GET', '/assets?organizationId=' + org)
+  const site = await mockApi.request('POST', url, JSON.stringify({ name: 'HQ' }))
+  const room = await mockApi.request('POST', url, JSON.stringify({ name: '101', parentId: site.id }))
+  const endpoint = '/assets/locations/' + site.id + '?organizationId=' + org
+  const specifications = [{ label: 'RAM', value: '16 GB' }]
+  await mockApi.request('PUT', '/assets/' + device.id, JSON.stringify({ locationId: room.id, specifications }))
+  await mockApi.request('PUT', endpoint, JSON.stringify({ name: 'Office' }))
+  const read = async () => (await mockApi.request('GET', '/assets?organizationId=' + org)).find(a => a.id === device.id)
+  assert.equal((await read()).location, 'Office › 101')
+  await assert.rejects(mockApi.request('DELETE', endpoint))
+  await mockApi.request('PATCH', url, JSON.stringify({ assetIds: [device.id], locationId: null }))
+  const saved = await read()
+  assert.equal(saved.location, '')
+  assert.equal(saved.originalLocation, device.location)
+  assert.deepEqual(saved.specifications, specifications)
+})
+
 test('device history includes field names without copying notes and respects device scope', async () => {
   localStorage.clear()
   await signIn('admin@hexorait.local', 'DemoAdmin123!')
@@ -292,8 +335,10 @@ test('device history includes field names without copying notes and respects dev
   assert.ok(history.items[0].actorName)
   assert.doesNotMatch(JSON.stringify(history), /SECRET_BODY/)
   assert.deepEqual(history.items[0].changes.map(c => c.field), ['Type', 'TechnicalOwner', 'Criticality'])
-  for (const location of ['Rack A', 'Rack B']) {
-    await mockApi.request('PUT', '/assets/' + device.id, JSON.stringify({ location }))
+  await assert.rejects(mockApi.request('PUT', '/assets/' + device.id, JSON.stringify({ location: 'Free text' })), { status: 400 })
+  for (const name of ['Rack A', 'Rack B']) {
+    const place = await mockApi.request('POST', '/assets/locations?organizationId=' + org, JSON.stringify({ name }))
+    await mockApi.request('PUT', '/assets/' + device.id, JSON.stringify({ locationId: place.id }))
   }
   const moves = await mockApi.request('GET', '/assets/' + device.id + '/history')
   assert.deepEqual(moves.items[0].changes, [{ field: 'Location', oldValue: 'Rack A', newValue: 'Rack B' }])
@@ -378,4 +423,71 @@ test('bulk trash rejects a stale selection without partial changes and never ret
   const removed = await mockApi.request('GET', trash)
   assert.equal(removed.length, 2)
   assert.doesNotMatch(JSON.stringify(removed), /SECRET_VALUE/)
+})
+
+test('service renewal preserves price history and has its own PDF selection', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const created = await mockApi.request('POST', '/contracts?organizationId=' + org, JSON.stringify({
+    name: 'TLS example.test', startDate: '2025-01-01', endDate: '2026-01-01', value: 120, currency: 'PLN',
+    autoRenew: true, service: { kind: 'Certificate', billing: 'Yearly', issuer: 'Demo CA' },
+  }))
+  const url = '/contracts/' + created.id
+  const renewal = JSON.stringify({ ...created, confirmRenewal: true, endDate: '2027-01-01', value: 145 })
+  await mockApi.request('PUT', url, renewal)
+  await assert.rejects(mockApi.request('PUT', url, renewal), { status: 409 })
+  const saved = await mockApi.request('GET', url)
+  assert.deepEqual(saved.renewals.map(r => [r.oldCost, r.newCost]), [[120, 145]])
+  const docs = '/organizations/' + org + '/documentation/'
+  const { sections } = await mockApi.request('GET', docs + 'options')
+  assert.ok(!sections.some(section => section.key === 'diagram'))
+  for (const key of ['locations', 'inventory', 'services', 'stocktakes'])
+    assert.equal(sections.filter(s => s.key === key).length, 1)
+  assert.ok((await mockApi.request('GET', docs + 'items/services')).some(s => s.id === created.id))
+  assert.ok(!(await mockApi.request('GET', docs + 'items/contracts')).some(s => s.id === created.id))
+})
+
+test('rack panels are internal and port loss requires confirmation', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const path = '/assets?organizationId=' + org
+  const rack = await mockApi.request('POST', path, JSON.stringify({name:'R',type:'Rack',rackUnits:12}))
+  const panel = {id:crypto.randomUUID(), name:'PP-1',firstUnit:1,height:1,ports:[{description:'Room 101',connected:true}]}
+  const put = (version,panels,confirmLoss = false) => mockApi.request('PUT','/assets/'+rack.id+'/hardware',
+    JSON.stringify({version,panels,ports:[],managedSwitch:false,confirmLoss}))
+  await put(0,[panel])
+  const list = await mockApi.request('GET',path)
+  assert.equal(list.find(a=>a.id===rack.id).panels[0].ports[0].description,'Room 101')
+  assert.ok(!list.some(a=>a.id===panel.id))
+  await assert.rejects(put(1,[]),{status:409})
+  await put(1,[],true)
+})
+
+test('client incidents stay in the portal and lock on staff review even when reopened', async () => {
+  localStorage.clear()
+  const staff = () => signIn('admin@hexorait.local', 'DemoAdmin123!')
+  await staff()
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const path = '/organizations/' + org
+  const login = () => signIn('client@example.test', 'DemoClient123!')
+  await mockApi.request('POST', path + '/clients', JSON.stringify({
+    email: 'client@example.test', displayName: 'Client', password: 'DemoClient123!',
+  }))
+  await login()
+  const report = { title: 'VPN', description: 'Offline', affectedSystems: ['VPN'], severity: 'high', occurredAt: new Date().toISOString() }
+  const incidents = path + '/reports/incidents'
+  const { id } = await mockApi.request('POST', incidents, JSON.stringify(report))
+  const portal = async () => (await mockApi.request('GET', path + '/reports/portal?part=reports')).incidents[0]
+  assert.equal((await portal()).canEdit, true)
+  assert.deepEqual(await mockApi.request('GET', '/incidents?organizationId=' + org), [])
+  await mockApi.request('PUT', incidents + '/' + id, JSON.stringify({ ...report, title: 'Updated' }))
+  await staff()
+  for (const status of ['investigating', 'open'])
+    await mockApi.request('PUT', '/incidents/' + id, JSON.stringify({ status }))
+  await login()
+  assert.equal((await portal()).title, 'Updated')
+  assert.equal((await portal()).canEdit, false)
+  await assert.rejects(mockApi.request('PUT', incidents + '/' + id, JSON.stringify(report)), { status: 409 })
 })

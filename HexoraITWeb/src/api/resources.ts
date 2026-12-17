@@ -2,7 +2,7 @@ import { http, qs } from './http'
 import type { PasswordImportEntry } from '../lib/passwordImport'
 import type { InventoryEntry, InventoryRevision, InventoryValues, PasswordFolder, ArticleRecord, ArticleCommand } from './types'
 import type {
-  CreateOrganizationInput, OrganizationInput, Asset, AssetHistoryPage, AssetRelation, RelationKind, PasswordEntry, Subnet, IPEntry, IpReservationTarget, License, Contact, Contract,
+  CreateOrganizationInput, OrganizationInput, Asset, AssetLocation, AssetHistoryPage, AssetRelation, RelationKind, PasswordEntry, Subnet, IPEntry, IpReservationTarget, License, Contact, Contract,
   Plan, Incident, KnowledgeArticle, Task, Group, WarrantyItem,
   Organization, OrganizationSummary,
   OrgMember, OrgMembership,
@@ -76,11 +76,24 @@ export const organizationActivityApi = {
   export: (id: string) => http.getBlob(`/organizations/${id}/activity/export`),
 }
 
+const locationsUrl = (organizationId: string) => `/assets/locations${qs({ organizationId })}`
 export const assetsApi = {
+  moveMount: (id: string, mount: string, firstUnit: number, height: number) =>
+    http.put<void>(`/assets/${id}/relations/${mount}/position`, { firstUnit, height }),
+  hardware: (id: string, input: import('./types').HardwareInput) => http.put<void>(`/assets/${id}/hardware`, input),
+  renameLocation: (org: string, id: string, name: string) =>
+    http.put<void>(`/assets/locations/${id}${qs({ organizationId: org })}`, { name }),
+  deleteLocation: (org: string, id: string) =>
+    http.delete<void>(`/assets/locations/${id}${qs({ organizationId: org })}`),
+  locations: (org: string) => http.get<AssetLocation[]>(locationsUrl(org)),
+  createLocation: (org: string, name: string, parentId: string | null) =>
+    http.post<AssetLocation>(locationsUrl(org), { name, parentId }),
+  move: (org: string, assetIds: string[], locationId: string | null) =>
+    http.patch<void>(locationsUrl(org), { assetIds, locationId }),
   history: (id: string, page: number) => http.get<AssetHistoryPage>(`/assets/${id}/history?page=${page}`),
   relations: (id: string) => http.get<AssetRelation[]>(`/assets/${id}/relations`),
-  addRelation: (id: string, targetId: string, kind: RelationKind) =>
-    http.post<AssetRelation>(`/assets/${id}/relations`, { targetId, kind }),
+  addRelation: (id: string, targetId: string, kind: RelationKind, mount?: Pick<AssetRelation, 'firstUnit' | 'height' | 'face'>) =>
+    http.post<AssetRelation>(`/assets/${id}/relations`, { targetId, kind, ...mount }),
   removeRelation: (id: string, relationId: string) => http.delete<void>(`/assets/${id}/relations/${relationId}`),
   getAll: (organizationId: string) => http.getAllPages<Asset>(`/assets${qs({ organizationId })}`),
   create: (organizationId: string, data: Omit<Asset, 'id' | 'updatedAt'>) =>
@@ -154,6 +167,7 @@ export const contactsApi = {
 }
 
 export const contractsApi = {
+  get: (id: string) => http.get<Contract>(`/contracts/${id}`),
   getAll: (organizationId: string) => http.getAllPages<Contract>(`/contracts${qs({ organizationId })}`),
   create: (organizationId: string, data: Omit<Contract, 'id' | 'status'>) =>
     http.post<Contract>(`/contracts${qs({ organizationId })}`, { ...data, startDate: requiredApiDate(data.startDate), endDate: requiredApiDate(data.endDate) }),
@@ -264,13 +278,23 @@ export interface GlobalEmailSettings {
   hasPassword: boolean; fromAddress: string; fromName: string
 }
 
+export type MailTemplate = { subject: string; body: string }
+export interface NotificationPolicy {
+  rules: Record<string, string>; expiryWarningDays: number
+  templates: Record<string, MailTemplate>; presets: Record<string, MailTemplate>
+}
 export interface OrganizationNotificationSettings {
+  rules: Record<string, string>; defaults: Record<string, string>
+  inheritExpiryDays: boolean; defaultDays: number
   emailServiceAvailable: boolean; licenseExpiring: boolean; clientTaskCreated: boolean
   incidentCreated: boolean; contractExpiring: boolean; warrantyExpiring: boolean
   roleOrMembershipChanged: boolean; expiryWarningDays: number
 }
 
 export const emailSettingsApi = {
+  policy: () => http.get<NotificationPolicy>('/admin/email-settings/policy'),
+  savePolicy: ({ rules, expiryWarningDays, templates }: NotificationPolicy) =>
+    http.put<void>('/admin/email-settings/policy', { rules, expiryWarningDays, templates }),
   getGlobal: () => http.get<GlobalEmailSettings>('/admin/email-settings'),
   updateGlobal: (data: GlobalEmailSettings & { password?: string }) => http.put<GlobalEmailSettings>('/admin/email-settings', data),
   test: (recipient: string) => http.post<void>('/admin/email-settings/test', { recipient }),

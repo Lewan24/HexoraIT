@@ -15,9 +15,15 @@ public sealed partial class AppMapper
 
     public partial AssetDto ToDto(Asset source);
     public partial IQueryable<AssetDto> Project(IQueryable<Asset> query);
+    [MapperIgnoreTarget(nameof(Asset.Specifications))]
+    [MapperIgnoreTarget(nameof(Asset.LocationId))]
+    [MapperIgnoreTarget(nameof(Asset.OriginalLocation))]
     [MapperIgnoreTarget(nameof(Asset.TechnicalOwner))]
     [MapperIgnoreTarget(nameof(Asset.Criticality))]
     public partial Asset Create(CreateAssetDto source);
+    [MapperIgnoreTarget(nameof(Asset.Specifications))]
+    [MapperIgnoreTarget(nameof(Asset.LocationId))]
+    [MapperIgnoreTarget(nameof(Asset.OriginalLocation))]
     [MapperIgnoreTarget(nameof(Asset.TechnicalOwner))]
     [MapperIgnoreTarget(nameof(Asset.Criticality))]
     public partial void Update(UpdateAssetDto source, Asset target);
@@ -70,7 +76,7 @@ public sealed partial class AppMapper
                     source.DocumentMimeType ?? "",
                     source.DocumentSize ?? 0
                 ),
-            source.SortIndex);
+            source.SortIndex, source.Service, source.Renewals, source.ServiceVersion);
 
     public partial Contract Create(CreateContractDto source);
     public partial void Update(UpdateContractDto source, Contract target);
@@ -129,10 +135,14 @@ public sealed partial class AppMapper
     public partial WorkTaskDto ToDto(WorkTask source);
     public partial IQueryable<WorkTaskDto> Project(IQueryable<WorkTask> query);
     [MapperIgnoreTarget(nameof(WorkTask.AssetIds))]
+    [MapperIgnoreTarget(nameof(WorkTask.PhotoIds))]
     [MapperIgnoreSource(nameof(CreateWorkTaskDto.AssetIds))]
+    [MapperIgnoreSource(nameof(CreateWorkTaskDto.PhotoChanges))]
     public partial WorkTask Create(CreateWorkTaskDto source);
     [MapperIgnoreTarget(nameof(WorkTask.AssetIds))]
+    [MapperIgnoreTarget(nameof(WorkTask.PhotoIds))]
     [MapperIgnoreSource(nameof(UpdateWorkTaskDto.AssetIds))]
+    [MapperIgnoreSource(nameof(UpdateWorkTaskDto.PhotoChanges))]
     public partial void Update(UpdateWorkTaskDto source, WorkTask target);
 
     public partial GroupDto ToDto(Group source);

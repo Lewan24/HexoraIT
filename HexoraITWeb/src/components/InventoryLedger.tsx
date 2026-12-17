@@ -3,6 +3,7 @@ import { BookOpenText, History, Plus, Search, X } from 'lucide-react'
 import { inventoryApi } from '../api/resources'
 import { ApiError } from '../api/errors'
 import type { InventoryEntry, InventoryRevision, InventoryValues } from '../api/types'
+import { money } from '../lib/inventoryMoney'
 import { useApp } from '../context/useApp'
 import { locale, tr, useLocale } from '../i18n'
 import { useDialogFocus } from '../lib/useDialogFocus'
@@ -14,7 +15,6 @@ import RecordIndex from './RecordIndex'
 const input = 'mt-1 block w-full min-w-0 rounded-lg border border-edge-default bg-navy-700 p-2.5 text-sm text-ink-primary focus-visible:outline-blue-400'
 const button = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-edge-default px-3 py-2 text-sm hover:bg-navy-700 disabled:opacity-50'
 const primary = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-blue-500 px-4 py-2 text-sm font-medium text-white hover:bg-blue-400 disabled:opacity-50'
-const money = (n: number | null) => n == null ? '—' : n.toLocaleString(locale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const date = (d: string | null) => d ? new Date(d).toLocaleDateString(locale(), { timeZone: 'UTC' }) : '—'
 const total = (e: InventoryValues) => e.unitValue == null ? null : e.quantity * e.unitValue
 const empty: InventoryValues = { number: '', name: '', quantity: 1, unitValue: null, receivedOn: null, fields: [], assetIds: [] }

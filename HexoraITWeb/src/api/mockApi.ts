@@ -1,4 +1,6 @@
-import type { InventoryEntry, InventoryRevision, ArticleSettings, ArticleRecord, ArticleCommand, AssetFieldChange, AssetRelation } from './types'
+import { nextServiceDate } from "../lib/serviceSchedule"
+import type { CountSheet, CountRow } from '../lib/stocktake'
+import type { InventoryEntry, InventoryRevision, ArticleSettings, ArticleRecord, ArticleCommand, AssetFieldChange, AssetLocation, AssetRelation, RackPanel, DevicePort, HardwareInput } from './types'
 import { ApiError } from "./errors"
 import { formatIpAddress, parseIpRange, rangeOffset, subnetAddressKind } from "../lib/ipRange"
 import { MODULE_ID, RESOURCES } from "../lib/permissions"
@@ -24,6 +26,7 @@ type DemoUser = Entity & {
   createdAt: string
 }
 type Membership = {
+  supportCard?: import('./roles').SupportCard | null
   userId: string
   organizationId: string
   role: "ReadOnly" | "Member" | "Admin" | "Owner"
@@ -37,6 +40,8 @@ type DemoState = {
   memberships: Membership[]
   deletedOrganizationIds: string[]
   resources: Record<ResourceName, Entity[]>
+  stocktakes?: (CountSheet & { org: string; user: string })[]
+  assetLocations?: (AssetLocation & { organizationId: string })[]
   assetRelations?: AssetRelation[]
   passwordFolders?: Entity[]
   roles: Entity[]
@@ -409,13 +414,13 @@ function trackActivity(state: DemoState, previous: DemoState) {
     const name = label(item)
     const add = (action: string, previousName: string | null = null) => {
       const fields = resource !== 'Asset' ? [] : action === 'renamed' ? ['name'] : action === 'reordered' ? ['sortIndex'] :
-        action === 'updated' ? ['type', 'status', 'location', 'owner', 'technicalOwner', 'criticality', 'ip', 'serial', 'tags', 'notes', 'starred']
+        action === 'updated' ? ['type', 'status', 'location', 'owner', 'technicalOwner', 'criticality', 'ip', 'serial', 'tags', 'notes', 'specifications', 'starred']
           .filter(field => JSON.stringify(oldItem?.[field]) !== JSON.stringify(item[field])) : []
       const fieldName = (field: string) => field.charAt(0).toUpperCase() + field.slice(1)
       const format = (value: unknown) => value == null ? null : Array.isArray(value) ? value.join(', ') : String(value)
       emitted.push({
         organizationId,
-        changes: fields.filter(field => field !== 'notes').map(field => ({
+        changes: fields.filter(field => field !== 'notes' && field !== 'specifications').map(field => ({
           field: fieldName(field), oldValue: format(oldItem?.[field]), newValue: format(item[field]),
         })),
         event: { id: id(), occurredAt, actorId: user.id, actorName: user.displayName, action,
@@ -557,7 +562,7 @@ function memberDto(state: DemoState, membership: Membership) {
 function demoPermission(state: DemoState, user: DemoUser, orgId: string, resource: string, write = false, resourceId = MODULE_ID) {
   if (state.deletedOrganizationIds.includes(orgId)) return false
   const member = state.memberships.find(m => m.userId === user.id && m.organizationId === orgId)
-  if (!member || user.systemRole === 'Client') return false
+  if (!member || (user.systemRole === 'Client' && (!member.customRoleId || (['tasks', 'incidents'].includes(resource) && write)))) return false
   if (!member.customRoleId) return !write || member.role !== 'ReadOnly'
   const rules = (state.roles.find(role => role.id === member.customRoleId)?.permissions ?? []) as { resource: string; resourceId: string; canRead: boolean; canWrite: boolean }[]
   const rule = rules.find(rule => rule.resource === resource && rule.resourceId === resourceId) ?? rules.find(rule => rule.resource === resource && rule.resourceId === MODULE_ID)
@@ -604,6 +609,28 @@ async function dataUrl(file: File): Promise<string> {
   let binary = ""
   for (const byte of bytes) binary += String.fromCharCode(byte)
   return `data:${file.type || "application/octet-stream"};base64,${btoa(binary)}`
+}
+
+function saveTaskPhotos(state: DemoState, task: Entity, body: Record<string, unknown>) {
+  const changes = body.photoChanges as { id: string; content: string | null }[] | undefined
+  delete body.photoChanges
+  delete body.photoIds
+  delete task.photoChanges
+  if (!changes?.length) return
+  const ids = new Set((task.photoIds ?? []) as string[])
+  for (const { id, content } of changes) {
+    const key = 'photo:' + task.id + ':' + id
+    if (content === null) {
+      if (!ids.delete(id)) throw new ApiError(400, 'Unknown photo')
+      delete state.fileContents[key]
+    } else {
+      if (ids.has(id) || !content.startsWith('/9j/') || content.length > 2666668) throw new ApiError(400, 'Invalid photo')
+      ids.add(id)
+      state.fileContents[key] = 'data:image/jpeg;base64,' + content
+    }
+  }
+  if (ids.size > 5) throw new ApiError(400, 'Too many photos')
+  task.photoIds = [...ids]
 }
 
 function dataUrlBlob(value?: string): Blob {
@@ -906,6 +933,76 @@ async function request<T>(
     const tail = orgMatch[2] ?? ""
     const org = state.organizations.find((item) => item.id === orgId)
     if (!org) throw new ApiError(404, "Organization not found.")
+    if (tail === 'reports' || tail.startsWith('reports/')) {
+      const member = state.memberships.find(m => m.userId === user.id && m.organizationId === orgId)
+      if (!member || user.systemRole !== 'Client' || org.isArchived || state.deletedOrganizationIds.includes(orgId))
+        throw new ApiError(403, 'Access forbidden.')
+      const mine = state.resources.tasks.filter(t => t.organizationId === orgId && t.createdByUserId === user.id)
+      const incidents = state.resources.incidents.filter(t => t.organizationId === orgId && t.createdByUserId === user.id)
+      const editableIncident = (i: Entity) => !i.clientEditLocked && i.status === 'open'
+      const editable = (task: Entity) => !task.clientEditLocked && task.status === 'todo' && !task.assignee
+      if (tail === 'reports/portal' && method === 'GET') {
+        const card = url.searchParams.get('part') === 'reports' ? null : member.supportCard
+        const person = card && state.users.find(u => u.id === card.caretakerId && !u.isBlocked && u.systemRole !== 'Client' &&
+          state.memberships.some(m => m.organizationId === orgId && m.userId === u.id))
+        if (url.searchParams.get('part') === 'contact') return { card, caretaker: person?.displayName } as T
+        return { card, caretaker: person?.displayName, reports: mine.reverse().map(t => ({
+          id: t.id, title: t.title, description: t.description, priority: t.priority, createdAt: t.createdAt,
+          status: t.status, canEdit: editable(t), photoIds: t.photoIds,
+        })), incidents: incidents.reverse().map(i => ({
+          id: i.id, title: i.title, description: i.description, severity: i.severity, createdAt: i.createdAt,
+          status: i.status, occurredAt: i.occurredAt, affectedSystems: i.affectedSystems, photoIds: i.photoIds, canEdit: editableIncident(i),
+        })) } as T
+      }
+      const fields = { title: String(body.title ?? '').trim(), description: String(body.description ?? '').trim(), priority: body.priority }
+      if (tail === 'reports/incidents' || tail.startsWith('reports/incidents/')) {
+        const creating = tail === 'reports/incidents' && method === 'POST'
+        const item = creating ? { id: id(), organizationId: orgId, createdByUserId: user.id, createdByName: user.displayName,
+          status: 'open', resolution: '', tags: [], assetIds: [], createdAt: now() } :
+          incidents.find(i => method === 'PUT' && tail === 'reports/incidents/' + i.id)
+        if (!item) throw new ApiError(404, 'Unknown report.')
+        if (!editableIncident(item)) throw new ApiError(409, 'Report locked.')
+        if (!fields.title || !fields.description || !['low','medium','high','critical'].includes(String(body.severity)) ||
+          !Array.isArray(body.affectedSystems) || body.affectedSystems.length > 30 ||
+          !(Date.parse(String(body.occurredAt)) <= Date.now() + 300000)) throw new ApiError(400, 'Invalid report.')
+        saveTaskPhotos(state, item, body)
+        Object.assign(item, { title: fields.title, description: fields.description, severity: body.severity,
+          affectedSystems: body.affectedSystems, occurredAt: body.occurredAt })
+        if (creating) state.resources.incidents.push(item)
+        writeState(state)
+        return (creating ? { id: item.id, title: fields.title, createdAt: item.createdAt } : undefined) as T
+      }
+      if (!fields.title || !fields.description || !['low','medium','high'].includes(String(fields.priority))) throw new ApiError(400, 'Invalid report.')
+      if (tail === 'reports' && method === 'POST') {
+        const task = { ...fields, id: id(), organizationId: orgId, createdByUserId: user.id, createdByName: user.displayName,
+          status: 'todo', assignee: '', tags: [], assetIds: [], createdAt: now(), dueDate: '' }
+        saveTaskPhotos(state, task, body)
+        state.resources.tasks.push(task)
+        writeState(state)
+        return { id: task.id, title: task.title, createdAt: task.createdAt } as T
+      }
+      const task = mine.find(t => tail === 'reports/' + t.id)
+      if (!task || method !== 'PUT') throw new ApiError(404, 'Unknown report.')
+      if (!editable(task)) throw new ApiError(409, 'Report locked.')
+      saveTaskPhotos(state, task, body)
+      Object.assign(task, fields)
+      writeState(state)
+      return undefined as T
+    }
+    if (tail === 'clients' || tail.startsWith('clients/')) {
+      const actor = state.memberships.find(m => m.userId === user.id && m.organizationId === orgId)
+      if (!actor || actor.customRoleId || !['Owner','Admin'].includes(actor.role) || user.systemRole === 'Client') throw new ApiError(403, 'Access forbidden.')
+      if (tail.endsWith('/support')) {
+        const member = state.memberships.find(m => m.organizationId === orgId && tail === 'clients/' + m.userId + '/support')
+        if (!member || !state.users.some(u => u.id === member.userId && u.systemRole === 'Client')) throw new ApiError(404, 'Unknown client.')
+        if (method === 'GET') return { card: member.supportCard ?? null } as T
+        if (method === 'PUT') {
+          member.supportCard = body.card as Membership['supportCard']
+          writeState(state)
+          return undefined as T
+        }
+      }
+    }
     if (tail.endsWith('/repository/state') && tail.startsWith('audit-history/'))
       return { available: false, availability: 'demo', initialized: false } as T
     if (tail.endsWith('/repository/shares') && tail.startsWith('audit-history/'))
@@ -1087,14 +1184,19 @@ async function request<T>(
     if (tail.startsWith("documentation/")) {
       const member = state.memberships.find(m => m.organizationId === orgId && m.userId === user.id)
       if (!member || !["Owner", "Admin"].includes(member.role) || member.customRoleId || user.systemRole === "Client") throw new ApiError(403, "Access forbidden.")
-      const keys = [...RESOURCES.filter(key => !["dashboard", "settings", "data-transfer"].includes(key) && !key.startsWith("audit-")), "private-notes"]
+      const keys = [...new Set([...RESOURCES.filter(key => !["dashboard", "settings", "data-transfer", "diagram"].includes(key) && !key.startsWith("audit-")), "private-notes", "locations", "inventory", "services", "stocktakes"])]
       const records = (key: string): Entity[] => {
         if (key === "private-notes" || key === "diagram") return []
+        if (key === "locations") return (state.assetLocations ?? []).filter(p => p.organizationId === orgId).map(p => ({ id: p.id, name: p.name }))
+        if (key === "stocktakes") return (state.stocktakes ?? []).filter(s => s.org === orgId && s.user === user.id && s.closedAt)
+          .map(s => ({ id: s.id, name: s.startedAt.slice(0, 10) + " · " + s.id.slice(0, 8) }))
+        if (key === "contracts" || key === "services") return state.resources.contracts.filter(c => c.organizationId === orgId && Boolean(c.service) === (key === "services"))
+        if (key === "inventory") return state.resources.inventory.filter(i => i.organizationId === orgId).map(i => ({ id: i.id, name: i.number + " — " + i.name }))
         const resource = key === "networks" ? "subnets" : key === "warranty" ? "warranties" : key
         return (state.resources[resource as ResourceName] ?? []).filter(item => item.organizationId === orgId)
       }
       if (tail === "documentation/options") return { sections: keys.map(key => ({ key, count: records(key).length,
-        defaultSelected: ["assets", "networks", "licenses", "contacts", "contracts", "knowledge", "warranty", "files", "diagram"].includes(key) && !(org.hiddenModules as string[] | undefined)?.includes(key) && records(key).length > 0 })) } as T
+        defaultSelected: ["assets", "services", "locations", "inventory", "networks", "licenses", "contacts", "contracts", "knowledge", "warranty", "files"].includes(key) && !(org.hiddenModules as string[] | undefined)?.includes(key === "services" ? "contracts" : key === "locations" ? "assets" : key) && records(key).length > 0 })) } as T
       if (tail.startsWith("documentation/items/")) {
         const key = decodeURIComponent(tail.slice("documentation/items/".length))
         const search = (url.searchParams.get("search") ?? "").toLowerCase()
@@ -1196,7 +1298,7 @@ async function request<T>(
         canManageRoles: user.systemRole !== "Client" && !membership.customRoleId && ["Owner", "Admin"].includes(membership.role),
         hiddenModules: org.hiddenModules ?? [],
         permissions:
-          custom?.permissions ?? allPermissions(membership.role !== "ReadOnly", ["Owner", "Admin"].includes(membership.role)),
+          custom?.permissions ?? (user.systemRole === "Client" ? [] : allPermissions(membership.role !== "ReadOnly", ["Owner", "Admin"].includes(membership.role))),
       } as T
     }
     if (tail === "roles" && method === "GET")
@@ -1259,6 +1361,7 @@ async function request<T>(
       state.users.push(client)
       state.memberships.push({
         userId: client.id,
+        supportCard: body.supportCard as Membership['supportCard'],
         organizationId: orgId,
         role: "ReadOnly",
       })
@@ -1273,9 +1376,11 @@ async function request<T>(
       const custom = state.roles.find(
         (role) => role.id === membership?.customRoleId,
       )
-      return (custom?.permissions ?? allPermissions(false)) as T
+      return (custom?.permissions ?? []) as T
     }
     if (clientPermissions && method === "PUT") {
+      if (Array.isArray(body.permissions) && body.permissions.some(p => ['incidents', 'tasks'].includes(p.resource) && p.canWrite))
+        throw new ApiError(400, 'Client boards are read-only.')
       const created = { ...body, id: id(), organizationId: orgId } as Entity
       state.roles.push(created)
       const membership = state.memberships.find(
@@ -1393,12 +1498,26 @@ async function request<T>(
     return undefined as T
   }
 
+  const photo = route.match(/^\/(tasks|incidents)\/([^/]+)\/photos\/([^/]+)$/)
+  if (photo && method === 'GET') {
+    const resource = photo[1] as 'tasks' | 'incidents'
+    const task = state.resources[resource].find(t => t.id === photo[2])
+    const mine = task && user.systemRole === 'Client' && task.createdByUserId === user.id &&
+      state.memberships.some(m => m.userId === user.id && m.organizationId === task.organizationId) &&
+      !state.deletedOrganizationIds.includes(String(task.organizationId)) &&
+      state.organizations.some(o => o.id === task.organizationId && !o.isArchived)
+    const data = state.fileContents['photo:' + photo[2] + ':' + photo[3]]
+    if (!task || !data || !Array.isArray(task.photoIds) || !task.photoIds.includes(photo[3]) || (!mine && !demoPermission(state, user, String(task.organizationId), resource, false, task.id)))
+      throw new ApiError(404, 'Unknown photo')
+    return dataUrlBlob(data) as T
+  }
   const taskStatus = route.match(/^\/tasks\/([^/]+)\/status$/)
   if (taskStatus && method === 'PATCH') {
     const task = state.resources.tasks.find(task => task.id === taskStatus[1])
     if (!task || !demoPermission(state, user, String(task.organizationId), 'tasks', false, task.id)) throw new ApiError(404, 'Task not found.')
     if (!demoPermission(state, user, String(task.organizationId), 'tasks', true, task.id)) throw new ApiError(403, 'Access forbidden.')
     if (!['todo', 'in-progress', 'done'].includes(String(body.status))) throw new ApiError(400, 'Invalid status.')
+    if (body.status !== 'todo' && state.users.some(u => u.id === task.createdByUserId && u.systemRole === 'Client')) task.clientEditLocked = true
     task.status = body.status
     writeState(state)
     return { status: task.status } as T
@@ -1526,6 +1645,87 @@ async function request<T>(
     }
   }
 
+  function applyAssetLocation(org: string, previous?: Record<string, unknown>) {
+    if (body.rackUnits != null && (!Number.isInteger(body.rackUnits) || Number(body.rackUnits) < 1 || Number(body.rackUnits) > 100))
+      throw new ApiError(400, 'Invalid rack capacity')
+    if (previous && !('location' in body) && !('locationId' in body)) return
+    const place = state.assetLocations?.find(p => p.organizationId === org && p.id === body.locationId)
+    if (body.locationId != null && !place) throw new ApiError(400, 'Invalid location')
+    if (!place && body.location && (previous?.locationId || body.location !== previous?.location))
+      throw new ApiError(400, 'Invalid location')
+    body.location = place?.path ?? body.location ?? ''
+    body.originalLocation = previous?.originalLocation ?? (place || previous?.location !== body.location ? previous?.location ?? '' : null)
+  }
+
+  const locationRoute = route.match(/^\/assets\/locations(?:\/([^/]+))?$/)
+  if (locationRoute) {
+    const org = organizationId(url)
+    if (!state.organizations.some(o => o.id === org && !o.isArchived) || !demoPermission(state, user, org, 'assets'))
+      throw new ApiError(403, 'Access forbidden.')
+    const all = state.assetLocations ??= []
+    const places = all.filter(p => p.organizationId === org)
+    if (locationRoute[1]) {
+      if (!demoPermission(state, user, org, 'assets', true)) throw new ApiError(403, 'Access forbidden.')
+      const place = places.find(p => p.id === locationRoute[1])
+      if (!place) throw new ApiError(404, 'Unknown location')
+      const branch = places.filter(p => p.id === place.id || p.path.startsWith(place.path + ' › '))
+      const devices = state.resources.assets.filter(a => a.organizationId === org && branch.some(p => p.id === a.locationId))
+      if (method === 'DELETE') {
+        if (branch.length > 1 || devices.length) throw new ApiError(409, 'Location in use')
+        state.assetLocations = all.filter(p => p !== place)
+      } else if (method === 'PUT') {
+        const name = String(body.name ?? '').trim()
+        if (!name || name.length > 96 || name.includes('›')) throw new ApiError(400, 'Invalid location')
+        if (places.some(p => p !== place && p.parentId === place.parentId && p.name === name))
+          throw new ApiError(409, 'Duplicate location')
+        if (devices.some(a => !demoPermission(state, user, org, 'assets', true, a.id))) throw new ApiError(403, 'Access forbidden.')
+        const old = place.path
+        const path = old.slice(0, -place.name.length) + name
+        place.name = name
+        for (const p of branch) p.path = path + p.path.slice(old.length)
+        for (const a of devices) a.location = branch.find(p => p.id === a.locationId)!.path
+      } else throw new ApiError(405, 'Unsupported method')
+      writeState(state)
+      return undefined as T
+    }
+    if (method === 'GET') return places.sort((a, b) => a.path.localeCompare(b.path)) as T
+    if (method === 'POST') {
+      if (!demoPermission(state, user, org, 'assets', true)) throw new ApiError(403, 'Access forbidden.')
+      const parent = places.find(p => p.id === body.parentId)
+      const name = String(body.name ?? '').trim()
+      if (!name || name.length > 96 || name.includes('›') || (body.parentId != null && !parent) ||
+          (parent && parent.path.split(' › ').length >= 5)) throw new ApiError(400, 'Invalid location')
+      const path = parent ? parent.path + ' › ' + name : name
+      if (places.some(p => p.path === path)) throw new ApiError(409, 'Duplicate location')
+      const place = { organizationId: org, id: id(), parentId: parent?.id ?? null, name, path }
+      all.push(place)
+      writeState(state)
+      return place as T
+    }
+    if (method === 'PATCH') {
+      const target = places.find(p => p.id === body.locationId)
+      const ids = body.assetIds
+      if ((body.locationId != null && !target) || !Array.isArray(ids) || !ids.length || ids.length > 200)
+        throw new ApiError(400, 'Invalid move')
+      const group = state.resources.assets.filter(a => a.organizationId === org && ids.includes(a.id))
+      if (group.length !== ids.length || group.some(a => !demoPermission(state, user, org, 'assets', true, a.id)))
+        throw new ApiError(403, 'Access forbidden.')
+      const moved = new Set<string>()
+      for (const a of group) {
+        if ((a.locationId ?? null) === (target?.id ?? null) && (target || !a.location)) continue
+        a.originalLocation ??= a.location
+        Object.assign(a, { locationId: target?.id ?? null, location: target?.path ?? '', updatedAt: now() })
+        moved.add(a.id)
+      }
+      for (const article of state.resources.knowledge)
+        if (article.organizationId === org && article.state !== 'retired' && !article.requiresReview &&
+            Array.isArray(article.assetIds) && article.assetIds.some(i => moved.has(i)))
+          Object.assign(article, { requiresReview: true, changeToken: id() })
+      writeState(state)
+      return undefined as T
+    }
+  }
+
   const assetHistory = route.match(/^\/assets\/([^/]+)\/history$/)
   if (assetHistory && method === 'GET') {
     const device = state.resources.assets.find(a => a.id === assetHistory[1])
@@ -1543,6 +1743,43 @@ async function request<T>(
       })) } as T
   }
 
+  const positionRoute = route.match(/^\/assets\/([^/]+)\/relations\/([^/]+)\/position$/)
+  const hardwareRoute = route.match(/^\/assets\/([^/]+)\/hardware$/)
+  if (method === 'PUT' && (hardwareRoute || positionRoute)) {
+    const device = state.resources.assets.find(a => a.id === (positionRoute ?? hardwareRoute)![1])
+    if (!device) throw new ApiError(404, 'Unknown device')
+    const org = String(device.organizationId)
+    if (!demoPermission(state,user,org,'assets',true,device.id)) throw new ApiError(403, 'Access forbidden')
+    const mounts = (state.assetRelations ?? []).filter(r => r.sourceId === device.id && r.kind === 'rackMount')
+    const panels = (device.panels ?? []) as RackPanel[]
+    const fits = (u: number, h: number) => Number.isInteger(u) && Number.isInteger(h) && u >= 1 && h >= 1 && u+h-1 <= Number(device.rackUnits)
+    const overlaps = (a:number,h:number,b:number,k:number) => a < b+k && b < a+h
+    if (positionRoute) {
+      const row = mounts.find(r => r.id === positionRoute[2] && readableAssetIds(state,user,org).has(r.targetId))
+      if (!row) throw new ApiError(404, 'Unknown mount')
+      const u = Number(body.firstUnit), h = Number(body.height)
+      if (!fits(u,h)) throw new ApiError(400,'Invalid units')
+      if (mounts.some(r=>r.id!==row.id && overlaps(u,h,r.firstUnit!,r.height!)) || panels.some(p=>overlaps(u,h,p.firstUnit,p.height))) throw new ApiError(409,'Occupied')
+      Object.assign(row,{firstUnit:u,height:h,face:'both'})
+    } else {
+      const data = body as unknown as HardwareInput
+      const validPorts = (p:DevicePort[]) => Array.isArray(p) && p.length <= 256 && p.every(v => typeof v.description==='string' && v.description.length<=250 && typeof v.connected==='boolean')
+      if ((device.hardwareVersion ?? 0) !== data.version) throw new ApiError(409,'Version conflict')
+      if (!['Rack','Switch'].includes(String(device.type)) || !validPorts(data.ports) || !Array.isArray(data.panels) ||
+          data.panels.length>100 || device.type==='Switch' && data.panels.length || device.type==='Rack' && (data.ports.length || data.managedSwitch)) throw new ApiError(400,'Invalid hardware')
+      if (!data.confirmLoss && (data.ports.length < ((device.ports ?? []) as DevicePort[]).length ||
+          panels.some(p=>!data.panels.some(n=>n.id===p.id && n.ports.length>=p.ports.length)))) throw new ApiError(409,'Confirmation required')
+      for (const [i,p] of data.panels.entries()) {
+        if (!p.id || !p.name?.trim() || p.name.length>120 || !validPorts(p.ports) || !p.ports.length || !fits(p.firstUnit,p.height)) throw new ApiError(400,'Invalid panel')
+        if (mounts.some(r=>overlaps(p.firstUnit,p.height,r.firstUnit!,r.height!)) ||
+            data.panels.slice(0,i).some(n=>p.id===n.id || overlaps(p.firstUnit,p.height,n.firstUnit,n.height))) throw new ApiError(409,'Occupied')
+      }
+      Object.assign(device,{ports:data.ports,panels:data.panels,managedSwitch:data.managedSwitch,hardwareVersion:data.version+1,updatedAt:now()})
+    }
+    writeState(state)
+    return undefined as T
+  }
+
   const relationRoute = route.match(/^\/assets\/([^/]+)\/relations(?:\/([^/]+))?$/)
   if (relationRoute) {
     const source = state.resources.assets.find(a => a.id === relationRoute[1])
@@ -1557,10 +1794,21 @@ async function request<T>(
     if (method === 'POST' && !relationRoute[2]) {
       const { targetId, kind } = body
       if (typeof targetId !== 'string' || source.id === targetId || !visible.has(targetId) ||
-        (kind !== 'runsOn' && kind !== 'dependsOn' && kind !== 'connectsThrough')) throw new ApiError(400, 'Invalid asset relation.')
+        (kind !== 'runsOn' && kind !== 'dependsOn' && kind !== 'connectsThrough' && kind !== 'rackMount')) throw new ApiError(400, 'Invalid asset relation.')
       if (relations.some(link => link.sourceId === source.id && link.targetId === targetId && link.kind === kind))
         throw new ApiError(409, 'This relation already exists.')
       const link: AssetRelation = { id: id(), sourceId: source.id, targetId, kind }
+      if (kind === 'rackMount') {
+        const first = Number(body.firstUnit), height = Number(body.height), face = 'both'
+        const target = state.resources.assets.find(a => a.id === targetId)
+        if (source.type !== 'Rack' || !source.rackUnits || target?.type === 'Rack' || target?.type === 'VirtualMachine' ||
+            !Number.isInteger(first) || !Number.isInteger(height) || first < 1 || height < 1 || first + height - 1 > Number(source.rackUnits)) throw new ApiError(400, 'Invalid rack mount')
+        if (((source.panels ?? []) as RackPanel[]).some(p => first < p.firstUnit+p.height && p.firstUnit < first+height)) throw new ApiError(409,'Occupied')
+        if (relations.some(r => r.kind === kind && (r.targetId === targetId || r.sourceId === source.id &&
+            first < r.firstUnit! + r.height! && r.firstUnit! < first + height)))
+          throw new ApiError(409, 'Rack mount conflict')
+        Object.assign(link, { firstUnit: first, height, face })
+      }
       relations.push(link)
       writeState(state)
       return link as T
@@ -1572,6 +1820,97 @@ async function request<T>(
     return undefined as T
   }
 
+  function serviceData(org: string, previous?: Entity) {
+    if (!demoPermission(state, user, org, 'contracts', true, previous?.id)) throw new ApiError(403, 'Access forbidden.')
+    if (previous?.service && !body.service) throw new ApiError(400, 'Service required')
+    const s = body.service as Record<string, string> | undefined
+    if (!s) return
+    if (previous && (previous.serviceVersion ?? 0) !== (body.serviceVersion ?? 0)) throw new ApiError(409, 'Version conflict')
+    if (s.scheduled) {
+      if (!s.billing) throw new ApiError(400, 'Missing billing period')
+      const old = previous?.service as typeof s | undefined
+      const same = old?.scheduled && old.billing === s.billing && old.intervalDays === s.intervalDays && previous?.startDate === body.startDate
+      const start = String(body.startDate)
+      const lastRenewal = Array.isArray(previous?.renewals) ? previous.renewals.at(-1) : null
+      const due = same && !body.confirmRenewal ? String(previous?.endDate)
+        : nextServiceDate(start, s.billing, Number(s.intervalDays), body.confirmRenewal && previous ? String(previous.endDate) : lastRenewal?.oldEnd ?? start)
+      if (!due) throw new ApiError(400, 'Invalid renewal schedule')
+      body.autoRenew = true
+      body.endDate = due
+      s.renewalDate = due
+    }
+    if (s.noticeDate && s.noticeDate > String(body.endDate) || s.renewalDate && s.renewalDate > String(body.endDate) ||
+        Number(body.value) < 0 || String(body.startDate) > String(body.endDate)) throw new ApiError(400, 'Invalid service')
+    for (const [key, resource] of [['assetId', 'assets'], ['passwordId', 'passwords'], ['articleId', 'knowledge'], ['licenseId', 'licenses']] as const)
+      if (s[key] && !state.resources[resource].some(r => r.organizationId === org && r.id === s[key] && !r.deletedAt &&
+          demoPermission(state, user, org, resource, false, r.id))) throw new ApiError(400, 'Invalid link')
+    const log = Array.isArray(previous?.renewals) ? previous.renewals : []
+    if (body.confirmRenewal && previous) {
+      if (String(body.endDate) <= String(previous.endDate) || s.noticeDate && s.noticeDate <= String(previous.endDate) ||
+          s.renewalDate && s.renewalDate <= String(previous.endDate)) throw new ApiError(400, 'Invalid renewal')
+      log.push({ at: now(), paidOn: body.paidOn ?? null, oldEnd: previous.endDate, newEnd: body.endDate, oldCost: previous.value,
+        newCost: body.value, oldCurrency: previous.currency, newCurrency: body.currency })
+    }
+    body.renewals = log
+    body.serviceVersion = previous ? Number(previous.serviceVersion ?? 0) + 1 : 0
+    delete body.paidOn
+    delete body.confirmRenewal
+  }
+
+  const counting = route.match(/^\/stocktakes(?:\/([^/]+))?$/)
+  if (counting) {
+    const org = organizationId(url)
+    if (!demoPermission(state, user, org, 'assets', true) || !state.organizations.some(o => o.id === org && !o.isArchived))
+      throw new ApiError(403, 'Access forbidden.')
+    const all = state.stocktakes ??= []
+    const mine = all.filter(s => s.org === org && s.user === user.id)
+    const visible = readableAssetIds(state, user, org)
+    const devices = state.resources.assets.filter(a => visible.has(a.id) && a.type !== 'VirtualMachine')
+    const row = (a: Entity, expected: boolean): CountRow => ({
+      assetId: a.id, name: String(a.name), locationId: a.locationId as string ?? null, location: String(a.location ?? ''),
+      expected, seenAt: null, foundId: null, found: null,
+    })
+    if (!counting[1] && method === 'GET')
+      return mine.map(({ id, startedAt, closedAt }) => ({ id, startedAt, closedAt })) as T
+    let sheet = mine.find(s => s.id === counting[1])
+    if (!counting[1] && method === 'POST') {
+      if (mine.some(s => !s.closedAt)) throw new ApiError(409, 'Active stocktake')
+      const ids = body.assetIds
+      if (!Array.isArray(ids) || !ids.length || ids.length > 2000) throw new ApiError(400, 'Invalid selection')
+      const rows = devices.filter(a => ids.includes(a.id)).map(a => row(a, true))
+      if (rows.length !== ids.length) throw new ApiError(400, 'Invalid selection')
+      sheet = { org, user: user.id, id: id(), startedAt: now(), closedAt: null, version: 1, rows }
+      all.unshift(sheet)
+      writeState(state)
+    }
+    if (!sheet) throw new ApiError(404, 'Not found')
+    if (method === 'PATCH') {
+      if (sheet.closedAt || sheet.version !== body.version) throw new ApiError(409, 'Conflict')
+      if (body.action === 'close') {
+        sheet.closedAt = now()
+        sheet.closedEarly = sheet.rows.some(r => r.expected && !r.seenAt)
+      }
+      else {
+        const a = devices.find(item => item.id === body.assetId)
+        if (!a) throw new ApiError(404, 'Not found')
+        const previous = sheet.rows.find(r => r.assetId === a.id)
+        if (body.action === 'undo' && previous?.seenAt) {
+          if (!previous.expected) sheet.rows = sheet.rows.filter(r => r !== previous)
+          else Object.assign(previous, { seenAt: null, foundId: null, found: null })
+        } else if (body.action === 'scan') {
+          if (previous?.seenAt) return { ...sheet, rows: sheet.rows.filter(r => visible.has(r.assetId)) } as T
+          const place = state.assetLocations?.find(p => p.organizationId === org && p.id === body.foundId)
+          if ((!previous && sheet.rows.length >= 4000) || (body.foundId && !place)) throw new ApiError(400, 'Invalid scan')
+          const next = previous ?? row(a, false)
+          Object.assign(next, { seenAt: now(), foundId: place?.id ?? null, found: place?.path ?? null })
+          if (!previous) sheet.rows.push(next)
+        } else throw new ApiError(400, 'Invalid action')
+      }
+      sheet.version++
+      writeState(state)
+    }
+    return { ...sheet, rows: sheet.rows.filter(r => visible.has(r.assetId)) } as T
+  }
   if (route === '/inventory' || route.startsWith('/inventory/')) return demoInventory(state, user, method, url, body) as T
   if (route === '/knowledge' || route.startsWith('/knowledge/')) return demoArticle(state, user, method, url, body) as T
 
@@ -1583,11 +1922,12 @@ async function request<T>(
     const entityId = resourceMatch[2]
     const action = resourceMatch[3]
     const items = state.resources[collection]
+    if (user.systemRole === 'Client' && (collection === 'tasks' || collection === 'incidents') && method !== 'GET') throw new ApiError(403, 'Access forbidden.')
     if (!entityId && method === "GET") {
       const org = organizationId(url)
       const visible = collection === 'plans' ? readableAssetIds(state, user, org) : null
       const result = items
-        .filter((item) => item.organizationId === org)
+        .filter((item) => item.organizationId === org && (user.systemRole !== "Client" || demoPermission(state, user, org, collection, false, item.id)))
         .map((item) => entityStatus(collection, visible ? withVisibleLinks(item, visible) : item)).sort(compareDemoOrder)
       if (collection === "projects")
         for (const project of result)
@@ -1604,6 +1944,14 @@ async function request<T>(
             ? { taskCount: 0 }
             : {}
       if (collection === 'plans') body.assetIds = mergeAssetIds(body.assetIds ?? [], [], readableAssetIds(state, user, organizationId(url)))
+      if (collection === 'assets') {
+        if (body.type === 'PatchPanel') throw new ApiError(400,'Use the rack editor')
+        body.ports = body.type === 'Switch' ? body.ports ?? Array.from({length:24},()=>({description:'',connected:false})) : []
+        body.panels = []
+        body.hardwareVersion = 0
+        applyAssetLocation(organizationId(url))
+      }
+      if (collection === 'contracts') serviceData(organizationId(url))
       const created = entityStatus(collection, {
         ...defaults,
         ...body,
@@ -1612,11 +1960,19 @@ async function request<T>(
         updatedAt: now(),
         createdAt: now(),
       })
+      if (collection === 'tasks' || collection === 'incidents') {
+        delete created.photoIds
+        saveTaskPhotos(state, created, body)
+      }
       items.push(created)
       writeState(state)
       return created as T
     }
     const item = items.find((value) => value.id === entityId)
+    if (collection === 'contracts' && item && !action && method === 'GET') {
+      if (!demoPermission(state, user, String(item.organizationId), 'contracts', false, item.id)) throw new ApiError(404, 'Not found')
+      return entityStatus(collection, item) as T
+    }
     if (!item) throw new ApiError(404, "Demo item not found.")
     if (action === "star" && method === "PATCH") {
       item.starred = !item.starred
@@ -1628,11 +1984,27 @@ async function request<T>(
     if (!action && method === "PUT") {
       if (collection === 'plans' && body.assetIds != null)
         body.assetIds = mergeAssetIds(body.assetIds, item.assetIds, readableAssetIds(state, user, String(item.organizationId)))
-      if (collection === 'assets' && ['name', 'type', 'ip', 'location', 'serial', 'criticality'].some(key => key in body && body[key] !== item[key])) {
+      if (collection === 'contracts') serviceData(String(item.organizationId), item)
+      if (collection === 'assets') {
+        for (const key of ['ports','panels','hardwareVersion','managedSwitch']) delete body[key]
+        if (((item.panels ?? []) as RackPanel[]).some(p=>body.type !== 'Rack' || p.firstUnit+p.height-1 > Number(body.rackUnits))) throw new ApiError(409,'Occupied')
+        if (state.assetRelations?.some(r => r.kind === 'rackMount' && r.sourceId === item.id &&
+            (body.type !== 'Rack' || r.firstUnit! + r.height! - 1 > Number(body.rackUnits)))) throw new ApiError(409, 'Rack mount conflict')
+        applyAssetLocation(String(item.organizationId), item)
+      }
+      if (collection === 'assets' && ['name', 'type', 'ip', 'location', 'locationId', 'serial', 'criticality'].some(key => key in body && body[key] !== item[key])) {
         for (const article of state.resources.knowledge)
           if (article.organizationId === item.organizationId && article.state !== 'retired' && !article.requiresReview &&
               Array.isArray(article.assetIds) && article.assetIds.includes(item.id))
             Object.assign(article, { requiresReview: true, changeToken: id() })
+      }
+      if (collection === 'tasks' || collection === 'incidents') {
+        saveTaskPhotos(state, item, body)
+        delete body.createdByUserId
+        delete body.clientEditLocked
+        delete body.createdByName
+        delete body.createdAt
+        if (state.users.some(u => u.id === item.createdByUserId && u.systemRole === 'Client')) item.clientEditLocked = true
       }
       Object.assign(item, body, { updatedAt: now() })
       writeState(state)
@@ -1647,6 +2019,9 @@ async function request<T>(
           warranties.some(w => w.organizationId === item.organizationId && w.assetId === item.id) ||
           subnets.some(s => s.organizationId === item.organizationId && Array.isArray(s.ips) && s.ips.some(ip => ip.assetId === item.id))
         if (linked) throw new ApiError(409, 'Asset is still in use.')
+      }
+      if (collection === 'tasks' || collection === 'incidents') {
+        for (const photoId of (item.photoIds ?? []) as string[]) delete state.fileContents['photo:' + item.id + ':' + photoId]
       }
       state.resources[collection] = items.filter(
         (value) => value.id !== entityId,

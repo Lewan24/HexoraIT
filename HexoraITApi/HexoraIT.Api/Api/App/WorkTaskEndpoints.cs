@@ -9,6 +9,12 @@ public static class WorkTaskEndpoints
     public static IEndpointRouteBuilder MapWorkTaskEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/tasks").WithTags("Tasks").RequireAuthorization();
+        group.MapGet("/{id:guid}/photos/{photoId:guid}", async (Guid id, Guid photoId, IWorkTaskService service, HttpResponse response, CancellationToken token) =>
+        {
+            var bytes = await service.PhotoAsync(id, photoId, token);
+            response.Headers.CacheControl = "private, no-store";
+            return bytes is null ? Results.NotFound() : Results.File(bytes, "image/jpeg");
+        }).Produces(200, contentType: "image/jpeg").Produces(404);
         group.MapGet("", GetAllAsync).AddEndpointFilter<DataAnnotationsValidationFilter<PaginationParameters>>().Produces<List<WorkTaskDto>>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status403Forbidden);
         group.MapGet("/{id:guid}", GetByIdAsync).Produces<WorkTaskDto>().Produces(StatusCodes.Status404NotFound);
         group.MapPost("", CreateAsync).AddEndpointFilter<DataAnnotationsValidationFilter<CreateWorkTaskDto>>().Produces<WorkTaskDto>(StatusCodes.Status201Created).ProducesValidationProblem().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status403Forbidden);

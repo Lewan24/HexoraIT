@@ -1,15 +1,18 @@
+import { localTime } from '../lib/localTime'
+import TaskPhotos from './TaskPhotos'
+import { photoIds } from '../lib/photoIds'
 import { ArticleDialog } from './KnowledgeBase'
 import { contextItem } from './ui/contextItems'
 import ContextCommand, { ContextDelete } from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
-import { tr, useLocale } from '../i18n'
+import { tr, useLocale, locale } from '../i18n'
 import { useState } from 'react'
 import {
   Plus, X, Edit2, Trash2, Tag, AlertTriangle,
   CheckCircle2, Clock, Circle, Server, Loader2,
 } from 'lucide-react'
 import { useApp } from '../context/useApp'
-import type { Incident, IncidentSeverity, IncidentStatus } from '../api/types'
+import type { PhotoChange, Incident, IncidentSeverity, IncidentStatus } from '../api/types'
 import AssetPicker from './AssetPicker'
 import LinkedAsset from './LinkedAsset'
 import { useWorkspaceCreate, useWorkspaceRecord } from '../lib/workspaceHistory'
@@ -44,6 +47,8 @@ export function IncidentModal({ initial, assetId, onClose, onSave, onDelete }: {
   onDelete?: () => Promise<void>
 }) {
   useLocale()
+  const [photoChanges, setPhotos] = useState<PhotoChange[]>([])
+  const [preparing, setPreparing] = useState(false)
   const [assetIds, setAssetIds] = useState(initial?.assetIds ?? (assetId ? [assetId] : []))
   const [form, setForm] = useState({
     title: initial?.title ?? '',
@@ -52,8 +57,8 @@ export function IncidentModal({ initial, assetId, onClose, onSave, onDelete }: {
     description: initial?.description ?? '',
     resolution: initial?.resolution ?? '',
     affectedSystems: initial?.affectedSystems.join(', ') ?? '',
-    occurredAt: initial?.occurredAt?.slice(0, 16) ?? new Date().toISOString().slice(0, 16),
-    resolvedAt: initial?.resolvedAt?.slice(0, 16) ?? '',
+    occurredAt: localTime(initial?.occurredAt ? new Date(initial.occurredAt) : new Date()),
+    resolvedAt: initial?.resolvedAt ? localTime(new Date(initial.resolvedAt)) : '',
     tags: initial?.tags.join(', ') ?? '',
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -66,14 +71,18 @@ export function IncidentModal({ initial, assetId, onClose, onSave, onDelete }: {
     setErrors(e => ({ ...e, [k]: '' }))
   }
 
+  const toUtc = (value: string, original?: string | null) =>
+    original && localTime(new Date(original)) === value ? original : new Date(value).toISOString()
+
   const submit = async () => {
     const e: Record<string, string> = {}
     if (!form.title.trim()) e.title = tr("Required")
     setErrors(e)
-    if (Object.keys(e).length || submitting) return
+    if (Object.keys(e).length || submitting || preparing) return
     setSubmitting(true)
     try {
       await onSave({
+        photoIds: photoIds(initial?.photoIds, photoChanges), photoChanges,
         title: form.title.trim(),
         severity: form.severity as IncidentSeverity,
         status: form.status as IncidentStatus,
@@ -82,8 +91,8 @@ export function IncidentModal({ initial, assetId, onClose, onSave, onDelete }: {
         assetIds,
         affectedSystems: initial && form.affectedSystems === initial.affectedSystems.join(', ')
           ? initial.affectedSystems : form.affectedSystems.split(',').map(s => s.trim()).filter(Boolean),
-        occurredAt: form.occurredAt,
-        resolvedAt: form.resolvedAt || null,
+        occurredAt: toUtc(form.occurredAt, initial?.occurredAt),
+        resolvedAt: form.resolvedAt ? toUtc(form.resolvedAt, initial?.resolvedAt) : null,
         tags: form.tags.split(',').map(t => t.trim()).filter(Boolean),
       })
     } catch {
@@ -101,7 +110,7 @@ export function IncidentModal({ initial, assetId, onClose, onSave, onDelete }: {
     }
   }
 
-  const busy = submitting || deleting
+  const busy = submitting || deleting || preparing
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => !busy && onClose()}>
@@ -145,6 +154,8 @@ export function IncidentModal({ initial, assetId, onClose, onSave, onDelete }: {
             <textarea value={form.description} onChange={e => set('description', e.target.value)} rows={3}
               placeholder={tr("Describe the incident, impact, and initial observations…")} className={inp() + ' resize-none'} disabled={busy} />
           </div>
+          <TaskPhotos resource="incidents" taskId={initial?.id} ids={initial?.photoIds} changes={photoChanges}
+            disabled={busy} onBusy={setPreparing} onChange={setPhotos}/>
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Resolution")}</label>
             <textarea value={form.resolution} onChange={e => set('resolution', e.target.value)} rows={2}
@@ -181,7 +192,7 @@ export function IncidentModal({ initial, assetId, onClose, onSave, onDelete }: {
           ) : <div />}
           <div className="flex gap-2">
             <button onClick={() => !busy && onClose()} disabled={busy} className="px-4 py-1.5 rounded-lg bg-navy-700 hover:bg-navy-600 text-ink-secondary text-xs border border-edge-default transition-colors disabled:opacity-40">{tr("Cancel")}</button>
-            <button onClick={submit} disabled={busy} className="px-4 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-400 text-white text-xs font-medium transition-all active:scale-95 disabled:opacity-60 flex items-center gap-1.5"
+            <button onClick={submit} disabled={busy || !form.occurredAt} className="px-4 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-400 text-white text-xs font-medium transition-all active:scale-95 disabled:opacity-60 flex items-center gap-1.5"
               style={{ boxShadow: '0 1px 10px rgba(37,99,235,0.3)' }}>
               {submitting && <Loader2 size={11} className="animate-spin" />}
               {submitting ? tr("Saving…") : initial ? tr("Save Changes") : tr("Log Incident")}
@@ -233,6 +244,8 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
         </div>
 
         <div className="px-6 py-5 space-y-4 max-h-[70vh] overflow-y-auto">
+          {incident.createdByName && <p className="text-xs text-ink-secondary">{tr('Reported by')} · {incident.createdByName}</p>}
+          <TaskPhotos resource="incidents" taskId={incident.id} ids={incident.photoIds}/>
           {linked.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {linked.map(asset => <LinkedAsset key={asset.id} asset={asset} />)}
@@ -254,11 +267,11 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
           <div className="grid grid-cols-2 gap-4 text-xs">
             <div>
               <p className="text-[10px] text-ink-muted mb-0.5">{tr("Occurred")}</p>
-              <p className="font-mono text-ink-secondary">{incident.occurredAt || '—'}</p>
+              <p className="font-mono text-ink-secondary">{incident.occurredAt ? new Date(incident.occurredAt).toLocaleString(locale()) : '—'}</p>
             </div>
             <div>
               <p className="text-[10px] text-ink-muted mb-0.5">{tr("Resolved")}</p>
-              <p className="font-mono text-ink-secondary">{incident.resolvedAt || '—'}</p>
+              <p className="font-mono text-ink-secondary">{incident.resolvedAt ? new Date(incident.resolvedAt).toLocaleString(locale()) : '—'}</p>
             </div>
           </div>
 
@@ -423,6 +436,8 @@ export default function IncidentLog() {
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <p className="text-sm font-semibold text-ink-primary wrap-anywhere"><RecordIndex index={incident.sortIndex} />{incident.title}</p>
+                      {incident.createdByName && <span className="text-xs text-ink-muted">{tr('Reported by')} · {incident.createdByName} </span>}
+                      {!!incident.photoIds?.length && <span className="text-xs text-ink-link">{tr('Photos')} · {incident.photoIds.length}</span>}
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded-md border ${sc.cls}`}>{tr(sc.label)}</span>
                         <span className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded-md border ${stc.cls}`}>{stc.icon} {tr(stc.label)}</span>
@@ -440,7 +455,7 @@ export default function IncidentLog() {
                       </div>
                     )}
                     {incident.occurredAt && (
-                      <p className="text-[10px] font-mono text-ink-muted mt-1.5">{incident.occurredAt}</p>
+                      <p className="text-[10px] font-mono text-ink-muted mt-1.5">{new Date(incident.occurredAt).toLocaleString(locale())}</p>
                     )}
                   </div>
                 </div>

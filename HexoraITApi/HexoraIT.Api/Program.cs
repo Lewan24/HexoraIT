@@ -64,6 +64,7 @@ builder.Services.AddScoped<IContactService, ContactService>();
 builder.Services.AddScoped<IGroupService, GroupService>();
 builder.Services.AddScoped<IIncidentService, IncidentService>();
 builder.Services.AddScoped<InventoryService>();
+builder.Services.AddScoped<StocktakeService>();
 builder.Services.AddScoped<IKnowledgeService, KnowledgeService>();
 builder.Services.AddScoped<ILicenseService, LicenseService>();
 builder.Services.AddScoped<IPlanService, PlanService>();
@@ -96,7 +97,10 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IEmailSettingsService, EmailSettingsService>();
 builder.Services.AddHostedService<ExpiryNotificationService>();
 builder.Services.AddScoped<SecurityAuditLogger>();
+builder.Services.AddSingleton<IpAccess>();
 builder.Services.AddHostedService<AuditRetentionService>();
+builder.Services.AddSingleton<SecurityAlerts>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SecurityAlerts>());
 builder.Services.AddScoped<ISecurityAuditLogger>(sp => sp.GetRequiredService<SecurityAuditLogger>());
 builder.Services.AddScoped<ICurrentUserIdProvider, HttpCurrentUserIdProvider>();
 builder.Services.AddScoped<ICurrentUserContext, DbCurrentUserContext>();
@@ -298,6 +302,7 @@ app.Use(async (context, next) =>
 });
 app.UseForwardedHeaders();
 app.Use(AuditCapture.InvokeAsync);
+app.Use(app.Services.GetRequiredService<IpAccess>().InvokeAsync);
 app.Use(AuditJournalCapture.InvokeAsync);
 
 using (var scope = app.Services.CreateScope())

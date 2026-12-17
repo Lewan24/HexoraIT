@@ -7,6 +7,16 @@ public static class InventoryEndpoints
 {
     public static void MapInventoryEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        var counts = endpoints.MapGroup("/api/stocktakes").WithTags("Inventory").RequireAuthorization();
+        counts.MapGet("", async (Guid organizationId, StocktakeService service, CancellationToken token) =>
+            (await service.ListAsync(organizationId, token)).ToHttpResult()).Produces<List<CountHeader>>().Produces(403);
+        counts.MapGet("/{id:guid}", async (Guid organizationId, Guid id, StocktakeService service, CancellationToken token) =>
+            (await service.GetAsync(organizationId, id, token)).ToHttpResult()).Produces<CountSheet>().Produces(403).Produces(404);
+        counts.MapPost("", async (Guid organizationId, StartCount input, StocktakeService service, CancellationToken token) =>
+            (await service.StartAsync(organizationId, input, token)).ToHttpResult()).Produces<CountSheet>().Produces(400).Produces(403).Produces(409);
+        counts.MapPatch("/{id:guid}", async (Guid organizationId, Guid id, CountAction input, StocktakeService service, CancellationToken token) =>
+            (await service.ChangeAsync(organizationId, id, input, token)).ToHttpResult()).Produces<CountSheet>().Produces(400).Produces(403).Produces(404).Produces(409);
+
         var group = endpoints.MapGroup("/api/inventory").WithTags("Inventory").RequireAuthorization();
         group.MapGet("", async (Guid organizationId, [AsParameters] PaginationParameters pagination, InventoryService service,
             HttpResponse response, CancellationToken token) =>

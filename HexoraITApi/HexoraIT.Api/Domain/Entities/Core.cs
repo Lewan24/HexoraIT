@@ -5,8 +5,16 @@ public enum AssetCriticality { Unspecified, Low, Medium, High, Critical }
 public class Asset : BaseEntity
 {
     public string Name { get; set; } = "";
+    public bool ManagedSwitch { get; set; }
+    public int HardwareVersion { get; set; }
+    public List<DevicePort> Ports { get; set; } = [];
+    public List<RackPanel> Panels { get; set; } = [];
+    public int? RackUnits { get; set; }
     public AssetType Type { get; set; }
     public AssetStatus Status { get; set; }
+    public List<InventoryField> Specifications { get; set; } = [];
+    public Guid? LocationId { get; set; }
+    public string? OriginalLocation { get; set; }
     public string Location { get; set; } = "";
     public string Owner { get; set; } = "";
     public string TechnicalOwner { get; set; } = "";
@@ -104,6 +112,9 @@ public class Contact : BaseEntity
 
 public class Contract : BaseEntity
 {
+    public ExternalService? Service { get; set; }
+    public List<ServiceRenewal> Renewals { get; set; } = [];
+    public int ServiceVersion { get; set; }
     public string Name { get; set; } = "";
     public string Vendor { get; set; } = "";
     public ContractCategory Category { get; set; }
@@ -142,8 +153,20 @@ public interface IAssetLinks
     List<Guid> AssetIds { get; set; }
 }
 
+public sealed class IncidentPhoto
+{
+    public Guid IncidentId { get; set; }
+    public Guid Id { get; set; }
+    public byte[] Content { get; set; } = [];
+}
+
 public class Incident : BaseEntity, IAssetLinks
 {
+    public Guid? CreatedByUserId { get; set; }
+    public string? CreatedByName { get; set; }
+    public DateTime? CreatedAt { get; set; }
+    public bool ClientEditLocked { get; set; }
+    public List<Guid> PhotoIds { get; set; } = [];
     public string Title { get; set; } = "";
     public IncidentSeverity Severity { get; set; }
     public IncidentStatus Status { get; set; }
@@ -176,8 +199,17 @@ public class KnowledgeArticle : BaseEntity, IAssetLinks
     public bool Starred { get; set; }
 }
 
+public sealed class TaskPhoto
+{
+    public Guid TaskId { get; set; }
+    public Guid Id { get; set; }
+    public byte[] Content { get; set; } = [];
+}
+
 public class WorkTask : BaseEntity, IAssetLinks
 {
+    public List<Guid> PhotoIds { get; set; } = [];
+    public bool ClientEditLocked { get; set; }
     public List<Guid> AssetIds { get; set; } = [];
     public Guid? CreatedByUserId { get; set; }
     public string? CreatedByName { get; set; }

@@ -6,7 +6,7 @@ import {
 import type { AssetType } from '../api/types'
 
 const icons: Record<AssetType, LucideIcon> = {
-  Server, Workstation: Monitor, Network: Router, Storage: HardDrive, AP: Wifi, Printer,
+  Rack: Server, PatchPanel: Network, NetworkOutlet: Network, Server, Workstation: Monitor, Network: Router, Storage: HardDrive, AP: Wifi, Printer,
   Phone, Camera, Recorder: Video, VirtualMachine: Layers, Laptop, CashRegister: Receipt,
   PaymentTerminal: CreditCard, BarcodeScanner: ScanBarcode, Tablet, Monitor: Tv,
   Switch: Network, Router, Firewall: Shield, UPS: BatteryCharging,

@@ -28,8 +28,9 @@ To, co widzisz i możesz zmieniać, zależy od uprawnień w wybranej organizacji
 3. Sprawdź nazwę aktualnej organizacji w lewym panelu. Kliknij ją, aby wybrać inną dostępną organizację.
 4. Wybierz zakładkę z menu po lewej stronie. Na małym ekranie rozwiń menu przyciskiem w nagłówku.
 5. Skorzystaj z wyszukiwarki w górnym pasku, aby znaleźć dostępne dane. Wpisz co najmniej dwa znaki.
-6. Otwórz **Menu ustawień** ikoną zębatki w górnym pasku. Znajdziesz tam **Ustawienia**, a zależnie od roli również **Dostosuj organizację**, **Dokumentację PDF organizacji** i **Panel administratora**.
-7. **Instrukcję obsługi** otworzysz ikoną książki w górnym pasku. Na małym ekranie jest w bocznym menu.
+6. Na dole menu znajdziesz **Ustawienia** i, jeśli masz odpowiednią rolę, **Panel administratora**. Przycisk **Ustawienia organizacji** na górnym pasku otwiera dostosowanie organizacji i dokumentację PDF.
+7. **Instrukcję obsługi** otworzysz przyciskiem na górnym pasku.
+8. W **Ulubionych** domyślnie znajdziesz dostępne dla Ciebie opcje z listy **Zadania, Operacje i zmiany IT, Zasoby, Hasła, Pliki**. Kliknij gwiazdkę obok pozycji, aby dodać lub usunąć skrót. Przycisk **Zarządzaj ulubionymi** pozwala je wyłączyć, ponownie włączyć albo przywrócić domyślną kolejność. Wybór jest zapisywany dla konta w tej przeglądarce.
 
 W **Ustawienia → Wygląd** zmienisz język i motyw. W **Ustawienia → Profil** możesz zmienić swoją nazwę, a w **Ustawienia → Bezpieczeństwo** — hasło, podając obecne i nowe hasło. Nowe hasło musi mieć co najmniej 15 znaków. Przycisk wylogowania znajduje się przy danych użytkownika i w górnym pasku.
 
@@ -47,7 +48,7 @@ W **Ustawienia → Wygląd** zmienisz język i motyw. W **Ustawienia → Profil*
 | Zadania | Lista prac do wykonania, ich priorytety i postęp. |
 | Plany | Planowane zmiany i rozwój infrastruktury. |
 | Incydenty | Dokumentowanie awarii i problemów. |
-| Umowy | Informacje o umowach i związanych z nimi dokumentach. |
+| Umowy i usługi | Umowy, załączniki, domeny, certyfikaty, hosting, abonamenty i historia odnowień. |
 | Gwarancja | Ewidencja gwarancji sprzętu. |
 | Grupy | Dokumentowanie grup infrastruktury, np. grup AD; role dostępu do HexoraIT ustawia się osobno. |
 | Projekty sieci | Biblioteka plików JSON organizacji z odnośnikiem do Network Architect. Pobierz plik i zaimportuj go w edytorze. Po eksporcie dodaj nowy plik lub podmień zawartość istniejącego. |
@@ -88,6 +89,8 @@ Pole **Właściciel** zachowuje dotychczasowy opis osoby odpowiedzialnej za sprz
 
 Wybierz **Powiązane elementy → Dodaj zadanie**. W formularzu możesz przypisać projekt i zaznaczyć kolejne urządzenia. Po zapisaniu zadanie znajdziesz na karcie każdego z nich. Kliknij kafelek zadania, aby otworzyć podgląd i przejść do powiązanych zasobów.
 
+W formularzu zadania wybierz **Dodaj zdjęcia**. Do jednego zadania można dołączyć maksymalnie 5 zdjęć JPEG, PNG lub WebP po 10 MB przed kompresją. Aplikacja zmniejszy duże zdjęcia i zapisze je jako JPEG. Kliknij miniaturę, aby otworzyć podgląd. Usunięcie załącznika zatwierdzisz, zapisując zmiany. W zgłoszeniach klienta zdjęcia dodane przez opiekuna widzi także autor zgłoszenia.
+
 Zmiana statusu na zakończony zachowuje przypisania. Przed usunięciem urządzenia z ewidencji odznacz je w zadaniach i incydentach, również zakończonych.
 
 **Jak zarejestrować awarię urządzenia**
@@ -95,6 +98,30 @@ Zmiana statusu na zakończony zachowuje przypisania. Przed usunięciem urządzen
 W karcie urządzenia otwórz **Powiązane elementy** i wybierz **Zarejestruj incydent**. Urządzenie jest już zaznaczone. W polu **Powiązane zasoby** możesz wyszukać kolejne urządzenia po nazwie, adresie IP lub lokalizacji. Przy podobnych nazwach sprawdź adres IP. Systemy spoza ewidencji wpisz w polu **Dotknięte systemy**.
 
 Po zapisie kliknij kafelek incydentu, aby otworzyć szczegóły. Zmiana nazwy urządzenia nie zrywa powiązania. Jeśli chcesz usunąć urządzenie z ewidencji, odznacz je wcześniej w powiązanych incydentach i zapisz zmiany. Jeżeli nie widzisz wszystkich tych wpisów, poproś opiekuna organizacji o sprawdzenie powiązań.
+
+### Lokalizacje i przenoszenie urządzeń
+
+1. W **Zasobach** wybierz **Lokalizacje**. W oknie wybierz **Wszystkie lokalizacje → Dodaj lokalizację**. Po zapisaniu budynku wybierz **Dodaj miejsce podrzędne**, aby utworzyć pokój. Możesz użyć od jednego do pięciu poziomów.
+2. Wyszukaj miejsce albo rozwiń gałąź drzewa. Licznik przy budynku obejmuje także dostępny sprzęt z jego pomieszczeń. Kliknij **Pokaż zasoby**. Aby usunąć filtr, kliknij jego nazwę z krzyżykiem.
+3. Przy tworzeniu i edycji urządzenia wybierz miejsce z listy albo pozostaw **Bez lokalizacji**. Dotychczasowy opis tekstowy pozostanie przy zapisie innych zmian. Po przypisaniu lub wyczyszczeniu pola pierwotny opis pozostaje w danych archiwalnych.
+4. Aby zbiorczo przypisać sprzęt, wybierz **Lokalizacje → Dotychczasowe opisy** lub **Nieprzypisane**. Zaznacz do 200 urządzeń i kliknij **Przenieś do lokalizacji**. Wybierz cel lub **Bez lokalizacji**, sprawdź podgląd i potwierdź. Potrzebujesz prawa zapisu każdego urządzenia.
+5. Przeniesienie oznacza powiązane instrukcje do przeglądu. Sama zmiana nazwy miejsca aktualizuje ścieżki bez takiego oznaczenia. Usunąć można tylko puste miejsce bez podlokalizacji.
+
+### Parametry i zdjęcia sprzętu
+
+W formularzu zasobu wybierz typ urządzenia. W sekcji **Parametry techniczne** skorzystaj z podpowiedzi, np. **Procesor** i **RAM** dla laptopa, lub dodaj własne pole. Możesz zapisać do 40 par nazw i wartości. Zmiana typu nie usuwa wpisanych parametrów. Numer i wartość jednostkowa pochodzą z księgi inwentarzowej.
+
+W module **Pliki** powiąż zdjęcie z urządzeniem. Na karcie pojawią się miniatury maksymalnie trzech dostępnych zdjęć JPEG, PNG lub WebP do 8 MiB każde. Kliknij miniaturę, aby otworzyć podgląd. Pozostałe załączniki znajdziesz na karcie w zakładce plików.
+
+### Etykiety QR i spis z natury
+
+1. Otwórz HexoraIT pod adresem HTTPS dostępnym także z telefonu. Na karcie sprzętu wybierz ikonę **Etykieta QR PDF**. W **Zasobach** możesz też zaznaczyć do 200 urządzeń i pobrać **Etykiety QR PDF**. Jedna etykieta ma 64 × 32 mm. Przy większym wyborze na stronie A4 mieszczą się 24 etykiety, po trzy w rzędzie. Drukuj w skali 100%. Przed drukiem całej serii sprawdź jedną etykietę telefonem.
+2. Kod otwiera kartę przez identyfikator urządzenia w danej organizacji. Dostęp wymaga zalogowania i uprawnień. Obok kodu jest nazwa, dostępny numer księgi i skrócony identyfikator. Zmiana adresu aplikacji lub import do nowej organizacji może wymagać ponownego wydruku.
+3. W **Zasobach** zaznacz urządzenia lub zastosuj filtr lokalizacji. Bez zaznaczenia spis obejmuje wszystkie wyniki filtrów ze wszystkich stron. Wybierz **Spis z natury → Rozpocznij spis**. Limit wynosi 2000 urządzeń fizycznych. Maszyny wirtualne są pomijane.
+4. Na telefonie zaloguj się na to samo konto i otwórz **Spis z natury** w tej samej organizacji. Wybierz **Miejsce sprawdzenia**, jeśli chcesz wykrywać różnice lokalizacji. Domyślne ustawienie potwierdza tylko obecność. Kliknij **Skanuj kod QR** i zezwól na dostęp do aparatu. Obraz jest przetwarzany na urządzeniu. Po odczycie aparat się wyłącza. Kolejny skan tego samego sprzętu nie zwiększa wyniku.
+5. Bez aparatu wyszukaj sprzęt po nazwie, numerze księgi, numerze seryjnym lub ID. Sprzęt spoza listy można dodać jako dodatkowy. Przy pomyłce kliknij **Cofnij** i potwierdź ponownie. Zamknięcie okna pozostawia spis do wznowienia.
+6. Wybierz **Sprawdź wyniki**. Kliknij licznik, aby zobaczyć daną grupę. Po sprawdzeniu wybierz **Zamknij spis → Pobierz CSV**. Zamkniętego spisu nie można edytować. Aby skorygować przypisanie, wybierz **Skoryguj lokalizację** i potwierdź zmianę. Raport zachowuje poprzedni stan.
+7. Zamknięte raporty należą do konta i organizacji. Widoczne są tylko wiersze zasobów nadal dostępnych dla użytkownika. Pobierz CSV przed usuwaniem sprzętu lub przenoszeniem danych do innej organizacji. Archiwum organizacji nie obejmuje prywatnych spisów. W demo dane pozostają w tej samej przeglądarce.
 
 ### Księga inwentarzowa i status urządzenia
 
@@ -188,17 +215,16 @@ W **Hasła** otwórz kafelek. W szczegółach przy loginie i haśle znajdują si
 
 ### Osobna ścieżka dla klienta
 
-Konto **Klient** jest przypisane do jednej organizacji. Po zalogowaniu otwiera **Zgłoś problem** i ma dostęp do osobistych ustawień konta. Dodatkowe moduły dokumentacji pojawią się po udostępnieniu ich przez opiekuna.
+Konto **Klient** jest przypisane do jednej organizacji. Po zalogowaniu otwiera **Moje zgłoszenia** i ma dostęp do osobistych ustawień konta. Dodatkowe moduły dokumentacji pojawią się po udostępnieniu ich przez opiekuna.
 
-Aby zgłosić problem:
+1. Wybierz **Zgłoś zadanie**, jeśli potrzebujesz pomocy lub planujesz zmianę. Przy awarii, przerwie w działaniu lub zagrożeniu bezpieczeństwa wybierz **Zgłoś incydent**.
+2. Wpisz tytuł i opisz, co się stało. Przyciskiem **Dodaj zdjęcia** możesz dołączyć do 5 zdjęć JPEG, PNG lub WebP po 10 MB. Kliknij miniaturę, aby sprawdzić zdjęcie.
+3. Dla zadania wybierz priorytet. Dla incydentu określ wagę i czas wystąpienia. Możesz wymienić dotknięte systemy, oddzielając ich nazwy przecinkami.
+4. Kliknij **Wyślij zgłoszenie**. W zakładkach **Zadania** i **Incydenty** możesz filtrować swoje zgłoszenia według statusu. Kliknij tytuł, aby zobaczyć szczegóły.
 
-1. Otwórz **Zgłoś problem**.
-2. Wpisz tytuł, np. `Brak wydruku w księgowości`.
-3. Opisz problem, urządzenie i okoliczności wystąpienia.
-4. Wybierz priorytet i kliknij **Wyślij zgłoszenie**.
-5. Poczekaj na komunikat potwierdzający wysłanie.
+Przycisk **Edytuj zgłoszenie** jest dostępny do pierwszej edycji przez zespół, przypisania zadania lub rozpoczęcia pracy. Cofnięcie statusu nie przywraca edycji. Nadal możesz śledzić własne zgłoszenia i oglądać zdjęcia.
 
-Zgłoszenie trafia do **Zadań** organizacji jako nowe zadanie do wykonania, początkowo bez przypisanej osoby. Klient nie zarządza zadaniami; opiekun może udostępnić mu ich odczyt. Formularz zgłoszenia jest dostępny także bez dostępu do modułu Zadania.
+Jeśli otrzymasz dodatkowy dostęp, przyciski **Udostępnione zadania** i **Udostępnione incydenty** otworzą odpowiednie moduły w trybie odczytu. Jeśli opiekun udostępnił wizytówkę, znajdziesz ją nad listą.
 
 ## 2. Administrator systemu — zarządzanie kontami
 
@@ -241,6 +267,18 @@ Przy następnym logowaniu użytkownik używa nowego hasła. Jest to ustawienie h
 Przy użytkowniku kliknij **Zablokuj**. Konto otrzyma oznaczenie blokady. Aby przywrócić możliwość korzystania z konta, kliknij **Odblokuj**. Nie możesz zablokować własnego konta.
 
 Blokada dotyczy konta w całym systemie. Jeżeli chodzi tylko o odebranie dostępu do jednej organizacji, usuń członkostwo w tej organizacji. Panel administratora nie udostępnia przycisku usuwania konta.
+
+### Jak odnowić domenę lub certyfikat?
+
+1. W **Umowy i usługi** wybierz **Dodaj usługę**. Podaj dostawcę, koszt, okres rozliczeniowy i datę wygaśnięcia. Dla domeny uzupełnij rejestratora i DNS, a dla certyfikatu wystawcę, domeny i miejsca instalacji.
+2. Jeśli masz termin wypowiedzenia lub wcześniejszą datę odnowienia, wpisz je osobno. Możesz powiązać sprzęt, instrukcję, licencję i wpis sejfu. Hasło pozostaje w sejfie.
+3. Kliknij termin na pulpicie. Po potwierdzeniu wyniku u dostawcy wybierz **Zarejestruj odnowienie**, wpisz nową datę i cenę, sprawdź kolejne terminy i wybierz **Potwierdź odnowienie**. Dotyczy to również automatycznych odnowień. W historii sprawdzisz poprzednią datę i koszt.
+
+### Jak przygotować dokumentację organizacji?
+
+Właściciel lub administrator otwiera **Dokumentację PDF organizacji** w menu ustawień. Wybierz sekcje i w razie potrzeby konkretne pozycje. Umowy i usługi mają osobne listy. Do sprzętu możesz dołączyć lokalizacje, księgę i własne zamknięte spisy. Jeden spis może zajmować wiele wierszy w raporcie.
+
+Sprawdź zakres przed pobraniem. Kwoty, notatki oraz jawne hasła i klucze licencji są domyślnie wyłączone. Eksport sekretów wymaga dodatkowego potwierdzenia. Przekazuj taki plik wyłącznie uprawnionym odbiorcom.
 
 ## 3. Opiekun organizacji — organizacje, osoby i uprawnienia
 
@@ -348,7 +386,9 @@ Adres e-mail nie może już należeć do istniejącego konta. Formularz tworzy n
 3. Zaznacz odczyt/zapis wybranych modułów albo dodaj reguły pojedynczych elementów — tak jak przy roli własnej.
 4. Kliknij **Zapisz rolę**. Tak podpisany przycisk zapisuje tutaj indywidualne uprawnienia wskazanego klienta.
 
-Domyślnie klient nie ma dostępu do dokumentacji. Jego uprawnienia ustawia się indywidualnie, bez przypisywania zwykłej roli własnej. **Zgłoś problem** i osobiste ustawienia są dostępne niezależnie od tych uprawnień. Klient nie otrzyma pulpitu ani ustawień organizacji, a do zadań można nadać wyłącznie odczyt.
+Przy tworzeniu konta zaznacz **Pokaż wizytówkę w panelu klienta**. Wybierz opiekuna z organizacji i wpisz firmę lub zespół wsparcia oraz telefon. Sprawdź podpowiedziany adres e-mail i opcjonalnie dodaj logo. Później w **Klientach** kliknij **Wizytówka** przy odpowiednim koncie, aby zmienić kontakt lub wyłączyć jego wyświetlanie.
+
+Domyślnie klient nie ma dostępu do dokumentacji. Jego uprawnienia ustawia się indywidualnie, bez przypisywania zwykłej roli własnej. **Moje zgłoszenia** i osobiste ustawienia są dostępne niezależnie od tych uprawnień. Klient nie otrzyma pulpitu ani ustawień organizacji, a do zadań i incydentów można nadać wyłącznie odczyt całego modułu lub wybranych wpisów.
 
 **Przykład:** aby klient czytał instrukcję drukowania, pozostaw odczyt całej bazy wiedzy wyłączony, dodaj indywidualną regułę dla tej instrukcji, włącz w niej odczyt i zapisz.
 
@@ -368,7 +408,7 @@ Domyślnie klient nie ma dostępu do dokumentacji. Jego uprawnienia ustawia się
 4. Dodaj pracowników po adresach e-mail i przypisz role.
 5. Dodaj urządzenia i pierwsze instrukcje.
 6. Utwórz konto klienta dla przedstawiciela firmy.
-7. Udostępnij mu potrzebne dane i przekaż instrukcję korzystania z **Zgłoś problem**.
+7. Udostępnij mu potrzebne dane i pokaż, jak działa strona **Moje zgłoszenia**.
 
 ## 4. Operacje i zmiany IT
 

@@ -9,6 +9,7 @@ import { tr } from '../i18n'
 import AssetPicker from './AssetPicker'
 
 const labels = {
+  rackMount: ['Mounted device', 'Mounted in'],
   runsOn: ['Runs on', 'Hosts'],
   dependsOn: ['Depends on', 'Required by'],
   connectsThrough: ['Connects through', 'Provides connectivity for'],
@@ -78,7 +79,7 @@ export default function AssetRelations({ asset, navigate }: { asset: Asset; navi
         <span>{tr('Relation type')}</span>
         <select className="block min-h-11 w-full rounded-lg border border-edge-default bg-navy-700 px-3 text-ink-primary"
           value={kind} disabled={busy} onChange={event => { setKind(event.target.value as RelationKind); setSelection([]) }}>
-          {Object.entries(labels).map(([key, pair]) => <option key={key} value={key}>{tr(pair[0])}</option>)}
+          {Object.entries(labels).filter(([key]) => key !== 'rackMount').map(([key, pair]) => <option key={key} value={key}>{tr(pair[0])}</option>)}
         </select>
       </label>
       {options.length ? <AssetPicker single options={options} assetIds={selection} setAssetIds={setSelection} busy={busy} />
@@ -97,7 +98,7 @@ export default function AssetRelations({ asset, navigate }: { asset: Asset; navi
           <span className="block text-sm font-medium text-ink-primary">{device.name}</span>
           <span className="block text-xs text-ink-muted">{[device.ip, device.location].filter(Boolean).join(' · ')}</span>
         </button>
-        {canWrite('assets', link.sourceId) && <button className="mr-1 rounded-lg p-3 text-ink-muted hover:text-red-400" disabled={busy}
+        {link.kind !== 'rackMount' && canWrite('assets', link.sourceId) && <button className="mr-1 rounded-lg p-3 text-ink-muted hover:text-red-400" disabled={busy}
           aria-label={tr('Remove link to {{name}}', { name: device.name })} title={tr('Remove link')} onClick={() => remove(link)}><Unlink size={16} /></button>}
       </li>)}
     </ul>

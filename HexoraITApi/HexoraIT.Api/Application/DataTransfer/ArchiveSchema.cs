@@ -34,16 +34,18 @@ public static class ArchiveSchema
 
     public static readonly ArchiveEntity[] Entities =
     [
-        Entity<Asset>("assets", "SortIndex Name Type Status Location Owner Ip UpdatedAt Starred Tags Notes Serial TechnicalOwner Criticality"),
+        Entity<AssetLocation>("asset-locations", "Name ParentId"),
+        Entity<Asset>("assets", "SortIndex Name Type Status Location LocationId OriginalLocation RackUnits ManagedSwitch HardwareVersion Ports Panels Specifications Owner Ip UpdatedAt Starred Tags Notes Serial TechnicalOwner Criticality"),
         Entity<InventoryEntry>("inventory", "SortIndex Name Number ReceivedOn UnitValue Quantity Fields AssetIds Revisions Version"),
-        Entity<AssetRelation>("asset-relations", "SourceId TargetId Kind"),
+        Entity<AssetCable>("asset-cables", "SourceId TargetId Label SourcePort TargetPort Medium Vlan ProjectId"),
+        Entity<AssetRelation>("asset-relations", "SourceId TargetId Kind FirstUnit Height Face"),
         Entity<Subnet>("networks", "SortIndex Name Cidr Vlan Type Gateway Dns Description DhcpStart DhcpEnd"),
         Entity<IPEntry>("ip-entries", "SortIndex SubnetId Ip Label Status AssetId PlainText Notes IsAutoManaged"),
         Entity<PasswordEntry>("passwords", "SortIndex Name Username Category Tags UpdatedAt Strength Starred Notes FolderId"),
         Entity<PasswordFolder>("password-folders", "Name ParentId"),
         Entity<License>("licenses", "SortIndex Name Vendor Category Type Seats SeatsUsed PurchaseDate ExpiryDate Cost Currency LicenseKey Notes Starred Status"),
         Entity<Contact>("contacts", "SortIndex Name Company Role Phone Email Description Tags Starred"),
-        Entity<Contract>("contracts", "SortIndex Name Vendor Category StartDate EndDate Value Currency AutoRenew Notes Starred Status DocumentName DocumentMimeType DocumentSize"),
+        Entity<Contract>("contracts", "SortIndex Name Vendor Category StartDate EndDate Value Currency AutoRenew Notes Starred Status Service Renewals ServiceVersion DocumentName DocumentMimeType DocumentSize"),
         Entity<KnowledgeArticle>("knowledge", "SortIndex Title Category Content Tags UpdatedAt Starred AssetIds Owner State ReviewDays NextReview VerifiedAt RequiresReview Version Steps"),
         Entity<KnowledgeRecord>("knowledge-records", "ArticleId Version Kind Actor At Reason Snapshot Confirmations CompletedSteps"),
         Entity<Project>("projects", "SortIndex Name Description Color CreatedAt"),

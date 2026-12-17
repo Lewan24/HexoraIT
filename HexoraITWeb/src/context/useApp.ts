@@ -38,6 +38,8 @@ export interface AppContextValue {
   toasts: Toast[]; dismissToast: (id: string) => void; toast: (message: string, type?: Toast['type']) => void
 
   addAsset: (a: Omit<Asset, 'id' | 'updatedAt'>) => Promise<void>
+  reloadAssets: () => Promise<void>
+  moveAssets: (ids: string[], target: string | null) => Promise<void>
   updateAsset: (a: Asset) => Promise<void>
   deleteAsset: (id: string) => Promise<void>
   toggleStarAsset: (id: string) => Promise<void>
@@ -71,7 +73,7 @@ export interface AppContextValue {
 
   addContract: (c: Omit<Contract, 'id' | 'status'>) => Promise<Contract>
   uploadContractDocument: (id: string, file: File) => Promise<Contract>
-  updateContract: (c: Contract) => Promise<void>
+  updateContract: (c: Contract) => Promise<Contract>
   deleteContract: (id: string) => Promise<void>
   toggleStarContract: (id: string) => Promise<void>
 

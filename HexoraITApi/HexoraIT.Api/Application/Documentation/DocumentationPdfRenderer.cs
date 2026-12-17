@@ -91,7 +91,17 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
             var row = cover.AddParagraph(); row.AddFormattedText(T(label) + ": ", TextFormat.Bold); row.AddText(Clean(value));
         }
         if (snapshot.Description.Length > 0) AddContent(cover, snapshot.Description);
-        if (snapshot.Options.IncludeSecrets) cover.AddParagraph(T("Sensitive data: this report includes passwords or license keys."), "Muted");
+        var scope = cover.AddParagraph($"{(pl ? "Liczba sekcji" : "Sections")}: {snapshot.Sections.Count}    ·    {(pl ? "Liczba pozycji" : "Entries")}: {snapshot.Sections.Sum(s => s.Records.Count)}");
+        scope.Format.SpaceBefore = Unit.FromPoint(18);
+        scope.Format.Font.Bold = true;
+        if (snapshot.Options.IncludeSecrets)
+        {
+            var warning = cover.AddParagraph(T("Sensitive data: this report includes passwords or license keys."));
+            warning.Format.SpaceBefore = Unit.FromPoint(16);
+            warning.Format.Font.Bold = true;
+            warning.Format.Font.Color = Color.FromRgb(153, 55, 16);
+            warning.Format.Shading.Color = Color.FromRgb(255, 242, 222);
+        }
         if (snapshot.Sections.Any(section => section.Key == "private-notes")) cover.AddParagraph(T("Personal notes: only notes belonging to the report author are included."), "Muted");
         var contents = Page(document, snapshot);
         contents.AddParagraph(T("Contents"), StyleNames.Heading1).Format.SpaceBefore = Unit.Zero;
@@ -111,41 +121,16 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
             var source = snapshot.Sections[i];
             var heading = section.AddParagraph($"{i + 1:00}  {T(source.Key)}", StyleNames.Heading1);
             heading.AddBookmark($"section-{i}");
-            if (i == 0) heading.Format.SpaceBefore = Unit.Zero;
+            if (i > 0 && source.Key == "knowledge" && source.Records.Any(r => r.Texts.Count > 0))
+                heading.Format.PageBreakBefore = true;
+            if (i == 0 || heading.Format.PageBreakBefore) heading.Format.SpaceBefore = Unit.Zero;
             if (source.Key is "files" or "networks")
             {
                 var description = section.AddParagraph(DocumentationLabels.SectionDescription(source.Key, pl), "Muted");
                 description.Format.KeepWithNext = true;
             }
             if (source.Records.Count == 0) section.AddParagraph(T("No records in the selected scope."));
-            for (var recordIndex = 0; recordIndex < source.Records.Count; recordIndex++)
-            {
-                var record = source.Records[recordIndex];
-                var columns = InventoryColumns.GetValueOrDefault(source.Key);
-                var last = recordIndex;
-                while (columns is not null && last < source.Records.Count && FitsInventory(source.Records[last], columns)) last++;
-                if (last - recordIndex >= 2)
-                {
-                    AddInventory(section, source.Records.GetRange(recordIndex, last - recordIndex), columns!, pl);
-                    recordIndex = last - 1;
-                }
-                else if (FitsCompactCard(record))
-                {
-                    var cards = CardTable(section);
-                    var row = cards.AddRow();
-                    AddCompactCard(row[0], record, pl);
-                    if (recordIndex + 1 < source.Records.Count && FitsCompactCard(source.Records[recordIndex + 1]) &&
-                        (columns is null || !FitsInventory(source.Records[recordIndex + 1], columns)))
-                    {
-                        recordIndex++;
-                        AddCompactCard(row[2], source.Records[recordIndex], pl);
-                    }
-                }
-                else AddExpandedRecord(section, record, pl);
-                var gap = section.AddParagraph();
-                gap.Format.Font.Size = 1;
-                gap.Format.SpaceAfter = Unit.FromPoint(10);
-            }
+            AddRecords(section, source, pl);
         }
         return document;
     }
@@ -153,75 +138,92 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
     private static readonly Color CardBackground = Color.FromRgb(245, 247, 252);
     private static readonly Color CardBorder = Color.FromRgb(217, 225, 238);
 
-    // Table rows cannot split across pages. Only bounded, short records use paired cards.
-    private static bool FitsCompactCard(DocumentationRecord record) =>
-        record.Addresses is null && record.Title.Length <= 90 && record.Fields.Count <= 7 &&
-        record.Title.Length + record.Fields.Sum(field => field.Label.Length + field.Value.Length) +
-        record.Texts.Sum(text => text.Label.Length + text.Content.Length) <= 480 &&
-        record.Fields.All(field => !field.Value.Contains('\n') && field.Value.Length <= 110) &&
-        record.Texts.All(text => text.Content.Length <= 120 && !text.Content.Contains('\n'));
+    // MigraDoc cannot split a row. Long notes and procedures use flowing paragraphs instead.
+    private static bool FitsRow(DocumentationRecord record) =>
+        record.Addresses is null && record.Fields.Count <= 16 && record.Title.Length <= 200 &&
+        record.Title.Length + record.Fields.Sum(f => f.Label.Length + f.Value.Length) +
+            record.Texts.Sum(t => t.Label.Length + t.Content.Length) <= 570 &&
+        record.Fields.All(f => !f.Value.Contains('\n') && f.Value.Length <= 200) &&
+        record.Texts.All(t => t.Label == "Notes" && !t.Content.Contains('\n') && t.Content.Length <= 120);
 
-    private static Table CardTable(Section section)
+    private static void AddRecords(Section section, DocumentationSection source, bool pl)
     {
-        var table = section.AddTable();
-        table.Format.KeepWithNext = false;
-        table.Format.KeepTogether = false;
-        table.LeftPadding = Unit.FromPoint(12);
-        table.RightPadding = Unit.FromPoint(12);
-        table.TopPadding = Unit.FromPoint(10);
-        table.BottomPadding = Unit.FromPoint(10);
-        table.AddColumn(Unit.FromCentimeter(8));
-        var gutter = table.AddColumn(Unit.FromCentimeter(0.6));
-        gutter.LeftPadding = gutter.RightPadding = Unit.Zero;
-        table.AddColumn(Unit.FromCentimeter(8));
-        return table;
-    }
-
-    private static void Decorate(Cell cell)
-    {
-        cell.Shading.Color = CardBackground;
-        cell.Borders.Color = CardBorder;
-        cell.Borders.Width = Unit.FromPoint(0.6);
-        cell.VerticalAlignment = VerticalAlignment.Top;
-    }
-
-    private static readonly Dictionary<string, (string Label, double Weight)[]> InventoryColumns = new()
-    {
-        ["assets"] = [("Name", 3.5), ("Type", 3), ("IP address", 2.8), ("Location", 2.9), ("Owner", 3.2), ("Technical owner", 3.2), ("Criticality", 2.6), ("Serial number", 2.6)],
-        ["contacts"] = [("Name", 2.5), ("Company", 2.5), ("Role", 2.8), ("Phone", 2.6), ("Email", 4.6)],
-        ["licenses"] = [("Name", 4), ("Vendor", 3), ("License model", 3), ("Seats used / total", 2.5), ("Expiry date", 2.5)],
-        ["files"] = [("Name", 7), ("Folder", 5)],
-        ["contracts"] = [("Name", 4), ("Vendor", 3), ("Category", 2.5), ("Start date", 2.5), ("End date", 2.5), ("Auto-renewal", 2.5)],
-        ["warranty"] = [("Name", 4), ("Vendor", 3), ("Serial number", 3), ("Type", 3), ("Warranty end", 3)]
-    };
-
-    private static bool FitsInventory(DocumentationRecord record, (string Label, double Weight)[] columns) =>
-        record.Title.Length <= 200 && !record.Title.Contains('\n') && record.Texts.Count == 0 &&
-        record.Fields.All(field => field.Value.Length <= 200 && !field.Value.Contains('\n') && columns.Any(column => column.Label == field.Label));
-
-    private static void AddInventory(Section section, List<DocumentationRecord> records, (string Label, double Weight)[] columns, bool pl)
-    {
-        var populated = records.SelectMany(record => record.Fields).Select(field => field.Label).ToHashSet();
-        var visible = columns.Where(column => column.Label == "Name" || populated.Contains(column.Label)).ToArray();
-        if (visible.Length == 1)
+        bool secrets = source.Key == "passwords" && source.Records.Any(r => r.Fields.Any(f => f.Label == "Password"));
+        (string Label, double Weight)[] columns = source.Key switch
         {
-            foreach (var record in records)
+            "passwords" => [("Account", 5), ("Login", 6), (secrets ? "Password" : "Details", 5.6)],
+            "assets" => [("Device", 4.7), ("Network and location", 5.1), ("Details", 6.8)],
+            "services" => [("Service and provider", 5), ("Dates", 5.3), ("Details", 6.3)],
+            "inventory" => [("Register", 5), ("Assets", 5.5), ("Details", 6.1)],
+            "stocktakes" => [("Device", 5), ("Location", 5), ("Verification", 6.6)],
+            "locations" => [("Location", 7), ("Details", 9.6)],
+            _ => [("Name", 5.2), ("Details", 11.4)]
+        };
+        Table? table = null;
+        foreach (var record in source.Records)
+        {
+            if (!FitsRow(record))
             {
-                var item = section.AddParagraph();
-                AddWrappedText(item, "• " + Clean(record.Title));
+                table = null;
+                AddExpandedRecord(section, record, pl);
+                continue;
             }
-            return;
+            table ??= DataTable(section, columns, pl);
+            var row = table.AddRow();
+            for (var i = 0; i < columns.Length; i++)
+            {
+                var cell = row[i];
+                cell.Shading.Color = row.Index % 2 == 0 ? CardBackground : Colors.White;
+                cell.Borders.Bottom.Width = Unit.FromPoint(.5);
+                cell.Borders.Bottom.Color = CardBorder;
+            }
+            void Line(int index, string value, string? label = null, bool bold = false)
+            {
+                var p = row[index].AddParagraph();
+                p.Format.Font.Size = 9;
+                p.Format.SpaceAfter = Unit.FromPoint(2);
+                p.Format.Font.Bold = bold;
+                if (label != null)
+                {
+                    var prefix = p.AddFormattedText(DocumentationLabels.Get(label, pl) + ": ");
+                    prefix.Font.Color = Color.FromRgb(80, 99, 126);
+                    prefix.Font.Size = 8;
+                }
+                AddWrappedText(p, Clean(value), table.Columns[index].Width.Point - 13, bold, 9);
+            }
+            Line(0, record.Title, bold: true);
+            foreach (var f in record.Fields)
+            {
+                var column = (source.Key, f.Label) switch
+                {
+                    ("passwords", "Category" or "Folder") => 0,
+                    ("passwords", "Username") => 1,
+                    ("passwords", "Updated") when secrets => 1,
+                    ("assets", "Type" or "Inventory number" or "Device status") => 0,
+                    ("assets", "Location" or "IP address" or "Serial number") => 1,
+                    ("services", "Service type" or "Vendor" or "Billing period") => 0,
+                    ("services", "Start date" or "End date" or "Renewal date" or "Cancellation deadline" or "Auto-renewal") => 1,
+                    ("inventory", "Inventory number") => 0,
+                    ("inventory", "Assets") => 1,
+                    ("stocktakes", "Stocktake" or "Device ID") => 0,
+                    ("stocktakes", "Location" or "Found at") => 1,
+                    _ => columns.Length - 1
+                };
+                var plain = (source.Key, f.Label) is ("passwords", "Username" or "Category" or "Password") or
+                    ("assets", "Type" or "IP address" or "Location") or ("services", "Service type" or "Vendor") or
+                    ("inventory", "Assets") or ("stocktakes", "Result");
+                Line(column, FieldValue(f, pl), plain ? null : f.Label);
+            }
+            foreach (var text in record.Texts)
+                Line(secrets ? 1 : columns.Length - 1, text.Content, text.Label);
         }
-        var table = DataTable(section, visible, pl);
-        foreach (var record in records)
-            AddDataRow(table, visible.Select(column => column.Label == "Name" ? record.Title :
-                record.Fields.FirstOrDefault(field => field.Label == column.Label) is { } value ? FieldValue(value, pl) : "").ToArray());
     }
 
     private static Table DataTable(Section section, (string Label, double Weight)[] columns, bool pl)
     {
         var table = section.AddTable();
-        table.TopPadding = table.BottomPadding = Unit.FromPoint(5);
+        table.Rows.LeftIndent = Unit.Zero;
+        table.TopPadding = table.BottomPadding = Unit.FromPoint(6);
         table.LeftPadding = table.RightPadding = Unit.FromPoint(5);
         var total = columns.Sum(column => column.Weight);
         foreach (var column in columns) table.AddColumn(Unit.FromCentimeter(16.6 * column.Weight / total));
@@ -251,22 +253,6 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
 
     private static string FieldValue(DocumentationField field, bool pl) =>
         field.Translate ? DocumentationLabels.Get(field.Value, pl) : field.Value;
-
-    private static void AddCompactCard(Cell cell, DocumentationRecord record, bool pl)
-    {
-        Decorate(cell);
-        var title = cell.AddParagraph();
-        title.Format.Font.Size = 12;
-        title.Format.Font.Bold = true;
-        title.Format.SpaceAfter = Unit.FromPoint(8);
-        AddWrappedText(title, Clean(record.Title), 165, true);
-        foreach (var field in record.Fields) AddField(() => cell.AddParagraph(), field, pl, 200);
-        foreach (var text in record.Texts)
-        {
-            cell.AddParagraph(DocumentationLabels.Get(text.Label, pl)).Style = "Muted";
-            AddContent(() => cell.AddParagraph(), text.Content, width: 200);
-        }
-    }
 
     private static void AddField(Func<Paragraph> addParagraph, DocumentationField field, bool pl, double width)
     {
@@ -329,6 +315,8 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
         var footer = section.Footers.Primary.AddParagraph();
         footer.Style = "Muted";
         footer.Format.Alignment = ParagraphAlignment.Right;
+        if (snapshot.Options.IncludeSecrets)
+            footer.AddFormattedText(DocumentationLabels.Get("Confidential", snapshot.Options.Language == "pl") + "   ·   ", TextFormat.Bold);
         footer.AddText("HexoraIT  ·  ");
         footer.AddPageField(); footer.AddText(" / "); footer.AddNumPagesField();
         return section;
@@ -375,7 +363,7 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
     // Line breaks are layout elements; the original value is neither shortened nor decorated with hyphens.
     private static IEnumerable<string?> WrapTokens(string value, double width, bool bold, double fontSize = 10)
     {
-        var tokens = width < 100 ? NarrowToken() : LongToken();
+        var tokens = width < 300 ? NarrowToken() : LongToken();
         if (!tokens.IsMatch(value)) { yield return value; yield break; }
         using var graphics = XGraphics.CreateMeasureContext(new XSize(1000, 1000), XGraphicsUnit.Point, XPageDirection.Downwards);
         var font = new XFont("Documentation Sans", fontSize, bold ? XFontStyleEx.Bold : XFontStyleEx.Regular);

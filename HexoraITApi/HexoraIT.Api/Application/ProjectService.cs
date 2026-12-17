@@ -15,7 +15,7 @@ public interface IProjectService
     Task<ApiOperationResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 }
 
-public sealed class ProjectService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext) : IProjectService
+public sealed class ProjectService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext, INotificationService? notifications = null) : IProjectService
 {
     public async Task<ApiOperationResult> GetAllAsync(Guid? organizationId, PaginationParameters? pagination, CancellationToken cancellationToken = default)
     {
@@ -43,6 +43,9 @@ public sealed class ProjectService(AppDbContext db, AppMapper mapper, ICurrentUs
         item.OrganizationId = organizationId;
         db.Projects.Add(item);
         await db.SaveChangesAsync(cancellationToken);
+        if (notifications is not null)
+            await notifications.NotifyAsync(organizationId, "project_created", "Nowy projekt",
+                $"Utworzono projekt „{item.Name}”.", cancellationToken, item.Id);
         var result = await mapper.Project(db.Projects.Where(project => project.Id == item.Id)).SingleAsync(cancellationToken);
         return new(StatusCodes.Status201Created, result, $"/api/projects/{item.Id}");
     }

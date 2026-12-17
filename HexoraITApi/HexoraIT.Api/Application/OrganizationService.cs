@@ -111,8 +111,8 @@ public sealed class OrganizationService(AppDbContext db, AppMapper mapper, ICurr
         db.UserOrganizations.Add(new UserOrganization { UserId = user.Id, OrganizationId = id, Role = assignedRole, CustomRoleId = customRole?.Id });
         await db.SaveChangesAsync(token);
         if (notifications is not null)
-            await notifications.NotifyAsync(id, "role_membership_changed", "Organization membership changed",
-                $"{user.DisplayName} ({user.Email}) joined the organization as {customRole?.Name ?? assignedRole.ToString()}.", token);
+            await notifications.NotifyAsync(id, "role_membership_changed", "Zmiana członkostwa",
+                $"{user.DisplayName} ({user.Email}) dołącza do organizacji z rolą {customRole?.Name ?? assignedRole.ToString()}.", token);
         return new(StatusCodes.Status200OK, new OrgMemberDto(user.Id, user.Email, user.DisplayName, assignedRole, customRole?.Id, customRole?.Name));
     }
 
@@ -130,8 +130,8 @@ public sealed class OrganizationService(AppDbContext db, AppMapper mapper, ICurr
         var removedName = await db.Users.Where(x => x.Id == userId).Select(x => x.DisplayName).SingleAsync(token);
         db.UserOrganizations.Remove(membership); await db.SaveChangesAsync(token);
         if (notifications is not null)
-            await notifications.NotifyAsync(id, "role_membership_changed", "Organization membership changed",
-                $"{removedName} was removed from the organization.", token);
+            await notifications.NotifyAsync(id, "role_membership_changed", "Zmiana członkostwa",
+                $"{removedName} nie należy już do organizacji.", token);
         return new(StatusCodes.Status204NoContent);
     }
 

@@ -11,6 +11,67 @@ public sealed class AssetServiceTests : IDisposable
 {
     private readonly TestFixture _fixture = new();
 
+    [Fact]
+    public async Task BulkMovePreservesDescriptionsAndRejectsInvalidTargetsAndIncompleteGroups()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var service = Service();
+        var a = new Asset { OrganizationId = org.Id, Name = "A", Location = "Old" };
+        _fixture.Db.Assets.Add(a);
+        await _fixture.Db.SaveChangesAsync();
+        (await service.CreateAsync(org.Id, Asset("A") with { Location = "Old" })).StatusCode.Should().Be(400);
+        var b = (AssetDto)(await service.CreateAsync(org.Id, Asset("B"))).Value!;
+        var article = new KnowledgeArticle { Title = "Shared", OrganizationId = org.Id, AssetIds = [a.Id, b.Id] };
+        _fixture.Db.Add(article);
+        await _fixture.Db.SaveChangesAsync();
+        var site = (AssetLocationDto)(await service.CreateLocationAsync(org.Id, new("HQ", null), default)).Value!;
+        var room = (AssetLocationDto)(await service.CreateLocationAsync(org.Id, new("101", site.Id), default)).Value!;
+        room.Path.Should().Be("HQ › 101");
+        (await service.CreateLocationAsync(org.Id, new("101", site.Id), default)).StatusCode.Should().Be(409);
+        (await service.CreateLocationAsync(org.Id, new("X", Guid.NewGuid()), default)).StatusCode.Should().Be(400);
+        (await service.MoveAsync(org.Id, new([a.Id, Guid.NewGuid()], room.Id), default)).StatusCode.Should().Be(404);
+        (await service.MoveAsync(org.Id, new([a.Id], Guid.NewGuid()), default)).StatusCode.Should().Be(400);
+        (await service.MoveAsync(org.Id, new([a.Id, b.Id], room.Id), default)).StatusCode.Should().Be(204);
+        _fixture.Db.ChangeTracker.Clear();
+        (await _fixture.Db.KnowledgeArticles.SingleAsync()).RequiresReview.Should().BeTrue();
+        var devices = await _fixture.Db.Assets.Where(x => x.LocationId == room.Id).ToListAsync();
+        devices.Should().HaveCount(2).And.OnlyContain(x => x.Location == room.Path);
+        devices.Single(x => x.Id == a.Id).OriginalLocation.Should().Be("Old");
+        var history = (AssetHistoryPage)(await service.GetHistoryAsync(a.Id, 1)).Value!;
+        history.Items.First().Changes.Should().Contain(new AssetFieldChange("Location", "Old", room.Path));
+        (await service.MoveAsync(org.Id, new([a.Id], null), default)).StatusCode.Should().Be(204);
+        ((AssetDto)(await service.GetByIdAsync(a.Id)).Value!).Location.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task RenameKeepsChildLinksAndDoesNotTriggerReview()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var service = Service();
+        var site = (AssetLocationDto)(await service.CreateLocationAsync(org.Id, new("HQ", null), default)).Value!;
+        var room = (AssetLocationDto)(await service.CreateLocationAsync(org.Id, new("IT", site.Id), default)).Value!;
+        var request = Asset("PC") with { LocationId = room.Id, Specifications = [new("RAM", "32 GB")] };
+        var device = (AssetDto)(await service.CreateAsync(org.Id, request)).Value!;
+        device.Specifications!.Single().Value.Should().Be("32 GB");
+        (await service.CreateAsync(org.Id, request with { Specifications = [new("RAM", "1"), new("RAM", "2")] })).StatusCode.Should().Be(400);
+        _fixture.Db.KnowledgeArticles.Add(new KnowledgeArticle { OrganizationId = org.Id, AssetIds = [device.Id], Title = "PC" });
+        await _fixture.Db.SaveChangesAsync();
+        (await service.EditLocationAsync(org.Id, site.Id, "Office", default)).StatusCode.Should().Be(204);
+        _fixture.Db.ChangeTracker.Clear();
+        var saved = (AssetDto)(await service.GetByIdAsync(device.Id)).Value!;
+        saved.Location.Should().Be("Office › IT");
+        saved.LocationId.Should().Be(room.Id);
+        (await _fixture.Db.KnowledgeArticles.SingleAsync()).RequiresReview.Should().BeFalse();
+    }
+
+    [Fact]
+    public void CyclicLocationsAreInvalid()
+    {
+        var place = new AssetLocation { Name = "HQ" };
+        place.ParentId = place.Id;
+        AssetLocation.Path(place.Id, new Dictionary<Guid, AssetLocation> { [place.Id] = place }).Should().BeNull();
+    }
+
     private AssetService Service() => new(_fixture.Db, _fixture.Mapper, _fixture.UserContext);
 
     [Theory]
@@ -47,10 +108,13 @@ public sealed class AssetServiceTests : IDisposable
     {
         var (_, org) = _fixture.SeedUserWithOrg();
         var service = Service();
-        var device = (AssetDto)(await service.CreateAsync(org.Id, Asset("PC") with { Location = "A" })).Value!;
-        var edit = new UpdateAssetDto("Laptop", device.Type, device.Status, "B", "", "", ["IT"], "PRIVATE", "123");
+        var first = (AssetLocationDto)(await service.CreateLocationAsync(org.Id, new("A", null), default)).Value!;
+        var second = (AssetLocationDto)(await service.CreateLocationAsync(org.Id, new("B", null), default)).Value!;
+        var device = (AssetDto)(await service.CreateAsync(org.Id, Asset("PC") with { LocationId = first.Id })).Value!;
+        device.Location.Should().Be("A");
+        var edit = new UpdateAssetDto("Laptop", device.Type, device.Status, "B", "", "", ["IT"], "PRIVATE", "123", LocationId: second.Id);
         (await service.UpdateAsync(device.Id, edit)).StatusCode.Should().Be(204);
-        (await service.UpdateAsync(device.Id, edit with { Location = "", Serial = null })).StatusCode.Should().Be(204);
+        (await service.UpdateAsync(device.Id, edit with { Location = "", LocationId = null, Serial = null })).StatusCode.Should().Be(204);
         _fixture.Db.ChangeTracker.Clear();
         var history = (AssetHistoryPage)(await service.GetHistoryAsync(device.Id, 1)).Value!;
         var changes = history.Items.SelectMany(i => i.Changes).ToList();
@@ -61,6 +125,34 @@ public sealed class AssetServiceTests : IDisposable
         history.Items.Single(i => i.Action == "renamed").Changes.Should().Equal(new AssetFieldChange("Name", "PC", "Laptop"));
         changes.Should().NotContain(c => c.Field == "Notes");
         _fixture.Db.OrganizationActivities.ToList().Should().NotContain(a => a.AssetChangesJson != null && a.AssetChangesJson.Contains("PRIVATE"));
+    }
+
+    [Fact]
+    public async Task RackMountsShareOneSetOfUnitsAndProtectPortDescriptions()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var service = Service();
+        var rack = (AssetDto)(await service.CreateAsync(org.Id, Asset("Rack") with { Type = AssetType.Rack, RackUnits = 12 })).Value!;
+        rack.RackUnits.Should().Be(12);
+        var a = (AssetDto)(await service.CreateAsync(org.Id, Asset("A"))).Value!;
+        var b = (AssetDto)(await service.CreateAsync(org.Id, Asset("B"))).Value!;
+        var c = (AssetDto)(await service.CreateAsync(org.Id, Asset("C"))).Value!;
+        (await service.AddRelationAsync(rack.Id, new(a.Id, "rackMount", 2, 3, "front"))).StatusCode.Should().Be(201);
+        (await service.AddRelationAsync(rack.Id, new(b.Id, "rackMount", 4, 1, "both"))).StatusCode.Should().Be(409);
+        (await service.AddRelationAsync(rack.Id, new(b.Id, "rackMount", 4, 1, "rear"))).StatusCode.Should().Be(409);
+        (await service.AddRelationAsync(rack.Id, new(b.Id, "rackMount", 5, 1))).StatusCode.Should().Be(201);
+        var panel = new RackPanel(Guid.NewGuid(), "PP-1", 1, 1, [new("Room 101", true), new("Room 102", false)]);
+        (await service.HardwareAsync(rack.Id, new(0, false, [], [panel]), default)).StatusCode.Should().Be(204);
+        (await service.HardwareAsync(rack.Id, new(1, false, [], [panel with { FirstUnit = 5 }]), default)).StatusCode.Should().Be(409);
+        (await service.HardwareAsync(rack.Id, new(1, false, [], [panel with { Ports = [panel.Ports[0]] }]), default)).StatusCode.Should().Be(409);
+        (await service.HardwareAsync(rack.Id, new(1, false, [], [], true), default)).StatusCode.Should().Be(204);
+        var sw = (AssetDto)(await service.CreateAsync(org.Id, Asset("Switch") with { Type = AssetType.Switch, ManagedSwitch = true })).Value!;
+        sw.Ports.Should().HaveCount(24);
+        (await service.HardwareAsync(sw.Id, new(0, false, [new("Room 7", true)], [], true), default)).StatusCode.Should().Be(204);
+        _fixture.Db.ChangeTracker.Clear();
+        ((AssetDto)(await service.GetByIdAsync(sw.Id)).Value!).Ports!.Single().Description.Should().Be("Room 7");
+        (await service.AddRelationAsync(rack.Id, new(c.Id, "rackMount", 12, 2, "front"))).StatusCode.Should().Be(400);
+        (await service.GetRelationsAsync(rack.Id)).Value.Should().BeOfType<List<AssetRelationDto>>().Subject.Should().HaveCount(2);
     }
 
     [Fact]
@@ -113,6 +205,8 @@ public sealed class AssetServiceTests : IDisposable
         (await _fixture.Db.UserOrganizations.SingleAsync()).CustomRoleId = role.Id;
         await _fixture.Db.SaveChangesAsync();
         var service = Service();
+        (await service.MoveAsync(org.Id, new([writable.Id, readOnly.Id], null), default)).StatusCode.Should().Be(403);
+        (await service.CreateLocationAsync(org.Id, new("HQ", null), default)).StatusCode.Should().Be(403);
         (await service.GetRelationsAsync(writable.Id)).Value.Should().BeOfType<List<AssetRelationDto>>().Subject.Should().BeEmpty();
         (await service.GetRelationsAsync(hidden.Id)).StatusCode.Should().Be(404);
         (await service.RemoveRelationAsync(writable.Id, link.Id)).StatusCode.Should().Be(404);

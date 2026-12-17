@@ -1,6 +1,9 @@
+import { SwitchPorts } from './DevicePorts'
+import LabelButton from './LabelButton'
 import AssetStatusBadge from './AssetStatusBadge'
 import AssetHistory from './AssetHistory'
 import AssetIcon from './AssetIcon'
+import RackLayout from './RackLayout'
 import AssetRelations from './AssetRelations'
 import { AssetFiles } from './FileAssetLinks'
 import { ArticleDialog } from './KnowledgeBase'
@@ -12,12 +15,13 @@ import Operations from './Operations'
 import { tr, useLocale } from '../i18n'
 import { useState } from 'react'
 import { Paperclip, ArrowLeft, Edit2, Star, ArrowUpRight, Server, MapPin, User, Clock, Network, Tag, FileText, Link2, Trash2, X, Loader2 } from 'lucide-react'
+import { money } from '../lib/inventoryMoney'
 import { useApp } from '../context/useApp'
 import type { NavigateWorkspace } from '../App'
 import { updateWorkspaceParams, useWorkspaceParam } from '../lib/workspaceHistory'
 
 interface Props { assetId: string | null; navigate: NavigateWorkspace }
-type Tab = 'overview' | 'history' | 'relations' | 'related' | 'documentation' | 'files' | 'changes'
+type Tab = 'rack' | 'overview' | 'history' | 'relations' | 'related' | 'documentation' | 'files' | 'changes'
 
 export default function AssetDetails({ assetId, navigate }: Props) {
   useLocale()
@@ -33,6 +37,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
   const showDocumentation = canRead('knowledge')
   const showChanges = canRead('operations')
   const tab: Tab = section === 'related' && showRelated ? 'related'
+    : section === 'rack' && asset?.type === 'Rack' ? 'rack'
     : section === 'history' ? 'history'
     : section === 'relations' ? 'relations'
     : section === 'files' && showFiles ? 'files'
@@ -80,6 +85,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
   }
   const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Overview', icon: <Server size={13} /> },
+    ...(asset.type === 'Rack' ? [{ id: 'rack' as const, label: 'Rack layout', icon: <Server size={13} /> }] : []),
     { id: 'relations', label: 'Dependencies', icon: <Network size={13} /> },
     ...(showRelated ? [{ id: 'related' as const, label: 'Related Items', icon: <Link2 size={13} /> }] : []),
     ...(showDocumentation ? [{ id: 'documentation' as const, label: 'Documentation', icon: <FileText size={13} /> }] : []),
@@ -130,6 +136,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           </div>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
+          <LabelButton devices={[asset]} compact />
           <button aria-label={tr(asset.starred ? "Unstar" : "Star")} data-context-action={tr(asset.starred ? "Unstar" : "Star")} disabled={!canWrite("assets", asset.id)} onClick={() => toggleStarAsset(asset.id)}
             className={`p-2 rounded-lg border transition-all ${asset.starred ? 'bg-yellow-500/10 border-yellow-500/30 text-yellow-400' : 'bg-navy-800 border-edge-default text-ink-muted hover:text-yellow-400 hover:border-yellow-500/30'}`}>
             <Star size={15} fill={asset.starred ? 'currentColor' : 'none'} />
@@ -157,23 +164,31 @@ export default function AssetDetails({ assetId, navigate }: Props) {
         ))}
       </div>
       {tab === 'history' && <AssetHistory key={asset.id} assetId={asset.id} />}
+      {tab === 'rack' && <RackLayout key={asset.id} rack={asset} navigate={navigate} />}
       {tab === 'relations' && <AssetRelations key={asset.id} asset={asset} navigate={navigate} />}
       {tab === 'files' && currentOrg && <AssetFiles key={currentOrg.id + asset.id} orgId={currentOrg.id} assetId={asset.id} />}
       {tab === 'changes' && <Operations assetId={asset.id} />}
       {tab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="lg:col-span-2 space-y-4">
+            {asset.type === 'Switch' && <SwitchPorts device={asset} />}
             {/* General info */}
             <InfoCard title={tr("General Information")} icon={<Server size={14} className="text-blue-400" />}>
-              <InfoRow icon={<MapPin size={12} />} label={tr("Location")} value={asset.location} />
+              <InfoRow icon={<MapPin size={12} />} label={tr("Location")} value={asset.location || tr("No location")} />
               <InfoRow icon={<User size={12} />} label={tr("Owner")} value={asset.owner} />
               <InfoRow icon={<User size={12} />} label={tr('Technical owner')} value={asset.technicalOwner || '—'} />
               <InfoRow icon={<Tag size={12} />} label={tr('Criticality')} value={tr('criticality-' + (asset.criticality ?? 'Unspecified'))} />
               {entry && <button className="block max-w-full py-2 text-left text-xs text-ink-link wrap-anywhere hover:underline"
                 onClick={() => navigate('inventory', entry.id)}>{tr('Inventory number')} · {entry.number} →</button>}
+              {entry && <InfoRow icon={<Tag size={12} />} label={tr('Unit value')} value={money(entry.unitValue)} mono />}
               {asset.serial && <InfoRow icon={<Tag size={12} />} label={tr("Serial")} value={asset.serial} mono />}
               <InfoRow icon={<Clock size={12} />} label={tr("Last Updated")} value={asset.updatedAt} />
             </InfoCard>
+            {!!asset.specifications?.length && <InfoCard title={tr('Specifications')} icon={<Server size={14} className="text-ink-link" />}>
+              {asset.specifications.map(s => <div key={s.label} className="grid grid-cols-2 gap-3 py-2 text-xs wrap-anywhere">
+                <span className="text-ink-muted">{s.label}</span><span className="text-ink-primary">{s.value}</span>
+              </div>)}
+            </InfoCard>}
             {/* Technical details */}
             <InfoCard title={tr("Network")} icon={<Network size={14} className="text-cyan-400" />}>
               <InfoRow icon={<Network size={12} />} label={tr("IP Address")} value={asset.ip} mono />
@@ -210,6 +225,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
           </div>
           {/* Right sidebar */}
           <div className="space-y-4">
+            {currentOrg && canRead('files') && <AssetFiles key={currentOrg.id + asset.id} orgId={currentOrg.id} assetId={asset.id} photosOnly />}
             <InfoCard title={tr("Status")} icon={<Server size={14} className="text-green-400" />}>
               <div className="space-y-3">
                 {[
@@ -288,6 +304,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
             <div className="w-10 h-10 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center mx-auto mb-4"><Trash2 size={18} className="text-red-400" /></div>
             <h3 className="text-sm font-semibold text-ink-primary text-center mb-1">{tr("Delete Asset")}</h3>
             <p className="text-xs text-ink-muted text-center mb-5">{tr("Delete")} <span className="text-ink-primary font-mono">{asset.name}</span>{tr("? This cannot be undone.")}</p>
+            {(!!asset.ports?.length || !!asset.panels?.length) && <p className="mb-3 text-sm text-amber-400">{tr('Port deletion warning')}</p>}
             <div className="flex gap-2">
               <button onClick={() => setConfirmDelete(false)} disabled={deleting} className="flex-1 py-2 rounded-lg bg-navy-700 hover:bg-navy-600 text-ink-secondary text-xs transition-colors border border-edge-default disabled:opacity-40">{tr("Cancel")}</button>
               <button onClick={handleDelete} disabled={deleting} className="flex-1 py-2 rounded-lg bg-red-500 hover:bg-red-400 text-white text-xs font-medium transition-colors disabled:opacity-60 flex items-center justify-center gap-1.5">

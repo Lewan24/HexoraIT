@@ -34,6 +34,8 @@ test('employee guide renders chapter navigation, semantic tables, lists and code
 
 test('client guide shows reporting and account help without administrative chapters', async () => {
   const html = await renderGuide('Client')
+  assert.match(html, /Zgłoś zadanie/)
+  assert.match(html, /Zgłoś incydent/)
   assert.match(html, /Wyślij zgłoszenie/)
   assert.match(html, /Dostęp do dokumentacji/)
   assert.match(html, /Ustawienia → Bezpieczeństwo/)

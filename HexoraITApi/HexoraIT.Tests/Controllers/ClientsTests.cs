@@ -18,6 +18,59 @@ public class ClientsTests : IDisposable
     }
 
     [Fact]
+    public async Task CardIsIndependentOfReportsAndInactiveCaretaker()
+    {
+        var (owner, org) = fx.SeedUserWithOrg();
+        var client = await CreateClient(org);
+        var reports = new ClientReportService(fx.Db, fx.UserContext);
+        var card = new SupportCardDto(owner.Id, "Help", "care@example.com", "123456789");
+        (await Roles().SupportCardAsync(org.Id, client.Id, new(card), default)).StatusCode.Should().Be(204);
+        owner.IsBlocked = true;
+        await fx.Db.SaveChangesAsync();
+        fx.ActAs(client.Id);
+        var response = await reports.PortalAsync(org.Id, default, "contact");
+        var json = System.Text.Json.JsonSerializer.Serialize(response.Value);
+        json.Should().Contain("care@example.com").And.Contain("\"caretaker\":null").And.NotContain("reports");
+        (await reports.PortalAsync(Guid.NewGuid(), default, "contact")).StatusCode.Should().Be(403);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OwnReportsAreEditableOnlyUntilTaken(bool assigned)
+    {
+        var (owner, org) = fx.SeedUserWithOrg();
+        var client = await CreateClient(org);
+        var card = new SupportCardDto(owner.Id, "Help", "care@example.com", "123456789");
+        (await Roles().SupportCardAsync(org.Id, client.Id, new(card with { CaretakerId = Guid.NewGuid() }), default)).StatusCode.Should().Be(400);
+        (await Roles().SupportCardAsync(org.Id, client.Id, new(card), default)).StatusCode.Should().Be(204);
+        var other = new WorkTask { OrganizationId = org.Id, Title = "Internal", CreatedByUserId = owner.Id };
+        fx.Db.Tasks.Add(other);
+        await fx.Db.SaveChangesAsync();
+        fx.ActAs(client.Id);
+        var reports = new ClientReportService(fx.Db, fx.UserContext);
+        (await Roles().SupportCardAsync(org.Id, client.Id, new(null), default)).StatusCode.Should().Be(403);
+        var dto = new CreateClientReportDto("Printer", "No paper", Priority.Low);
+        var id = ((ClientReportResultDto)(await reports.CreateAsync(org.Id, dto)).Value!).Id;
+        var portal = System.Text.Json.JsonSerializer.Serialize((await reports.PortalAsync(org.Id, default)).Value);
+        portal.Should().Contain("Printer").And.Contain("care@example.com").And.NotContain("Internal");
+        (await reports.UpdateAsync(org.Id, other.Id, dto, default)).StatusCode.Should().Be(404);
+        (await reports.UpdateAsync(Guid.NewGuid(), id, dto, default)).StatusCode.Should().Be(403);
+        (await reports.UpdateAsync(org.Id, id, dto with { Title = "Updated" }, default)).StatusCode.Should().Be(204);
+        fx.ActAs(owner.Id);
+        var task = await fx.Db.Tasks.SingleAsync(t => t.Id == id);
+        if (assigned) task.Assignee = "Support";
+        else task.Status = WorkTaskStatus.InProgress;
+        await fx.Db.SaveChangesAsync();
+        task.Assignee = "";
+        task.Status = WorkTaskStatus.Todo;
+        await fx.Db.SaveChangesAsync();
+        fx.ActAs(client.Id);
+        (await reports.UpdateAsync(org.Id, id, dto, default)).StatusCode.Should().Be(409);
+        task.Title.Should().Be("Updated");
+    }
+
+    [Fact]
     public async Task Client_DefaultsDenyResourcesAndManagement_ButReportsBecomeTasks()
     {
         var (owner, org) = fx.SeedUserWithOrg();

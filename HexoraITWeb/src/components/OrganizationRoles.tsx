@@ -1,7 +1,7 @@
 import { contextItem } from './ui/contextItems'
 import { tr, useLocale } from '../i18n'
 import { useEffect, useState } from 'react'
-import { rolesApi } from '../api/roles'
+import { rolesApi, type SupportCard } from '../api/roles'
 import { organizationsApi } from '../api/resources'
 import { ApiError } from '../api/http'
 import { useApp } from '../context/useApp'
@@ -33,6 +33,8 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
   const { toast, orgs } = useApp()
   const [section, setSection] = useState('roles')
   const [clientId, setClientId] = useState('')
+  const [card, setCard] = useState<SupportCard | null>(null)
+  const [logoBusy, setLogoBusy] = useState(false)
   const [client, setClient] = useState({ email: '', displayName: '', password: '' })
   const [copyRole, setCopyRole] = useState<OrganizationRole | null>(null)
   const [targets, setTargets] = useState<string[]>([])
@@ -119,7 +121,7 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
     <div className="space-y-5 text-ink-primary">
       <nav aria-label={tr('Organization management')} className="flex flex-wrap gap-2 border-b border-edge-default pb-4">
         {([['roles', 'Organization roles'], ['members', 'Member roles'], ['clients', 'Clients'], ['create-client', 'Create client account'], ['add-member', 'Add an existing user']] as const).map(([id, title]) =>
-          <button key={id} aria-pressed={section === id} className={`${buttonClass} ${section === id ? 'bg-blue-500/15 text-blue-300 border-blue-500/40' : ''}`} onClick={() => { setSection(id); setDraft(null); setClientId('') }}>{tr(title)}</button>)}
+          <button key={id} aria-pressed={section === id} className={`${buttonClass} ${section === id ? 'bg-blue-500/15 text-blue-300 border-blue-500/40' : ''}`} onClick={() => { setSection(id); setCard(null); setDraft(null); setClientId('') }}>{tr(title)}</button>)}
       </nav>
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
       {section === 'roles' && <section className="space-y-4 rounded-xl border border-edge-default bg-navy-800 p-4">
@@ -157,7 +159,7 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
           </label>
           <p className="text-xs text-ink-muted">{tr("Module permissions are the defaults. Write also allows creating resources. Individual rules override these defaults for the selected item.")}</p>
           <div className="flex gap-2">
-            <button className={buttonClass} onClick={() => setDraft({ ...draft, permissions: RESOURCES.filter(r => !clientId || !['dashboard', 'settings', 'data-transfer'].includes(r)).map(resource => ({ resource, resourceId: MODULE_ID, canRead: true, canWrite: !clientId || resource !== 'tasks' })) })}>{tr("Allow all")}</button>
+            <button className={buttonClass} onClick={() => setDraft({ ...draft, permissions: RESOURCES.filter(r => !clientId || !['dashboard', 'settings', 'data-transfer'].includes(r)).map(resource => ({ resource, resourceId: MODULE_ID, canRead: true, canWrite: !clientId || !['tasks', 'incidents'].includes(resource) })) })}>{tr("Allow all")}</button>
             <button className={buttonClass} onClick={() => setDraft({ ...draft, permissions: [] })}>{tr("Deny all")}</button>
           </div>
           <table className="w-full text-sm">
@@ -167,7 +169,7 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
               return <tr key={resource} className="border-t border-edge-subtle">
                 <td className="py-2 capitalize">{tr(resource)}{resource === 'data-transfer' && <p className="mt-1 max-w-xs text-xs font-normal normal-case text-ink-muted">{tr('Read allows full export; write also allows import. Includes all shared modules and credentials, regardless of individual module rules.')}</p>}</td>
                 <td><input type="checkbox" aria-label={tr("Read {{value1}}", { value1: tr(resource) })} checked={rule?.canRead ?? false} onChange={e => setRule(resource, MODULE_ID, 'canRead', e.target.checked)} /></td>
-                <td><input type="checkbox" disabled={!!clientId && resource === 'tasks'} aria-label={tr("Write {{value1}}", { value1: tr(resource) })} checked={rule?.canWrite ?? false} onChange={e => setRule(resource, MODULE_ID, 'canWrite', e.target.checked)} /></td>
+                <td><input type="checkbox" disabled={!!clientId && ['tasks', 'incidents'].includes(resource)} aria-label={tr("Write {{value1}}", { value1: tr(resource) })} checked={rule?.canWrite ?? false} onChange={e => setRule(resource, MODULE_ID, 'canWrite', e.target.checked)} /></td>
               </tr>
             })}</tbody>
           </table>
@@ -188,7 +190,7 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
               <p className="break-all">{tr(rule.resource)}: {rule.resource === resource ? options.find(o => o.id === rule.resourceId)?.name ?? rule.resourceId : rule.resourceId}</p>
               <div className="flex items-center gap-4">
                 <label><input type="checkbox" checked={rule.canRead} onChange={e => setRule(rule.resource, rule.resourceId, 'canRead', e.target.checked)} />  {tr("Read")}</label>
-                <label><input type="checkbox" disabled={!!clientId && rule.resource === 'tasks'} checked={rule.canWrite} onChange={e => setRule(rule.resource, rule.resourceId, 'canWrite', e.target.checked)} />  {tr("Write")}</label>
+                <label><input type="checkbox" disabled={!!clientId && ['tasks', 'incidents'].includes(rule.resource)} checked={rule.canWrite} onChange={e => setRule(rule.resource, rule.resourceId, 'canWrite', e.target.checked)} />  {tr("Write")}</label>
                 <button className={buttonClass} onClick={() => setDraft({ ...draft, permissions: draft.permissions.filter(p => p !== rule) })}>{tr("Remove rule")}</button>
               </div>
             </div>
@@ -227,24 +229,85 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
       <p className="text-xs text-ink-muted">{tr('Clients belong to one organization. Reports and personal settings are always available.')}</p>
       {members.filter(m => m.systemRole === 'Client').map(member => <div key={member.userId} {...contextItem("clients", member.userId, member.displayName, { link: false })} className="flex flex-wrap items-center justify-between gap-3">
         <span>{member.displayName} · {member.email}</span>
+        <button className={buttonClass} disabled={busy} onClick={() => run(async () => {
+          const result = await rolesApi.support(orgId, member.userId)
+          setCard(result.card)
+          setDraft(null)
+          setClientId(member.userId)
+          setSection('support')
+        })}>{tr('Support card')}</button>
         <button data-context-action={tr("Client permissions")} className={buttonClass} disabled={busy} onClick={() => run(async () => {
           const permissions = await rolesApi.clientPermissions(orgId, member.userId)
           setClientId(member.userId); setDraft({ id: '', name: member.displayName || member.email, permissions })
         })}>{tr('Client permissions')}</button>
       </div>)}
       </section>}
-      {section === 'create-client' && <form onSubmit={e => { e.preventDefault(); void run(async () => {
-        await rolesApi.createClient(orgId, client)
+      {(section === 'create-client' || section === 'support') && <form onSubmit={e => { e.preventDefault(); void run(async () => {
+        if (section === 'support') {
+          await rolesApi.saveSupport(orgId, clientId, card)
+          setSection('clients')
+          setClientId('')
+          setCard(null)
+          toast(tr('Support card saved'))
+          return
+        }
+        await rolesApi.createClient(orgId, { ...client, supportCard: card })
+        setCard(null)
         setClient({ email: '', displayName: '', password: '' })
         setMembers(await organizationsApi.getMembers(orgId))
         toast(tr('Client account created'))
       }) }}>
         <fieldset disabled={busy} className="space-y-3 rounded-lg border border-edge-default p-4">
-          <legend>{tr('Create client account')}</legend>
+          <legend>{section === 'support' ? tr('Support card') + ' · ' + members.find(m => m.userId === clientId)?.displayName : tr('Create client account')}</legend>
+          {section !== 'support' && <>
           <label className="block text-xs">{tr('Email')}<input required type="email" maxLength={256} className={inputClass} value={client.email} onChange={e => setClient({ ...client, email: e.target.value })} /></label>
           <label className="block text-xs">{tr('Display name')}<input required maxLength={200} className={inputClass} value={client.displayName} onChange={e => setClient({ ...client, displayName: e.target.value })} /></label>
           <label className="block text-xs">{tr('Password')}<input required type="password" autoComplete="new-password" minLength={15} maxLength={200} className={inputClass} value={client.password} onChange={e => setClient({ ...client, password: e.target.value })} /></label>
-          <button className={buttonClass}>{tr('Create client account')}</button>
+          </>}
+          <div className="space-y-3 rounded-xl border border-edge-subtle bg-navy-900/40 p-4">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input type="checkbox" checked={!!card} onChange={e => setCard(e.target.checked ? { company: '', caretakerId: '', phone: '', email: '' } : null)} />
+              {tr('Show support card in client portal')}
+            </label>
+            {card && <div className="grid gap-3 text-xs sm:grid-cols-2">
+              <label>{tr('Support team')}<input className={inputClass} required maxLength={100} value={card.company} onChange={e => setCard({ ...card, company: e.target.value })}/></label>
+              <label>{tr('Caretaker')}<select className={inputClass} required value={card.caretakerId} onChange={e => {
+                const person = members.find(m => m.userId === e.target.value)
+                setCard({ ...card, caretakerId: e.target.value, email: person?.email ?? '' })
+              }}>
+                <option value="">{tr('Choose a caretaker')}</option>
+                {members.filter(m => m.systemRole !== 'Client').map(m => <option key={m.userId} value={m.userId}>{m.displayName || m.email}</option>)}
+              </select></label>
+              <label>{tr('Contact email')}<input className={inputClass} type="email" required maxLength={254} value={card.email} onChange={e => setCard({ ...card, email: e.target.value })}/></label>
+              <label>{tr('Phone')}<input className={inputClass} type="tel" required maxLength={40} value={card.phone} onChange={e => setCard({ ...card, phone: e.target.value })}/></label>
+              <label className="min-w-0">{tr('Logo (PNG, JPEG or WebP)')}
+                <input type="file" className={inputClass} disabled={logoBusy} accept="image/png,image/jpeg,image/webp" onChange={async e => {
+                  const file = e.target.files?.[0]
+                  if (!file) return
+                  e.target.value = ''
+                  setLogoBusy(true)
+                  setError('')
+                  try {
+                    if (file.size > 5 * 1024 * 1024) throw Error()
+                    const image = await createImageBitmap(file)
+                    const scale = Math.min(1, 200 / image.width, 140 / image.height)
+                    const canvas = document.createElement('canvas')
+                    canvas.width = Math.max(1, Math.round(image.width * scale))
+                    canvas.height = Math.max(1, Math.round(image.height * scale))
+                    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height)
+                    image.close()
+                    const logo = canvas.toDataURL('image/png')
+                    setCard(previous => previous && { ...previous, logo })
+                  } catch { setError(tr('Choose a valid image up to 5 MB.')) }
+                  finally { setLogoBusy(false) }
+                }}/>
+              </label>
+              {card.logo && <div className="flex items-center gap-3"><img src={card.logo} alt="" className="h-14 max-w-32 rounded bg-white object-contain p-1"/>
+                <button type="button" className={buttonClass} onClick={() => setCard({ ...card, logo: undefined })}>{tr('Remove logo')}</button>
+              </div>}
+            </div>}
+          </div>
+          <button disabled={logoBusy} className={buttonClass}>{tr(section === 'support' ? 'Save Changes' : 'Create client account')}</button>
         </fieldset>
       </form>}
       {copyRole && <div role="dialog" aria-modal="true" aria-label={tr('Copy to organizations')} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">

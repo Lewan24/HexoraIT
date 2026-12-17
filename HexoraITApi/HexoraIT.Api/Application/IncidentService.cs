@@ -8,6 +8,7 @@ namespace HexoraITApi.Application;
 
 public interface IIncidentService
 {
+    Task<byte[]?> PhotoAsync(Guid id, Guid photoId, CancellationToken token);
     Task<ApiOperationResult> GetAllAsync(Guid? organizationId, PaginationParameters? pagination, CancellationToken cancellationToken = default);
     Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ApiOperationResult> CreateAsync(Guid organizationId, CreateIncidentDto dto, CancellationToken cancellationToken = default);
@@ -17,6 +18,18 @@ public interface IIncidentService
 
 public sealed class IncidentService(AppDbContext db, AppMapper mapper, ICurrentUserContext userContext, INotificationService? notifications = null) : IIncidentService
 {
+    public async Task<byte[]?> PhotoAsync(Guid id, Guid photoId, CancellationToken token)
+    {
+        var visible = await db.Incidents.AnyAsync(i => i.Id == id, token);
+        if (!visible && !await db.Incidents.IgnoreQueryFilters(["OrganizationAccess"]).AnyAsync(i =>
+            i.Id == id && i.CreatedByUserId == userContext.UserId &&
+            db.UserOrganizations.Any(m => m.OrganizationId == i.OrganizationId && m.UserId == userContext.UserId &&
+                m.User.SystemRole == SystemRole.Client && m.User.IsActive && !m.User.IsBlocked &&
+                !m.Organization.IsArchived && !m.Organization.IsDeleted), token)) return null;
+        return await db.IncidentPhotos.Where(p => p.IncidentId == id && p.Id == photoId)
+            .Select(p => p.Content).SingleOrDefaultAsync(token);
+    }
+
     public async Task<ApiOperationResult> GetAllAsync(Guid? organizationId, PaginationParameters? pagination, CancellationToken cancellationToken = default)
     {
         if (!Pagination.TryResolve(pagination, out var window))
@@ -51,11 +64,12 @@ public sealed class IncidentService(AppDbContext db, AppMapper mapper, ICurrentU
         item.OrganizationId = organizationId;
         if (!await AssetLinks.SetAsync(db, item, dto.AssetIds, cancellationToken))
             return new(StatusCodes.Status400BadRequest, "Invalid asset selection.");
+        if (!TaskPhotos.Apply(db, item, dto.PhotoChanges)) return new(400);
         db.Incidents.Add(item);
         await db.SaveChangesAsync(cancellationToken);
         if (notifications is not null)
-            await notifications.NotifyAsync(organizationId, "incident_created", $"New incident: {item.Title}",
-                $"A new {item.Severity} incident '{item.Title}' was created.", cancellationToken);
+            await notifications.NotifyAsync(organizationId, "incident_created", "Nowy incydent",
+                $"Zarejestrowano incydent „{item.Title}”. Poziom: {item.Severity}.", cancellationToken, item.Id);
         return new(StatusCodes.Status201Created, mapper.ToDto(item), $"/api/incidents/{item.Id}");
     }
 
@@ -67,8 +81,15 @@ public sealed class IncidentService(AppDbContext db, AppMapper mapper, ICurrentU
             return new(StatusCodes.Status403Forbidden);
         if (!await AssetLinks.SetAsync(db, item, dto.AssetIds, cancellationToken))
             return new(StatusCodes.Status400BadRequest, "Invalid asset selection.");
+        if (!TaskPhotos.Apply(db, item, dto.PhotoChanges)) return new(400);
+        var before = item.Status;
         mapper.Update(dto, item);
-        await db.SaveChangesAsync(cancellationToken);
+        if (item.CreatedByUserId.HasValue) item.ClientEditLocked = true;
+        try { await db.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateConcurrencyException) { return new(409); }
+        if (notifications is not null && before != item.Status)
+            await notifications.NotifyAsync(item.OrganizationId, "incident_status_changed", "Zmiana statusu incydentu",
+                $"„{item.Title}”: {before} → {item.Status}.", cancellationToken, item.Id);
         return new(StatusCodes.Status204NoContent);
     }
 

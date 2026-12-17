@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Mail;
-using System.Text.Encodings.Web;
+using System.Text.Json;
 using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
@@ -76,35 +76,63 @@ public sealed class SmtpEmailSender(
 
 public interface INotificationService
 {
-    Task NotifyAsync(Guid organizationId, string eventType, string subject, string message, CancellationToken token = default);
+    Task<bool> NotifyAsync(Guid organizationId, string eventType, string subject, string message,
+        CancellationToken token = default, Guid? resourceId = null);
 }
 
 public sealed class NotificationService(AppDbContext db, IEmailSender sender) : INotificationService
 {
-    public async Task NotifyAsync(Guid organizationId, string eventType, string subject, string message, CancellationToken token = default)
+    public async Task<bool> NotifyAsync(Guid organizationId, string eventType, string subject, string message,
+        CancellationToken token = default, Guid? resourceId = null)
     {
-        var globalEnabled = await db.GlobalEmailSettings.AsNoTracking().AnyAsync(x => x.Id == 1 && x.Enabled, token);
-        if (!globalEnabled) return;
-        var preferences = await db.OrganizationNotificationSettings.AsNoTracking()
-            .SingleOrDefaultAsync(x => x.OrganizationId == organizationId, token) ?? new() { OrganizationId = organizationId };
-        if (!IsEnabled(preferences, eventType)) return;
-        var recipients = await db.UserOrganizations.AsNoTracking()
-            .Where(x => x.OrganizationId == organizationId && x.User.IsActive && !x.User.IsBlocked && x.User.EmailConfirmed)
-            .Select(x => x.User.Email).Distinct().ToListAsync(token);
-        foreach (var recipient in recipients)
-            await sender.SendAsync(recipient, subject, message, token);
-    }
+        if (NotificationRules.Security(eventType) || !NotificationRules.Defaults.ContainsKey(eventType) ||
+            !await db.GlobalEmailSettings.AnyAsync(x => x.Id == 1 && x.Enabled, token)) return false;
+        var policy = await NotificationRules.ReadAsync(db, token);
+        var settings = await db.OrganizationNotificationSettings.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.OrganizationId == organizationId, token);
+        var audience = NotificationRules.Overrides(settings).GetValueOrDefault(eventType, NotificationRules.Global(policy)[eventType]);
+        if (audience == "off") return false;
+        var org = await db.Organizations.Where(o => o.Id == organizationId && !o.IsArchived && !o.IsDeleted)
+            .Select(o => o.Name).SingleOrDefaultAsync(token);
+        if (org is null) return false;
 
-    public static bool IsEnabled(OrganizationNotificationSettings x, string eventType) => eventType switch
-    {
-        "license_expiring" => x.LicenseExpiring,
-        "client_task_created" => x.ClientTaskCreated,
-        "incident_created" => x.IncidentCreated,
-        "contract_expiring" => x.ContractExpiring,
-        "warranty_expiring" => x.WarrantyExpiring,
-        "role_membership_changed" => x.RoleOrMembershipChanged,
-        _ => false
-    };
+        var module = eventType switch
+        {
+            "incident_created" or "incident_status_changed" => "incidents",
+            "license_expiring" => "licenses", "contract_expiring" => "contracts", "warranty_expiring" => "warranty",
+            "plan_due" => "plans", "asset_unavailable" => "assets",
+            "article_review" => "knowledge", "project_created" => "projects",
+            "role_membership_changed" => "settings", _ => "tasks"
+        };
+        var members = db.UserOrganizations.Where(m => m.OrganizationId == organizationId);
+        var staff = await members.Where(m => m.User.SystemRole != SystemRole.Client &&
+                m.User.IsActive && !m.User.IsBlocked && m.User.EmailConfirmed)
+            .Where(m => m.CustomRoleId == null || db.RolePermissions
+                .Where(p => p.RoleId == m.CustomRoleId && p.Resource == module &&
+                    (p.ResourceId == resourceId || p.ResourceId == Guid.Empty))
+                .OrderByDescending(p => p.ResourceId != Guid.Empty).Select(p => p.CanRead).FirstOrDefault())
+            .Select(m => new { m.UserId, m.User.Email, m.Role, m.CustomRoleId }).ToListAsync(token);
+        var managers = staff.Where(m => m.CustomRoleId == null && m.Role >= OrgRole.Admin);
+        var targets = audience switch
+        {
+            "team" => staff.AsEnumerable(), "owners" => managers.Where(m => m.Role == OrgRole.Owner),
+            _ => managers
+        };
+        if (audience == "caretakers")
+        {
+            var cards = await members.Where(m => m.User.SystemRole == SystemRole.Client && m.SupportCardJson != null)
+                .Select(m => m.SupportCardJson!).Distinct().ToListAsync(token);
+            var ids = cards.Select(card => JsonSerializer.Deserialize<SupportCardDto>(card)?.CaretakerId).ToHashSet();
+            var caretakers = staff.Where(m => ids.Contains(m.UserId)).ToList();
+            if (caretakers.Count > 0) targets = caretakers;
+        }
+        var mail = NotificationRules.Render(policy, eventType, subject, message, org);
+        var recipients = targets.Select(m => m.Email).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var delivered = recipients.Count > 0;
+        foreach (var recipient in recipients)
+            delivered &= await sender.SendAsync(recipient, mail.Subject, mail.Body, token);
+        return delivered;
+    }
 }
 
 public interface IEmailSettingsService
@@ -145,16 +173,30 @@ public sealed class EmailSettingsService(AppDbContext db, IEmailSecretProtector 
 
     public async Task<ApiOperationResult> GetOrganizationAsync(Guid organizationId, CancellationToken token = default)
     {
-        if (await currentUser.GetRoleAsync(organizationId) is not (OrgRole.Admin or OrgRole.Owner)) return new(StatusCodes.Status403Forbidden);
-        var x = await db.OrganizationNotificationSettings.AsNoTracking().SingleOrDefaultAsync(s => s.OrganizationId == organizationId, token) ?? new() { OrganizationId = organizationId };
+        if (await currentUser.GetRoleAsync(organizationId) is not (OrgRole.Admin or OrgRole.Owner) ||
+            !await db.Organizations.AnyAsync(o => o.Id == organizationId && !o.IsArchived, token))
+            return new(StatusCodes.Status403Forbidden);
+        var x = await db.OrganizationNotificationSettings.AsNoTracking().SingleOrDefaultAsync(s => s.OrganizationId == organizationId, token);
         var available = await db.GlobalEmailSettings.AsNoTracking().AnyAsync(s => s.Id == 1 && s.Enabled, token);
-        return new(StatusCodes.Status200OK, ToDto(x, available));
+        var policy = await NotificationRules.ReadAsync(db, token);
+        var defaults = NotificationRules.Global(policy);
+        var rules = NotificationRules.Overrides(x);
+        bool Enabled(string key) => rules.GetValueOrDefault(key, defaults[key]) != "off";
+        return new(StatusCodes.Status200OK, new OrganizationNotificationSettingsDto(available, Enabled("license_expiring"),
+            Enabled("client_task_created"), Enabled("incident_created"), Enabled("contract_expiring"),
+            Enabled("warranty_expiring"), Enabled("role_membership_changed"), NotificationRules.Days(policy, x),
+            defaults, rules, x?.InheritExpiryDays ?? true, policy.ExpiryWarningDays));
     }
 
     public async Task<ApiOperationResult> UpdateOrganizationAsync(Guid organizationId, UpdateOrganizationNotificationSettingsDto dto, CancellationToken token = default)
     {
-        if (await currentUser.GetRoleAsync(organizationId) is not (OrgRole.Admin or OrgRole.Owner)) return new(StatusCodes.Status403Forbidden);
+        if (await currentUser.GetRoleAsync(organizationId) is not (OrgRole.Admin or OrgRole.Owner) ||
+            !await db.Organizations.AnyAsync(o => o.Id == organizationId && !o.IsArchived, token))
+            return new(StatusCodes.Status403Forbidden);
         var x = await db.OrganizationNotificationSettings.SingleOrDefaultAsync(s => s.OrganizationId == organizationId, token) ?? new() { OrganizationId = organizationId };
+        if (dto.Rules?.Any(r => !NotificationRules.ValidRule(r.Key, r.Value, false)) == true) return new(400);
+        x.OverridesJson = dto.Rules is null ? null : JsonSerializer.Serialize(dto.Rules);
+        x.InheritExpiryDays = dto.InheritExpiryDays;
         x.LicenseExpiring = dto.LicenseExpiring; x.ClientTaskCreated = dto.ClientTaskCreated; x.IncidentCreated = dto.IncidentCreated;
         x.ContractExpiring = dto.ContractExpiring; x.WarrantyExpiring = dto.WarrantyExpiring;
         x.RoleOrMembershipChanged = dto.RoleOrMembershipChanged; x.ExpiryWarningDays = dto.ExpiryWarningDays; x.UpdatedAt = DateTime.UtcNow;
@@ -165,6 +207,4 @@ public sealed class EmailSettingsService(AppDbContext db, IEmailSecretProtector 
 
     private static GlobalEmailSettingsDto ToDto(GlobalEmailSettings x) => new(x.Enabled, x.Host, x.Port, x.UseTls, x.Username,
         x.EncryptedPassword is { Length: > 0 }, x.FromAddress, x.FromName);
-    private static OrganizationNotificationSettingsDto ToDto(OrganizationNotificationSettings x, bool available) => new(available,
-        x.LicenseExpiring, x.ClientTaskCreated, x.IncidentCreated, x.ContractExpiring, x.WarrantyExpiring, x.RoleOrMembershipChanged, x.ExpiryWarningDays);
 }

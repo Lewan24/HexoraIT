@@ -67,6 +67,40 @@ public sealed class AuditTests
         (await client.GetAsync("/api/admin/audit?pageSize=1000")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    [Fact]
+    public async Task RetentionWindowFiltersHistoryButPreservesBansAndAccountDetails()
+    {
+        using var factory = new SecurityWebApplicationFactory();
+        var token = await Initialize(factory);
+        using var client = Client(factory);
+        const string audit = "/api/admin/audit";
+        const string account = "unknown@example.test";
+        (await client.PostAsJsonAsync("/api/auth/login", new { email = account, password = "never-log-me" }))
+            .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var failures = await client.GetFromJsonAsync<Page>(audit + "?eventType=authentication_failed");
+        var entry = Assert.Single(failures!.Items);
+        Assert.Equal(account, entry.Account);
+        Assert.Null(entry.TargetUserId);
+        Assert.DoesNotContain("never-log-me", await client.GetStringAsync(audit + "/" + entry.Id));
+        (await client.PutAsJsonAsync(audit + "/retention", new { logDays = 5, inventoryDays = 6 }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await client.PutAsJsonAsync(audit + "/retention", new { logDays = 30, inventoryDays = 5 }))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var when = DateTime.UtcNow.AddDays(-10);
+        db.AuditEvents.AddRange(new AuditEvent { OccurredAt = when, ClientIp = "192.0.2.7", Path = "/old" },
+            new AuditEvent { OccurredAt = when, ClientIp = "192.0.2.8" });
+        db.IpRules.Add(new() { Address = "192.0.2.8" });
+        await db.SaveChangesAsync();
+        var inventory = await client.GetStringAsync(audit + "/ips");
+        Assert.DoesNotContain("192.0.2.7", inventory);
+        Assert.Contains("192.0.2.8", inventory);
+        Assert.DoesNotContain("/old", await client.GetStringAsync(audit + "/ips/requests?ip=192.0.2.7"));
+        Assert.Contains("/old", await client.GetStringAsync(audit + "?ip=192.0.2.7"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

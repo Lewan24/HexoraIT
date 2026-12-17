@@ -9,6 +9,7 @@ namespace HexoraITApi.Application;
 public interface IWorkTaskService
 {
     Task<ApiOperationResult> GetAllAsync(Guid? organizationId, Guid? projectId, PaginationParameters? pagination, CancellationToken cancellationToken = default);
+    Task<byte[]?> PhotoAsync(Guid id, Guid photoId, CancellationToken token);
     Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ApiOperationResult> CreateAsync(Guid organizationId, CreateWorkTaskDto dto, CancellationToken cancellationToken = default);
     Task<ApiOperationResult> UpdateAsync(Guid id, UpdateWorkTaskDto dto, CancellationToken cancellationToken = default);
@@ -33,6 +34,23 @@ public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentU
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
 
+    public async Task<byte[]?> PhotoAsync(Guid id, Guid photoId, CancellationToken token)
+    {
+        // Keep the normal filtered read separate: IgnoreQueryFilters applies to the whole EF query.
+        var photo = db.TaskPhotos.Where(p => p.TaskId == id && p.Id == photoId);
+        var visible = await photo.Where(p => db.Tasks.Any(t => t.Id == p.TaskId))
+            .Select(p => p.Content).SingleOrDefaultAsync(token);
+        if (visible is not null) return visible;
+        // Clients may access their own reports without permission to browse the task board.
+        var mine = db.Tasks.IgnoreQueryFilters(["OrganizationAccess"])
+            .Where(t => t.Id == id && t.CreatedByUserId == userContext.UserId &&
+                db.UserOrganizations.Any(m => m.OrganizationId == t.OrganizationId && m.UserId == userContext.UserId &&
+                    m.User.SystemRole == SystemRole.Client && m.User.IsActive && !m.User.IsBlocked &&
+                    !m.Organization.IsArchived && !m.Organization.IsDeleted))
+            .Select(t => t.Id);
+        return await photo.Where(p => mine.Contains(p.TaskId)).Select(p => p.Content).SingleOrDefaultAsync(token);
+    }
+
     public async Task<ApiOperationResult> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var item = await db.Tasks.AsNoTracking().FirstOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
@@ -53,11 +71,16 @@ public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentU
         item.CreatedAt = DateTime.UtcNow;
         item.CreatedByUserId = userContext.UserId;
         item.CreatedByName = await db.Users.Where(user => user.Id == userContext.UserId).Select(user => user.DisplayName).SingleAsync(cancellationToken);
+        if (!TaskPhotos.Apply(db, item, dto.PhotoChanges)) return new(400);
         db.Tasks.Add(item);
         await db.SaveChangesAsync(cancellationToken);
-        if (notifications is not null && await db.Users.AnyAsync(user => user.Id == userContext.UserId && user.SystemRole == SystemRole.Client, cancellationToken))
-            await notifications.NotifyAsync(organizationId, "client_task_created", $"New client task: {item.Title}",
-                $"Client {item.CreatedByName} created task '{item.Title}'.", cancellationToken);
+        if (notifications is not null)
+        {
+            var client = await db.Users.AnyAsync(user => user.Id == userContext.UserId && user.SystemRole == SystemRole.Client, cancellationToken);
+            await notifications.NotifyAsync(organizationId, client ? "client_task_created" : "task_created",
+                client ? "Nowe zgłoszenie klienta" : "Nowe zadanie",
+                $"{item.CreatedByName}: „{item.Title}”. Priorytet: {item.Priority}.", cancellationToken, item.Id);
+        }
         return new(StatusCodes.Status201Created, mapper.ToDto(item), $"/api/tasks/{item.Id}");
     }
 
@@ -69,8 +92,16 @@ public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentU
         if (!await ProjectIsAvailableAsync(item.OrganizationId, dto.ProjectId, cancellationToken)) return new(StatusCodes.Status400BadRequest, "Project is not available in this organization.");
         if (!await AssetLinks.SetAsync(db, item, dto.AssetIds, cancellationToken))
             return new(StatusCodes.Status400BadRequest, "Invalid asset selection.");
+        if (!TaskPhotos.Apply(db, item, dto.PhotoChanges)) return new(400);
+        var before = item.Status;
         mapper.Update(dto, item);
-        await db.SaveChangesAsync(cancellationToken);
+        if (item.CreatedByUserId.HasValue && item.CreatedByUserId != userContext.UserId)
+            item.ClientEditLocked = true;
+        try { await db.SaveChangesAsync(cancellationToken); }
+        catch (DbUpdateConcurrencyException) { return new(409); }
+        if (notifications is not null && item.Status != before)
+            await notifications.NotifyAsync(item.OrganizationId, "task_status_changed", "Zmiana statusu zadania",
+                $"„{item.Title}”: {before} → {item.Status}.", cancellationToken, item.Id);
         return new(StatusCodes.Status204NoContent);
     }
 
@@ -80,9 +111,13 @@ public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentU
         var item = await db.Tasks.FirstOrDefaultAsync(task => task.Id == id, cancellationToken);
         if (item is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "tasks", true, item.Id)) return new(StatusCodes.Status403Forbidden);
+        var before = item.Status;
         item.Status = dto.Status.Value;
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return new(StatusCodes.Status409Conflict, "Task changed while saving. Refresh and try again."); }
+        if (notifications is not null && item.Status != before)
+            await notifications.NotifyAsync(item.OrganizationId, "task_status_changed", "Zmiana statusu zadania",
+                $"„{item.Title}”: {before} → {item.Status}.", cancellationToken, item.Id);
         return new(StatusCodes.Status200OK, new UpdateTaskStatusDto(item.Status));
     }
 

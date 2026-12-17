@@ -98,6 +98,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     private List<OrganizationActivity> CaptureOrganizationActivity()
     {
         ProtectOperationHistory();
+        foreach (var entry in ChangeTracker.Entries<WorkTask>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+        {
+            var task = entry.Entity;
+            if (task.Status != WorkTaskStatus.Todo || !string.IsNullOrWhiteSpace(task.Assignee))
+                task.ClientEditLocked = true;
+        }
+        foreach (var entry in ChangeTracker.Entries<Incident>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+        {
+            if (entry.Entity.CreatedByUserId.HasValue && entry.Entity.Status != IncidentStatus.Open)
+                entry.Entity.ClientEditLocked = true;
+        }
         if (CurrentUserId is not { } actor || actor == Guid.Empty) return [];
         var activity = OrganizationActivityCapture.Collect(ChangeTracker, actor);
         OrganizationActivities.AddRange(activity);
@@ -110,6 +121,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     }
 
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<IpRule> IpRules => Set<IpRule>();
     public DbSet<OrganizationActivity> OrganizationActivities => Set<OrganizationActivity>();
     private Guid? CurrentUserId => currentUser.UserId;
     public DbSet<ClientPermission> ClientPermissions => Set<ClientPermission>();
@@ -121,6 +133,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<OrganizationNotificationSettings> OrganizationNotificationSettings => Set<OrganizationNotificationSettings>();
     public DbSet<AccountActionToken> AccountActionTokens => Set<AccountActionToken>();
     public DbSet<NotificationDelivery> NotificationDeliveries => Set<NotificationDelivery>();
+    public DbSet<NotificationPolicy> NotificationPolicies => Set<NotificationPolicy>();
+    public DbSet<AuditSettings> AuditSettings => Set<AuditSettings>();
     public DbSet<OrganizationRole> OrganizationRoles => Set<OrganizationRole>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<OrganizationAudit> OrganizationAudits => Set<OrganizationAudit>();
@@ -141,7 +155,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<OrganizationAuditUpdate> OrganizationAuditUpdates => Set<OrganizationAuditUpdate>();
     public DbSet<OrganizationAuditAttachment> OrganizationAuditAttachments => Set<OrganizationAuditAttachment>();
     public DbSet<Organization> Organizations => Set<Organization>();
+    public DbSet<AssetCable> AssetCables => Set<AssetCable>();
     public DbSet<AssetRelation> AssetRelations => Set<AssetRelation>();
+    public DbSet<Stocktake> Stocktakes => Set<Stocktake>();
+    public DbSet<AssetLocation> AssetLocations => Set<AssetLocation>();
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<PasswordEntry> Passwords => Set<PasswordEntry>();
     public DbSet<PasswordFolder> PasswordFolders => Set<PasswordFolder>();
@@ -155,6 +172,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<InventoryEntry> InventoryEntries => Set<InventoryEntry>();
     public DbSet<KnowledgeArticle> KnowledgeArticles => Set<KnowledgeArticle>();
     public DbSet<Project> Projects => Set<Project>();
+    public DbSet<IncidentPhoto> IncidentPhotos => Set<IncidentPhoto>();
+    public DbSet<TaskPhoto> TaskPhotos => Set<TaskPhoto>();
     public DbSet<WorkTask> Tasks => Set<WorkTask>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<WarrantyItem> WarrantyItems => Set<WarrantyItem>();
@@ -422,17 +441,60 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
             e.Property(o => o.Initials).HasMaxLength(8);
         });
 
+        b.Entity<Stocktake>(e =>
+        {
+            e.Property(x => x.Rows).HasJsonRecords();
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasOne<UserOrganization>().WithMany().HasForeignKey(x => new { x.UserId, x.OrganizationId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.UserId, x.OrganizationId }).IsUnique().HasFilter("\"ClosedAt\" IS NULL");
+            e.HasQueryFilter(x => x.UserId == CurrentUserId && Organizations.Any(o => o.Id == x.OrganizationId));
+        });
+
+        b.Entity<AssetLocation>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(96).IsRequired();
+            e.HasIndex(x => new { x.OrganizationId, x.ParentId, x.Name }).IsUnique().AreNullsDistinct(false);
+            e.HasOne<AssetLocation>().WithMany().HasForeignKey(x => new { x.ParentId, x.OrganizationId })
+                .HasPrincipalKey(x => new { x.Id, x.OrganizationId }).OnDelete(DeleteBehavior.NoAction);
+        });
+
         b.Entity<Asset>(e =>
         {
+            e.Property(a => a.Specifications).HasJsonRecords();
+            e.Property(a => a.Ports).HasJsonRecords();
+            e.Property(a => a.Ports).HasDefaultValueSql("'[]'");
+            e.Property(a => a.Panels).HasJsonRecords();
+            e.Property(a => a.Panels).HasDefaultValueSql("'[]'");
+            e.Property(a => a.Specifications).HasDefaultValueSql("'[]'");
+            e.Property(a => a.LocationId).IsConcurrencyToken();
+            e.HasOne<AssetLocation>().WithMany().HasForeignKey(a => new { a.LocationId, a.OrganizationId })
+                .HasPrincipalKey(x => new { x.Id, x.OrganizationId }).OnDelete(DeleteBehavior.NoAction);
             e.Property(a => a.TechnicalOwner).HasMaxLength(200);
             e.Property(a => a.Name).HasMaxLength(200).IsRequired();
             e.Property(a => a.Tags).HasJsonStringList();
             e.HasIndex(a => new { a.OrganizationId, a.Name });
         });
 
+        b.Entity<AssetCable>(e =>
+        {
+            e.Property(c => c.Label).HasMaxLength(80);
+            e.Property(c => c.SourcePort).HasMaxLength(80);
+            e.Property(c => c.TargetPort).HasMaxLength(80);
+            e.Property(c => c.Medium).HasMaxLength(8);
+            e.HasIndex(c => new { c.OrganizationId, c.Label }).IsUnique();
+            e.HasOne<Asset>().WithMany().HasForeignKey(c => new { c.SourceId, c.OrganizationId })
+                .HasPrincipalKey(a => new { a.Id, a.OrganizationId }).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Asset>().WithMany().HasForeignKey(c => new { c.TargetId, c.OrganizationId })
+                .HasPrincipalKey(a => new { a.Id, a.OrganizationId }).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<StoredFile>().WithMany().HasForeignKey(c => c.ProjectId).OnDelete(DeleteBehavior.SetNull);
+            e.HasQueryFilter(c => Assets.Any(a => a.Id == c.SourceId) && Assets.Any(a => a.Id == c.TargetId));
+        });
         b.Entity<AssetRelation>(e =>
         {
             e.Property(r => r.Kind).HasMaxLength(32);
+            e.Property(r => r.Face).HasMaxLength(5);
+            e.HasIndex(r => r.TargetId).IsUnique().HasFilter("\"Kind\" = 'rackMount'");
             e.HasIndex(r => new { r.SourceId, r.TargetId, r.Kind }).IsUnique();
             e.HasOne<Asset>().WithMany().HasForeignKey(r => new { r.SourceId, r.OrganizationId })
                 .HasPrincipalKey(a => new { a.Id, a.OrganizationId }).OnDelete(DeleteBehavior.NoAction);
@@ -486,6 +548,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
 
         b.Entity<Contract>(e =>
         {
+            e.Property(x => x.Service).HasColumnType("jsonb").HasConversion(
+                v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+                v => JsonSerializer.Deserialize<ExternalService>(v, (JsonSerializerOptions?)null));
+            e.Property(x => x.Renewals).HasJsonRecords();
+            e.Property(x => x.Renewals).HasDefaultValueSql("'[]'");
+            e.Property(x => x.ServiceVersion).IsConcurrencyToken();
             e.Property(c => c.Value).HasColumnType("decimal(18,2)");
         });
 
@@ -498,8 +566,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
                 .HasColumnType("decimal(18,2)");
         });
 
+        b.Entity<IncidentPhoto>(e =>
+        {
+            e.HasKey(p => new { p.IncidentId, p.Id });
+            e.HasOne<Incident>().WithMany().HasForeignKey(p => p.IncidentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<Incident>(e =>
         {
+            e.Property(i => i.PhotoIds).HasJsonGuidList();
+            e.Property(i => i.ClientEditLocked).IsConcurrencyToken();
+            e.HasIndex(i => new { i.OrganizationId, i.CreatedByUserId, i.CreatedAt });
             e.Property(i => i.Tags).HasJsonStringList();
             e.Property(i => i.AffectedSystems).HasJsonStringList();
             e.Property(i => i.AssetIds).HasJsonGuidList();
@@ -551,8 +628,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
             e.Property(p => p.Name).HasMaxLength(200).IsRequired();
         });
         
+        b.Entity<TaskPhoto>(e =>
+        {
+            e.HasKey(p => new { p.TaskId, p.Id });
+            e.HasOne<WorkTask>().WithMany().HasForeignKey(p => p.TaskId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<WorkTask>(e =>
         {
+            e.Property(t => t.PhotoIds).HasJsonGuidList();
+            e.Property(t => t.ClientEditLocked).IsConcurrencyToken();
             e.Property(t => t.Tags).HasJsonStringList();
             e.Property(t => t.AssetIds).HasJsonGuidList();
             e.HasOne(t => t.Project)

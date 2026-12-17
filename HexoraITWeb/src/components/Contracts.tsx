@@ -1,3 +1,7 @@
+import { dashboardDay, localDashboardDay } from '../lib/dashboardDates'
+import { nextServiceDate } from '../lib/serviceSchedule'
+import { billingLabel } from '../lib/serviceBillingLabel'
+import { ServiceFields, ServiceSummary } from './ServiceFields'
 import { contextItem } from './ui/contextItems'
 import ContextCommand, { ContextDelete } from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
@@ -13,6 +17,7 @@ import type { Contract, ContractCategory, ContractStatus } from '../api/types'
 import DocumentAttachment from '../components/DocumentAttachment'
 import { contractsApi } from '../api/resources'
 
+const kinds = ['Domain', 'Certificate', 'Hosting', 'Subscription']
 const CATEGORIES: ContractCategory[] = ['Service', 'Support', 'Maintenance', 'Lease', 'NDA', 'SLA', 'Software', 'Other']
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'CZK', 'PLN']
 
@@ -21,6 +26,14 @@ const STATUS_CONFIG: Record<ContractStatus, { cls: string; icon: React.ReactNode
   expiring: { cls: 'bg-orange-500/15 text-orange-400 border-orange-500/30', icon: <AlertTriangle size={11} />, label: 'Expiring' },
   expired:  { cls: 'bg-red-500/15 text-red-400 border-red-500/30',         icon: <AlertTriangle size={11} />, label: 'Expired' },
   draft:    { cls: 'bg-navy-500/20 text-ink-muted border-edge-default',    icon: <Clock size={11} />,        label: 'Draft' },
+}
+
+function contractStatus(contract: Contract) {
+  const status = STATUS_CONFIG[contract.status]
+  if (!contract.service?.scheduled) return status
+  if (contract.status === 'expired') return { ...status, label: 'Overdue' }
+  if (contract.status === 'expiring') return { ...status, label: 'Upcoming renewal' }
+  return status
 }
 
 const CAT_COLORS: Record<ContractCategory, string> = {
@@ -35,7 +48,7 @@ const CAT_COLORS: Record<ContractCategory, string> = {
 }
 
 function daysUntil(date: string) {
-  return Math.ceil((new Date(date).getTime() - Date.now()) / 86400000)
+  return (dashboardDay(date) ?? NaN) - localDashboardDay(new Date())
 }
 
 const inp = (err?: string) =>
@@ -43,12 +56,17 @@ const inp = (err?: string) =>
 
 // ─── Contract Modal ───────────────────────────────────────────────────────────
 
-function ContractModal({ initial, onClose, onSave }: {
+function ContractModal({ initial, external, renewing, onClose, onSave }: {
+  external?: boolean
+  renewing?: boolean
   initial?: Contract
   onClose: () => void
   onSave: (c: Omit<Contract, 'id' | 'status' | 'document'>, pendingFile?: File) => Promise<void>
 }) {
   useLocale()
+  const [service, setService] = useState<Contract['service']>(initial?.service
+    ? renewing ? { ...initial.service, renewalDate: null, noticeDate: null } : initial.service
+    : external ? { kind: 'Domain', billing: 'Yearly' } : null)
   const [form, setForm] = useState({
     name: initial?.name ?? '',
     vendor: initial?.vendor ?? '',
@@ -56,13 +74,14 @@ function ContractModal({ initial, onClose, onSave }: {
     startDate: initial?.startDate ?? '',
     endDate: initial?.endDate ?? '',
     value: initial?.value != null ? String(initial.value) : '',
-    currency: initial?.currency ?? 'USD',
+    currency: initial?.currency ?? (external ? 'PLN' : 'USD'),
     autoRenew: initial?.autoRenew ?? false,
     notes: initial?.notes ?? '',
     starred: initial?.starred ?? false,
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
+  const [paidOn, setPaidOn] = useState('')
   const [pendingFile, setPendingFile] = useState<File | undefined>()
 
   const set = (k: string, v: string | boolean) => {
@@ -70,24 +89,42 @@ function ContractModal({ initial, onClose, onSave }: {
     if (typeof v === 'string') setErrors(e => ({ ...e, [k]: '' }))
   }
 
+  const sameSchedule = initial?.service?.scheduled && initial.startDate === form.startDate &&
+    initial.service.billing === service?.billing && initial.service.intervalDays === service?.intervalDays
+  const endDate = service?.scheduled
+    ? sameSchedule && !renewing ? initial.endDate : nextServiceDate(form.startDate, service.billing, service.intervalDays ?? 0,
+        renewing && initial ? initial.endDate : initial?.renewals?.at(-1)?.oldEnd ?? form.startDate)
+    : form.endDate
+
   const submit = async () => {
     const e: Record<string, string> = {}
     if (!form.name.trim()) e.name = tr("Required")
     if (!form.vendor.trim()) e.vendor = tr("Required")
-    if (!form.endDate) e.endDate = tr("Required")
+    if (service && !form.startDate) e.service = tr("Start Date") + " · " + tr("Required")
+    if (!endDate) e.endDate = tr("Required")
+    if (service && (form.startDate > endDate || Number(form.value) < 0 ||
+      (service.noticeDate ?? '') > endDate || (!service.scheduled && (service.renewalDate ?? '') > endDate)))
+      e.service = tr('Check the cost and service dates.')
+    if (renewing && initial && (endDate <= initial.endDate ||
+        (service?.noticeDate && service.noticeDate <= initial.endDate) || (service?.renewalDate && service.renewalDate <= initial.endDate)))
+      e.service = tr('Enter the new expiry date and the next deadlines.')
     setErrors(e)
-    if (Object.keys(e).length || submitting) return
+    if (Object.keys(e).length || submitting) {
+      if (e.service) window.requestAnimationFrame(() => document.querySelector('[data-service-error]')?.scrollIntoView({ block: 'center' }))
+      return
+    }
     setSubmitting(true)
     try {
       await onSave({
+        service: service?.scheduled ? { ...service, renewalDate: endDate } : service, confirmRenewal: !!renewing, paidOn: renewing && paidOn ? paidOn : null, serviceVersion: initial?.serviceVersion ?? 0,
         name: form.name.trim(),
         vendor: form.vendor.trim(),
         category: form.category,
         startDate: form.startDate,
-        endDate: form.endDate,
+        endDate,
         value: Number(form.value) || 0,
         currency: form.currency,
-        autoRenew: form.autoRenew,
+        autoRenew: service?.scheduled || form.autoRenew,
         notes: form.notes.trim(),
         starred: form.starred,
       }, pendingFile)
@@ -103,15 +140,21 @@ function ContractModal({ initial, onClose, onSave }: {
         style={{ animation: 'modalIn 0.18s ease-out' }} onClick={e => e.stopPropagation()}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-edge-subtle">
           <div>
-            <h2 className="text-sm font-semibold text-ink-primary">{initial ? tr("Edit Contract") : tr("Add Contract")}</h2>
-            <p className="text-[11px] text-ink-muted mt-0.5">{tr("Vendor agreements, SLAs, leases")}</p>
+            <h2 className="text-sm font-semibold text-ink-primary">{renewing ? tr('Record renewal') : service ? tr('External service') : initial ? tr('Edit Contract') : tr('Add Contract')}</h2>
+            <p className="text-[11px] text-ink-muted mt-0.5">{service ? tr('Domains, certificates, hosting and subscriptions') : tr('Vendor agreements, SLAs, leases')}</p>
           </div>
           <button onClick={() => !submitting && onClose()} disabled={submitting} className="p-1.5 rounded-lg text-ink-muted hover:text-ink-primary hover:bg-navy-700 transition-colors disabled:opacity-40"><X size={14} /></button>
         </div>
         <div className="px-6 py-5 space-y-4 max-h-[65vh] overflow-y-auto">
+          {service && <label className="block text-xs text-ink-secondary">{tr('Service type')}
+            <select className={inp()} value={service.kind} disabled={submitting || !!initial}
+              onChange={e => setService({ ...service, kind: e.target.value, issuer: '', installations: '', domains: '', registrar: '', dns: '' })}>
+              {kinds.map(k => <option key={k} value={k}>{tr(k)}</option>)}
+            </select>
+          </label>}
           <div>
-            <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Contract Name *")}</label>
-            <input value={form.name} onChange={e => set('name', e.target.value)} placeholder={tr("e.g. Annual Support Agreement")} maxLength={200} className={inp(errors.name)} autoFocus disabled={submitting} />
+            <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr(service ? 'Service name *' : 'Contract Name *')}</label>
+            <input value={form.name} onChange={e => set('name', e.target.value)} placeholder={service ? 'example.com' : tr("e.g. Annual Support Agreement")} maxLength={200} className={inp(errors.name)} autoFocus disabled={submitting} />
             {errors.name && <p className="text-[10px] text-red-400 mt-1">{errors.name}</p>}
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -127,20 +170,39 @@ function ContractModal({ initial, onClose, onSave }: {
               </select>
             </div>
           </div>
+          {errors.service && <p data-service-error role="alert" className="text-xs text-red-400">{errors.service}</p>}
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-[11px] font-medium text-ink-secondary">{tr("Auto-Renew")}</p>
+              <p className="text-[10px] text-ink-muted">{tr(service ? "Renewal confirmation hint" : "Contract renews automatically")}</p>
+            </div>
+            <button role="switch" aria-label={tr("Auto-Renew")} aria-checked={form.autoRenew} onClick={() => {
+              set('autoRenew', !form.autoRenew)
+              if (service) setService({ ...service, scheduled: !form.autoRenew, renewalDate: null })
+            }} disabled={submitting}
+              className={`relative w-10 h-5 rounded-full transition-colors disabled:opacity-50 ${form.autoRenew ? 'bg-blue-500' : 'bg-navy-600 border border-edge-default'}`}>
+              <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${form.autoRenew ? 'left-5' : 'left-0.5'}`} />
+            </button>
+          </div>
+          {service && <ServiceFields value={service} change={setService} />}
+          {renewing && <label className="block text-xs text-ink-secondary">{tr('Payment date')}
+            <input type="date" value={paidOn} onChange={e => setPaidOn(e.target.value)} className={inp()} />
+          </label>}
+          {renewing && initial && <p className="text-xs text-ink-link">{tr('Previous expiry and cost')} · {initial.endDate} · {initial.value} {initial.currency}</p>}
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Start Date")}</label>
               <input type="date" value={form.startDate} onChange={e => set('startDate', e.target.value)} className={inp()} disabled={submitting} />
             </div>
             <div>
-              <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("End Date *")}</label>
-              <input type="date" value={form.endDate} onChange={e => set('endDate', e.target.value)} className={inp(errors.endDate)} disabled={submitting} />
+              <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr(service?.scheduled ? 'Renewal date' : service ? 'Expiry date *' : 'End Date *')}</label>
+              <input type="date" readOnly={service?.scheduled} value={endDate} onChange={e => set('endDate', e.target.value)} className={inp(errors.endDate)} disabled={submitting} />
               {errors.endDate && <p className="text-[10px] text-red-400 mt-1">{errors.endDate}</p>}
             </div>
           </div>
           <div className="grid grid-cols-3 gap-4">
             <div className="col-span-2">
-              <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Contract Value")}</label>
+              <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr(service ? 'Cost per period' : 'Contract Value')}</label>
               <input value={form.value} onChange={e => set('value', e.target.value)} placeholder={"0.00"} className={inp() + ' font-mono'} disabled={submitting} />
             </div>
             <div>
@@ -168,16 +230,7 @@ function ContractModal({ initial, onClose, onSave }: {
               downloadFn={contractsApi.downloadDocument}
             />
           </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-[11px] font-medium text-ink-secondary">{tr("Auto-Renew")}</p>
-              <p className="text-[10px] text-ink-muted">{tr("Contract renews automatically")}</p>
-            </div>
-            <button onClick={() => !submitting && set('autoRenew', !form.autoRenew)} disabled={submitting}
-              className={`relative w-10 h-5 rounded-full transition-colors disabled:opacity-50 ${form.autoRenew ? 'bg-blue-500' : 'bg-navy-600 border border-edge-default'}`}>
-              <span className={`absolute top-0.5 w-4 h-4 rounded-full bg-white transition-all ${form.autoRenew ? 'left-5' : 'left-0.5'}`} />
-            </button>
-          </div>
+
         </div>
         <div className="flex items-center justify-between px-6 py-4 border-t border-edge-subtle bg-navy-900/40">
           <button onClick={() => !submitting && set('starred', !form.starred)} disabled={submitting}
@@ -188,7 +241,7 @@ function ContractModal({ initial, onClose, onSave }: {
             <button onClick={submit} disabled={submitting} className="px-4 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-400 text-white text-xs font-medium transition-all active:scale-95 disabled:opacity-60 flex items-center gap-1.5"
               style={{ boxShadow: '0 1px 10px rgba(37,99,235,0.3)' }}>
               {submitting && <Loader2 size={11} className="animate-spin" />}
-              {submitting ? tr("Saving…") : initial ? tr("Save Changes") : tr("Add Contract")}
+              {submitting ? tr('Saving…') : renewing ? tr('Confirm renewal') : initial ? tr('Save Changes') : tr(service ? 'Add service' : 'Add Contract')}
             </button>
           </div>
         </div>
@@ -199,7 +252,8 @@ function ContractModal({ initial, onClose, onSave }: {
 
 // ─── Contract Detail ──────────────────────────────────────────────────────────
 
-function ContractDetail({ contract, onEdit, onDelete, onToggleStar }: {
+function ContractDetail({ contract, onEdit, onDelete, onToggleStar, renew }: {
+  renew: () => void
   contract: Contract
   onEdit: () => void
   onDelete: () => void
@@ -207,7 +261,7 @@ function ContractDetail({ contract, onEdit, onDelete, onToggleStar }: {
 }) {
   useLocale()
   const { uploadContractDocument } = useApp()
-  const sc = STATUS_CONFIG[contract.status]
+  const sc = contractStatus(contract)
   const days = daysUntil(contract.endDate)
 
   return (
@@ -221,7 +275,7 @@ function ContractDetail({ contract, onEdit, onDelete, onToggleStar }: {
                 {sc.icon} {tr(sc.label)}
               </span>
               <span className={`text-[10px] font-mono px-1.5 py-0.5 rounded-md border font-semibold ${CAT_COLORS[contract.category]}`}>
-                {tr(contract.category)}
+                {tr(contract.service?.kind ?? contract.category)}
               </span>
               {contract.autoRenew && (
                 <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
@@ -243,7 +297,7 @@ function ContractDetail({ contract, onEdit, onDelete, onToggleStar }: {
       {Math.abs(days) < 365 && (
         <div className={`px-5 py-2.5 border-b border-edge-subtle ${days < 0 ? 'bg-red-500/5' : days <= 60 ? 'bg-orange-500/5' : ''}`}>
           <p className={`text-xs font-semibold font-mono ${days < 0 ? 'text-red-400' : days <= 60 ? 'text-orange-400' : 'text-ink-secondary'}`}>
-            {days < 0 ? tr('Expired {{count}} days ago', { count: Math.abs(days) }) : tr('Expires in {{count}} days', { count: days })}
+            {contract.service?.scheduled ? tr(days < 0 ? '{{count}}d ago' : '{{count}}d left', { count: Math.abs(days) }) : days < 0 ? tr('Expired {{count}} days ago', { count: Math.abs(days) }) : tr('Expires in {{count}} days', { count: days })}
           </p>
         </div>
       )}
@@ -252,7 +306,7 @@ function ContractDetail({ contract, onEdit, onDelete, onToggleStar }: {
         {[
           { label: 'Vendor', value: contract.vendor, icon: <Building2 size={11} /> },
           { label: 'Start', value: contract.startDate || '—', icon: <Calendar size={11} />, mono: true },
-          { label: 'End', value: contract.endDate, icon: <Calendar size={11} />, mono: true },
+          { label: contract.service?.scheduled ? 'Renewal date' : 'End', value: contract.endDate, icon: <Calendar size={11} />, mono: true },
           { label: 'Value', value: contract.value > 0 ? `${contract.value.toLocaleString(locale())} ${contract.currency}` : '—', icon: <DollarSign size={11} />, mono: true },
         ].map((r, i) => (
           <div key={i} className="flex items-center gap-2 py-2.5">
@@ -263,6 +317,7 @@ function ContractDetail({ contract, onEdit, onDelete, onToggleStar }: {
         ))}
       </div>
 
+      <ServiceSummary contract={contract} renew={renew} />
       {contract.notes && (
         <div className="px-5 py-4 border-t border-edge-subtle">
           <p className="text-[10px] font-semibold text-ink-muted uppercase tracking-wider mb-2">{tr("Notes")}</p>
@@ -293,37 +348,51 @@ export default function Contracts() {
   const { selectedId: routeId, mobileDetailOpen, openRecord, closeRecord, removeRecord } = useWorkspaceRecord()
   const [savedId, setSavedId] = useState<string | null>(null)
   const selectedId = routeId ?? savedId
-  const [modal, setModal] = useState<{ open: boolean; initial?: Contract }>({ open: false })
+  const [modal, setModal] = useState<{ open: boolean; initial?: Contract; external?: boolean; renewing?: boolean }>({ open: false })
   const savedContract = useRef<Contract | null>(null)
   const [catOpen, setCatOpen] = useState(false)
   const [catFilter, setCatFilter] = useState<ContractCategory | 'All'>('All')
 
+  const [kind, setKind] = useState('')
   const filtered = contracts.filter(c =>
+    (!kind || c.service?.kind === kind) &&
     (statusFilter === 'All' || c.status === statusFilter) &&
     (catFilter === 'All' || c.category === catFilter) &&
     (c.name.toLowerCase().includes(query.toLowerCase()) ||
-     c.vendor.toLowerCase().includes(query.toLowerCase()))
+     c.vendor.toLowerCase().includes(query.toLowerCase()) ||
+     [c.service?.registrar, c.service?.dns, c.service?.issuer, c.service?.domains, c.service?.installations]
+       .some(text => text?.toLowerCase().includes(query.toLowerCase())))
   )
 
-  const activeSelectedId = selectedId ?? contracts[0]?.id ?? null
+  const activeSelectedId = filtered.some(c => c.id === selectedId) ? selectedId : filtered[0]?.id
   const selected = contracts.find(c => c.id === activeSelectedId) ?? null
 
-  const totalValue = contracts.reduce((s, c) => s + c.value, 0)
+  const totals = new Map<string, number>()
+  for (const c of contracts) {
+    const key = c.currency + (c.service ? ' / ' + billingLabel(c.service) : '')
+    totals.set(key, (totals.get(key) ?? 0) + c.value)
+  }
+  const totalValue = [...totals].map(([key, amount]) => amount.toLocaleString(locale()) + ' ' + key).join(' · ')
   const active = contracts.filter(c => c.status === 'active').length
   const expiring = contracts.filter(c => c.status === 'expiring').length
   const expired = contracts.filter(c => c.status === 'expired').length
 
   const handleSave = async (data: Omit<Contract, 'id' | 'status' | 'document'>, pendingFile?: File) => {
     let saved = savedContract.current ?? modal.initial
-    if (saved) {
-      await updateContract({ ...saved, ...data })
-      saved = { ...saved, ...data }
+    if (savedContract.current) {
+      saved = savedContract.current
+    } else if (saved) {
+      saved = await updateContract({ ...saved, ...data })
     } else {
       saved = await addContract(data)
     }
     // Retain the server ID after partial success so retries never create duplicates.
     savedContract.current = saved
     setSavedId(saved.id)
+    setKind('')
+    setStatusFilter('All')
+    setCatFilter('All')
+    setQuery('')
     if (pendingFile) {
       try {
         savedContract.current = await uploadContractDocument(saved.id, pendingFile)
@@ -333,6 +402,7 @@ export default function Contracts() {
       }
     }
     savedContract.current = null
+    openRecord(saved.id)
     setModal({ open: false })
   }
 
@@ -356,12 +426,17 @@ export default function Contracts() {
       <div className="flex flex-wrap items-start justify-between mb-5 gap-3">
         <div>
           <h1 className="workspace-title text-ink-primary">{tr("Contracts")}</h1>
-          <p className="text-xs text-ink-muted mt-0.5">{contracts.length}  {tr("contracts ·")} {totalValue.toLocaleString(locale())}  {tr("total value")}</p>
+          <p className="text-xs text-ink-muted mt-0.5">{contracts.length}  {tr("contracts ·")} {totalValue}</p>
         </div>
-        <button onClick={() => { savedContract.current = null; setModal({ open: true }) }}
+        <div className="flex flex-wrap gap-2">
+        <button disabled={!canWrite('contracts')} onClick={() => { savedContract.current = null; setModal({ open: true, external: true }) }}
+          className="flex items-center gap-2 rounded-lg border border-edge-default bg-navy-800 px-3 py-2 text-sm text-ink-primary hover:bg-navy-700 disabled:opacity-50">
+          <Plus size={14} />{tr('Add service')}</button>
+        <button disabled={!canWrite('contracts')} onClick={() => { savedContract.current = null; setModal({ open: true }) }}
           className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 active:scale-95 text-white text-sm font-medium transition-all flex-shrink-0"
           style={{ boxShadow: '0 1px 12px rgba(37,99,235,0.3)' }}>
           <Plus size={14} />  {tr("Add Contract")} </button>
+        </div>
       </div>
 
       {/* Stats */}
@@ -370,7 +445,7 @@ export default function Contracts() {
           { label: 'Active', value: active, color: 'text-green-400', status: 'active' as const },
           { label: 'Expiring', value: expiring, color: 'text-orange-400', status: 'expiring' as const },
           { label: 'Expired', value: expired, color: 'text-red-400', status: 'expired' as const },
-          { label: 'Total Value', value: `${(totalValue / 1000).toFixed(1)}k`, color: 'text-blue-400', status: null },
+          { label: 'External services', value: contracts.filter(c => c.service).length, color: 'text-blue-400', status: null },
         ].map((card, i) => (
           <div key={i}
             onClick={() => card.status && setStatusFilter(statusFilter === card.status ? 'All' : card.status)}
@@ -387,6 +462,13 @@ export default function Contracts() {
           <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none" />
           <input value={query} onChange={e => setQuery(e.target.value)} placeholder={tr("Search contracts…")}
             className="w-full pl-8 pr-3 py-2 rounded-lg bg-navy-800 border border-edge-default text-ink-primary text-xs placeholder:text-ink-muted focus:border-blue-500 focus:outline-none transition-colors" />
+        </div>
+        <div className="relative">
+          <select aria-label={tr('Service type')} value={kind} onChange={e => setKind(e.target.value)}
+            className="mr-2 rounded-lg border border-edge-default bg-navy-800 p-2 text-xs text-ink-secondary">
+            <option value="">{tr('All types')}</option>
+            {kinds.map(k => <option key={k} value={k}>{tr(k)}</option>)}
+          </select>
         </div>
         <div className="relative">
           <button onClick={() => setCatOpen(!catOpen)}
@@ -434,7 +516,7 @@ export default function Contracts() {
               <tbody className="divide-y divide-edge-subtle">
                 {filtered.map(c => {
                   const days = daysUntil(c.endDate)
-                  const sc = STATUS_CONFIG[c.status]
+                  const sc = contractStatus(c)
                   return (
                     <tr key={c.id} {...contextItem('contracts', c.id, c.name, { open: tr('Open details') })}
                       onClick={() => openRecord(c.id)}
@@ -449,7 +531,7 @@ export default function Contracts() {
                           {c.starred && <Star size={10} className="text-yellow-400 fill-yellow-400 mt-0.5 flex-shrink-0" />}
                           <div className="min-w-0">
                             <p className="text-ink-primary font-medium truncate max-w-[160px]"><RecordIndex index={c.sortIndex} />{c.name}</p>
-                            <span className={`text-[9px] font-mono px-1 py-0.5 rounded border font-semibold ${CAT_COLORS[c.category]}`}>{tr(c.category)}</span>
+                            <span className={`text-[9px] font-mono px-1 py-0.5 rounded border font-semibold ${CAT_COLORS[c.category]}`}>{tr(c.service?.kind ?? c.category)}</span>
                           </div>
                         </div>
                       </td>
@@ -486,6 +568,7 @@ export default function Contracts() {
             <div className="sticky top-4">
               <ContractDetail
                 contract={selected}
+                renew={() => { savedContract.current = null; setModal({ open: true, initial: selected, renewing: true }) }}
                 onEdit={() => { savedContract.current = null; setModal({ open: true, initial: selected }) }}
                 onDelete={() => handleDelete(selected.id)}
                 onToggleStar={() => toggleStarContract(selected.id)}
@@ -503,7 +586,7 @@ export default function Contracts() {
       </div>
 
       {catOpen && <div className="fixed inset-0 z-20" onClick={() => setCatOpen(false)} />}
-      {modal.open && <ContractModal initial={modal.initial} onClose={() => setModal({ open: false })} onSave={handleSave} />}
+      {modal.open && <ContractModal external={modal.external} renewing={modal.renewing} initial={modal.initial} onClose={() => setModal({ open: false })} onSave={handleSave} />}
     </div>
   )
 }

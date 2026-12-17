@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace HexoraITApi.Domain.Entities;
 
-public enum AssetType { Server, Workstation, Network, Storage, AP, Printer, Phone, Camera, Recorder, VirtualMachine, Laptop, CashRegister, PaymentTerminal, BarcodeScanner, Tablet, Monitor, Switch, Router, Firewall, UPS }
+public enum AssetType { Server, Workstation, Network, Storage, AP, Printer, Phone, Camera, Recorder, VirtualMachine, Laptop, CashRegister, PaymentTerminal, BarcodeScanner, Tablet, Monitor, Switch, Router, Firewall, UPS, Rack, PatchPanel, NetworkOutlet }
 public enum AssetStatus
 {
     [JsonStringEnumMemberName("online")] Online,
