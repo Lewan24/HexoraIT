@@ -299,8 +299,8 @@ export const emailSettingsApi = {
   updateGlobal: (data: GlobalEmailSettings & { password?: string }) => http.put<GlobalEmailSettings>('/admin/email-settings', data),
   test: (recipient: string) => http.post<void>('/admin/email-settings/test', { recipient }),
   getOrganization: (organizationId: string) => http.get<OrganizationNotificationSettings>(`/organizations/${organizationId}/notification-settings`),
-  updateOrganization: (organizationId: string, data: Omit<OrganizationNotificationSettings, 'emailServiceAvailable'>) =>
-    http.put<void>(`/organizations/${organizationId}/notification-settings`, data),
+  updateOrganization: (organizationId: string, { rules, inheritExpiryDays, expiryWarningDays }: Pick<OrganizationNotificationSettings, 'rules' | 'inheritExpiryDays' | 'expiryWarningDays'>) =>
+    http.put<void>(`/organizations/${organizationId}/notification-settings`, { rules, inheritExpiryDays, expiryWarningDays }),
 }
 
 export const inventoryApi = {

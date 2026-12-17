@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using HexoraITApi.Domain.Entities;
+using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -48,15 +49,24 @@ public static class NotificationRules
         if (settings.OverridesJson is not null)
             return JsonSerializer.Deserialize<Dictionary<string, string>>(settings.OverridesJson)!;
         // Preserve the six preferences saved before per-event inheritance was available.
-        return new()
+        return LegacyOverrides(new(settings.LicenseExpiring, settings.ClientTaskCreated, settings.IncidentCreated,
+            settings.ContractExpiring, settings.WarrantyExpiring, settings.RoleOrMembershipChanged));
+    }
+
+    internal static Dictionary<string, string> LegacyOverrides(UpdateOrganizationNotificationSettingsDto input)
+    {
+        var rules = new Dictionary<string, string>();
+        void Add(string key, bool? enabled)
         {
-            ["client_task_created"] = settings.ClientTaskCreated ? "caretakers" : "off",
-            ["incident_created"] = settings.IncidentCreated ? "managers" : "off",
-            ["license_expiring"] = settings.LicenseExpiring ? "managers" : "off",
-            ["contract_expiring"] = settings.ContractExpiring ? "managers" : "off",
-            ["warranty_expiring"] = settings.WarrantyExpiring ? "managers" : "off",
-            ["role_membership_changed"] = settings.RoleOrMembershipChanged ? "managers" : "off"
-        };
+            if (enabled.HasValue) rules[key] = enabled.Value ? Defaults[key] : "off";
+        }
+        Add("client_task_created", input.ClientTaskCreated);
+        Add("incident_created", input.IncidentCreated);
+        Add("license_expiring", input.LicenseExpiring);
+        Add("contract_expiring", input.ContractExpiring);
+        Add("warranty_expiring", input.WarrantyExpiring);
+        Add("role_membership_changed", input.RoleOrMembershipChanged);
+        return rules;
     }
 
     internal static int Days(NotificationPolicy policy, OrganizationNotificationSettings? local) =>

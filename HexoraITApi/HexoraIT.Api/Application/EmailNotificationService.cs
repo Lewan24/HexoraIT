@@ -1,5 +1,7 @@
-using System.Net;
-using System.Net.Mail;
+using MailKit.Net.Smtp;
+using MailKit.Security;
+using MimeKit;
+using System.Net.Sockets;
 using System.Text.Json;
 using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
@@ -11,9 +13,37 @@ using Microsoft.Extensions.Options;
 
 namespace HexoraITApi.Application;
 
+public enum EmailDeliveryResult { Sent, Disabled, InvalidHost, DnsFailure, ConnectionFailed, TlsFailed, AuthenticationFailed, AuthenticationInterrupted, MissingCredentials, Failed }
+
 public interface IEmailSender
 {
-    Task<bool> SendAsync(string recipient, string subject, string textBody, CancellationToken token = default);
+    Task<EmailDeliveryResult> DeliverAsync(string recipient, string subject, string textBody, CancellationToken token = default);
+
+    async Task<bool> SendAsync(string recipient, string subject, string textBody, CancellationToken token = default) =>
+        await DeliverAsync(recipient, subject, textBody, token) == EmailDeliveryResult.Sent;
+}
+
+internal static class SmtpHost
+{
+    public static bool IsGmail(string host) => host.TrimEnd('.').Equals("smtp.gmail.com", StringComparison.OrdinalIgnoreCase);
+
+    public const string Error = "Check the SMTP host and port. Example: smtp.gmail.com with port 587.";
+
+    public static string? Normalize(string value, int port)
+    {
+        var host = value.Trim();
+        if (host.StartsWith("smtp://", StringComparison.OrdinalIgnoreCase)) host = host[7..];
+        if (host.EndsWith('/')) host = host[..^1];
+        if (host.EndsWith($":{port}", StringComparison.Ordinal) && host.Count(c => c == ':') == 1)
+            host = host[..host.LastIndexOf(':')];
+
+        return Uri.CheckHostName(host) switch
+        {
+            UriHostNameType.Dns or UriHostNameType.IPv4 => host,
+            UriHostNameType.IPv6 => host.Trim('[', ']'),
+            _ => null
+        };
+    }
 }
 
 public interface IEmailSecretProtector
@@ -34,44 +64,103 @@ public sealed class SmtpEmailSender(
     IEmailSecretProtector secrets,
     ILogger<SmtpEmailSender> logger) : IEmailSender
 {
-    public async Task<bool> SendAsync(string recipient, string subject, string textBody, CancellationToken token = default)
+    public async Task<EmailDeliveryResult> DeliverAsync(string recipient, string subject, string textBody, CancellationToken token = default)
     {
         var settings = await db.GlobalEmailSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, token);
         if (settings is null || !settings.Enabled || string.IsNullOrWhiteSpace(settings.Host) ||
-            string.IsNullOrWhiteSpace(settings.FromAddress)) return false;
+            string.IsNullOrWhiteSpace(settings.FromAddress)) return EmailDeliveryResult.Disabled;
 
+        var host = SmtpHost.Normalize(settings.Host, settings.Port);
+        if (host is null)
+        {
+            logger.LogError("Invalid SMTP host or conflicting port in email settings.");
+            return EmailDeliveryResult.InvalidHost;
+        }
+
+        var mode = SecurityMode(host, settings.Port, settings.UseTls);
+        var gmail = SmtpHost.IsGmail(host);
+        if (gmail && (string.IsNullOrWhiteSpace(settings.Username) || settings.EncryptedPassword is not { Length: > 0 }))
+            return EmailDeliveryResult.MissingCredentials;
+        var stage = "prepare";
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var ct = timeout.Token;
         try
         {
-            using var message = new MailMessage
+            using var message = new MimeMessage { Subject = subject, Body = new TextPart("plain") { Text = textBody } };
+            message.From.Add(new MailboxAddress(settings.FromName, settings.FromAddress));
+            message.To.Add(MailboxAddress.Parse(recipient));
+            using var client = new SmtpClient { Timeout = 15_000 };
+            stage = "connect";
+            await client.ConnectAsync(host, settings.Port, mode, ct);
+            if (!string.IsNullOrWhiteSpace(settings.Username))
             {
-                From = new MailAddress(settings.FromAddress, settings.FromName),
-                Subject = subject,
-                Body = textBody,
-                IsBodyHtml = false
-            };
-            message.To.Add(new MailAddress(recipient));
-            using var client = new SmtpClient(settings.Host, settings.Port)
-            {
-                EnableSsl = settings.UseTls,
-                DeliveryMethod = SmtpDeliveryMethod.Network,
-                Timeout = 15_000,
-                UseDefaultCredentials = false,
-                Credentials = string.IsNullOrWhiteSpace(settings.Username)
-                    ? null
-                    : new NetworkCredential(settings.Username,
-                        settings.EncryptedPassword is null ? "" : secrets.Unprotect(settings.EncryptedPassword))
-            };
-            await client.SendMailAsync(message, token);
-            return true;
+                stage = "credentials";
+                var password = settings.EncryptedPassword is null ? "" : secrets.Unprotect(settings.EncryptedPassword);
+                stage = "authenticate";
+                if (gmail)
+                    await AuthenticateGmailAsync(client, settings.Username, password, ct);
+                else
+                    await client.AuthenticateAsync(settings.Username, password, ct);
+            }
+            stage = "send";
+            await client.SendAsync(message, ct);
+            // A missing QUIT response cannot undo acceptance of the message.
+            stage = "disconnect";
+            await client.DisconnectAsync(true, ct);
+            return EmailDeliveryResult.Sent;
         }
-        catch (Exception exception) when (exception is SmtpException or InvalidOperationException or FormatException or System.Security.Cryptography.CryptographicException)
+        catch (Exception exception) when (IsDnsFailure(exception))
         {
-            logger.LogError(exception, "Email delivery to {RecipientDomain} failed.", RecipientDomain(recipient));
-            return false;
+            logger.LogError(exception, "Cannot resolve SMTP server {SmtpHost} on port {SmtpPort}. Check the saved host and API DNS settings.", host, settings.Port);
+            return EmailDeliveryResult.DnsFailure;
+        }
+        catch (Exception exception) when (exception is IOException or SocketException or MailKit.ProtocolException
+            or MailKit.CommandException or MailKit.Security.AuthenticationException or SslHandshakeException
+            or System.Security.Authentication.AuthenticationException or MimeKit.ParseException
+            or NotSupportedException or InvalidOperationException or FormatException or ArgumentException
+            or System.Security.Cryptography.CryptographicException or TimeoutException or OperationCanceledException)
+        {
+            if (stage == "disconnect") return EmailDeliveryResult.Sent;
+            token.ThrowIfCancellationRequested();
+            // SMTP replies can contain mailbox addresses. Log codes, never the protocol transcript.
+            logger.LogError("SMTP {Stage} failed via {Host}:{Port} ({Mode}). Error: {Error}, cause: {Cause}, SMTP status: {Status}.",
+                stage, host, settings.Port, mode, exception.GetType().Name, exception.GetBaseException().GetType().Name,
+                exception.GetBaseException() is SmtpCommandException command ? (int?)command.StatusCode : null);
+            return stage switch
+            {
+                "connect" when exception is SslHandshakeException or NotSupportedException => EmailDeliveryResult.TlsFailed,
+                "connect" => EmailDeliveryResult.ConnectionFailed,
+                "authenticate" when exception is SmtpProtocolException or IOException or SocketException
+                    or OperationCanceledException or TimeoutException => EmailDeliveryResult.AuthenticationInterrupted,
+                "authenticate" => EmailDeliveryResult.AuthenticationFailed,
+                _ => EmailDeliveryResult.Failed
+            };
         }
     }
 
-    private static string RecipientDomain(string recipient) => recipient.Contains('@') ? recipient[(recipient.IndexOf('@') + 1)..] : "invalid";
+    internal static bool IsDnsFailure(Exception exception) => exception.GetBaseException() is SocketException
+        { SocketErrorCode: SocketError.HostNotFound or SocketError.TryAgain or SocketError.NoData or SocketError.NoRecovery };
+
+    internal static SecureSocketOptions SecurityMode(string host, int port, bool useTls) =>
+        port == 465 ? SecureSocketOptions.SslOnConnect :
+        useTls || SmtpHost.IsGmail(host)
+            ? SecureSocketOptions.StartTls : SecureSocketOptions.None;
+
+    internal static Task AuthenticateGmailAsync(SmtpClient client, string username, string password, CancellationToken ct)
+    {
+        // Google displays app passwords as four groups. Preserve all other passwords verbatim.
+        var compact = string.Concat(password.Where(c => !char.IsWhiteSpace(c)));
+        if (compact.Length == 16 && compact.All(char.IsAsciiLetterOrDigit)) password = compact;
+
+        // A second AUTH after rejection can lose the original SMTP reply if the server closes the session.
+        var mechanism = client.AuthenticationMechanisms.Contains("PLAIN") ? "PLAIN" : "LOGIN";
+        if (!client.AuthenticationMechanisms.Contains(mechanism))
+            throw new NotSupportedException("SMTP password authentication is unavailable.");
+        // The credentials overload retains the numeric SMTP status in the inner exception.
+        client.AuthenticationMechanisms.IntersectWith([mechanism]);
+        return client.AuthenticateAsync(username, password, ct);
+    }
 }
 
 public interface INotificationService
@@ -157,8 +246,11 @@ public sealed class EmailSettingsService(AppDbContext db, IEmailSecretProtector 
     {
         if (dto.Enabled && (string.IsNullOrWhiteSpace(dto.Host) || string.IsNullOrWhiteSpace(dto.FromAddress)))
             return new(StatusCodes.Status400BadRequest, "Host and from address are required when email is enabled.");
+        var host = SmtpHost.Normalize(dto.Host, dto.Port);
+        if (dto.Enabled && host is null) return new(StatusCodes.Status400BadRequest, SmtpHost.Error);
         var x = await db.GlobalEmailSettings.SingleOrDefaultAsync(s => s.Id == 1, token) ?? new();
-        x.Enabled = dto.Enabled; x.Host = dto.Host.Trim(); x.Port = dto.Port; x.UseTls = dto.UseTls;
+        x.Enabled = dto.Enabled; x.Host = host ?? dto.Host.Trim(); x.Port = dto.Port;
+        x.UseTls = dto.UseTls;
         x.Username = dto.Username.Trim(); x.FromAddress = dto.FromAddress.Trim(); x.FromName = dto.FromName.Trim(); x.UpdatedAt = DateTime.UtcNow;
         if (dto.Password is not null) x.EncryptedPassword = dto.Password.Length == 0 ? null : secrets.Protect(dto.Password);
         if (db.Entry(x).State == EntityState.Detached) db.GlobalEmailSettings.Add(x);
@@ -167,9 +259,19 @@ public sealed class EmailSettingsService(AppDbContext db, IEmailSecretProtector 
     }
 
     public async Task<ApiOperationResult> SendTestAsync(TestEmailDto dto, CancellationToken token = default) =>
-        await sender.SendAsync(dto.Recipient.Trim(), "HexoraIT email test", "Your HexoraIT email configuration is working.", token)
-            ? new(StatusCodes.Status204NoContent)
-            : new(StatusCodes.Status503ServiceUnavailable, "Email is disabled, incomplete, or delivery failed.");
+        (await sender.DeliverAsync(dto.Recipient.Trim(), "HexoraIT email test", "Your HexoraIT email configuration is working.", token)) switch
+        {
+            EmailDeliveryResult.Sent => new(StatusCodes.Status204NoContent),
+            EmailDeliveryResult.InvalidHost => new(StatusCodes.Status400BadRequest, SmtpHost.Error),
+            EmailDeliveryResult.ConnectionFailed => new(503, "SMTP connection failed. Check outbound access and the SMTP port."),
+            EmailDeliveryResult.TlsFailed => new(503, "SMTP TLS negotiation failed. Check the port and certificate."),
+            EmailDeliveryResult.AuthenticationFailed => new(503, "SMTP login failed. For Gmail, check the full email address and app password."),
+            EmailDeliveryResult.AuthenticationInterrupted => new(503, "SMTP login was interrupted without a final reply. Check the API logs."),
+            EmailDeliveryResult.MissingCredentials => new(400, "Enter the full Gmail address and Google app password."),
+            EmailDeliveryResult.DnsFailure => new(StatusCodes.Status503ServiceUnavailable, "Cannot resolve the SMTP server. Check the saved host and DNS on the API server."),
+            EmailDeliveryResult.Disabled => new(StatusCodes.Status400BadRequest, "Email is disabled or incomplete."),
+            _ => new(StatusCodes.Status503ServiceUnavailable, "Email delivery failed.")
+        };
 
     public async Task<ApiOperationResult> GetOrganizationAsync(Guid organizationId, CancellationToken token = default)
     {
@@ -195,11 +297,10 @@ public sealed class EmailSettingsService(AppDbContext db, IEmailSecretProtector 
             return new(StatusCodes.Status403Forbidden);
         var x = await db.OrganizationNotificationSettings.SingleOrDefaultAsync(s => s.OrganizationId == organizationId, token) ?? new() { OrganizationId = organizationId };
         if (dto.Rules?.Any(r => !NotificationRules.ValidRule(r.Key, r.Value, false)) == true) return new(400);
-        x.OverridesJson = dto.Rules is null ? null : JsonSerializer.Serialize(dto.Rules);
+        x.OverridesJson = JsonSerializer.Serialize(dto.Rules ?? NotificationRules.LegacyOverrides(dto));
         x.InheritExpiryDays = dto.InheritExpiryDays;
-        x.LicenseExpiring = dto.LicenseExpiring; x.ClientTaskCreated = dto.ClientTaskCreated; x.IncidentCreated = dto.IncidentCreated;
-        x.ContractExpiring = dto.ContractExpiring; x.WarrantyExpiring = dto.WarrantyExpiring;
-        x.RoleOrMembershipChanged = dto.RoleOrMembershipChanged; x.ExpiryWarningDays = dto.ExpiryWarningDays; x.UpdatedAt = DateTime.UtcNow;
+        x.ExpiryWarningDays = dto.ExpiryWarningDays;
+        x.UpdatedAt = DateTime.UtcNow;
         if (db.Entry(x).State == EntityState.Detached) db.OrganizationNotificationSettings.Add(x);
         await db.SaveChangesAsync(token);
         return new(StatusCodes.Status204NoContent);

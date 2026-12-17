@@ -311,6 +311,7 @@ function UserManagement() {
 function EmailConfiguration() {
   useLocale()
   const [settings, setSettings] = useState<GlobalEmailSettings | null>(null)
+  const [dirty, setDirty] = useState(false)
   const [password, setPassword] = useState('')
   const [recipient, setRecipient] = useState('')
   const [status, setStatus] = useState('')
@@ -318,19 +319,21 @@ function EmailConfiguration() {
   useEffect(() => { emailSettingsApi.getGlobal().then(setSettings).catch(() => setStatus(tr('Failed to load email settings'))) }, [])
   if (!settings) return <div className="p-8">{status || <Loader2 className="animate-spin" size={20} />}</div>
   const field = (key: keyof GlobalEmailSettings, value: string | number | boolean) => setSettings(s => s ? { ...s, [key]: value } : s)
+  const gmail = /^(?:smtp:\/\/)?smtp\.gmail\.com\.?(?::\d+)?\/?$/i.test(settings.host.trim())
   const save = async () => {
     setBusy(true); setStatus('')
-    try { setSettings(await emailSettingsApi.updateGlobal({ ...settings, password: password || undefined })); setPassword(''); setStatus(tr('Email settings saved')) }
-    catch (error) { setStatus(error instanceof ApiError ? error.message : tr('Failed to save email settings')) } finally { setBusy(false) }
+    try { setSettings(await emailSettingsApi.updateGlobal({ ...settings, password: password || undefined })); setDirty(false); setPassword(''); setStatus(tr('Email settings saved')) }
+    catch (error) { setStatus(error instanceof ApiError ? tr(error.message) : tr('Failed to save email settings')) } finally { setBusy(false) }
   }
   const test = async () => {
     setBusy(true); setStatus('')
     try { await emailSettingsApi.test(recipient); setStatus(tr('Test email sent')) }
-    catch (error) { setStatus(error instanceof ApiError ? error.message : tr('Failed to send test email')) } finally { setBusy(false) }
+    catch (error) { setStatus(error instanceof ApiError ? tr(error.message) : tr('Failed to send test email')) } finally { setBusy(false) }
   }
   return <div className="space-y-4">
     <div className="audit-hero rounded-2xl border border-blue-500/20 p-5"><h2 className="text-lg font-semibold flex items-center gap-2"><Mail size={18} className="text-blue-400" />{tr('Email service')}</h2><p className="text-xs text-ink-muted mt-1">{tr('Configure the global SMTP service. The password is encrypted and never returned by the API.')}</p></div>
-    <div className="bg-navy-800 border border-edge-subtle rounded-xl p-5 grid sm:grid-cols-2 gap-4">
+    <div className="bg-navy-800 border border-edge-subtle rounded-xl p-5 grid gap-4">
+      <fieldset disabled={busy} className="grid sm:grid-cols-2 gap-4 min-w-0" onChange={() => { setDirty(true); setStatus('') }}>
       <label className="sm:col-span-2 text-xs flex items-center gap-2"><input type="checkbox" checked={settings.enabled} onChange={e => field('enabled', e.target.checked)} />{tr('Enable email service')}</label>
       <label className="grid gap-2 text-xs text-ink-secondary">{tr('SMTP host')}<input aria-label={tr('SMTP host')} placeholder={tr('SMTP host')} value={settings.host} onChange={e => field('host', e.target.value)} className="px-3 py-2 rounded-lg bg-navy-700 border border-edge-default text-sm" /></label>
       <label className="grid gap-2 text-xs text-ink-secondary">{tr('SMTP port')}<input aria-label={tr('SMTP port')} type="number" min={1} max={65535} value={settings.port} onChange={e => field('port', Number(e.target.value))} className="px-3 py-2 rounded-lg bg-navy-700 border border-edge-default text-sm" /></label>
@@ -338,10 +341,16 @@ function EmailConfiguration() {
       <label className="grid gap-2 text-xs text-ink-secondary">{tr('SMTP password')}<input aria-label={tr('SMTP password')} type="password" placeholder={settings.hasPassword ? tr('Password is configured') : tr('SMTP password')} value={password} onChange={e => setPassword(e.target.value)} className="px-3 py-2 rounded-lg bg-navy-700 border border-edge-default text-sm" /></label>
       <label className="grid gap-2 text-xs text-ink-secondary">{tr('From address')}<input aria-label={tr('From address')} type="email" placeholder={tr('From address')} value={settings.fromAddress} onChange={e => field('fromAddress', e.target.value)} className="px-3 py-2 rounded-lg bg-navy-700 border border-edge-default text-sm" /></label>
       <label className="grid gap-2 text-xs text-ink-secondary">{tr('From name')}<input aria-label={tr('From name')} placeholder={tr('From name')} value={settings.fromName} onChange={e => field('fromName', e.target.value)} className="px-3 py-2 rounded-lg bg-navy-700 border border-edge-default text-sm" /></label>
-      <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={settings.useTls} onChange={e => field('useTls', e.target.checked)} />{tr('Use TLS')}</label>
+      {settings.port === 465 || gmail
+        ? <p className="text-xs self-center text-ink-secondary">{settings.port === 465
+            ? tr('Port 465 uses TLS from the start.')
+            : tr('Gmail requires STARTTLS on this port.')}</p>
+        : <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={settings.useTls} onChange={e => field('useTls', e.target.checked)} />{tr('Use TLS')}</label>}
       <button onClick={save} disabled={busy} className="px-4 py-2 rounded-lg bg-blue-500 text-white text-xs disabled:opacity-50">{tr('Save')}</button>
-      <div className="sm:col-span-2 border-t border-edge-subtle pt-3 flex flex-wrap gap-2"><input type="email" placeholder={tr('Test recipient')} value={recipient} onChange={e => setRecipient(e.target.value)} className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-navy-700 border border-edge-default text-sm" /><button onClick={test} disabled={busy || !recipient} className="px-4 py-2 rounded-lg border border-edge-default text-xs disabled:opacity-50">{tr('Send test')}</button></div>
-      {status && <p className="sm:col-span-2 text-xs text-ink-muted">{status}</p>}
+      {gmail && <p className="sm:col-span-2 text-xs text-ink-muted">{tr('Enter the full Gmail address and Google app password.')}</p>}
+      </fieldset>
+      <div className="border-t border-edge-subtle pt-3 flex flex-wrap gap-2"><input type="email" placeholder={tr('Test recipient')} value={recipient} onChange={e => setRecipient(e.target.value)} className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-navy-700 border border-edge-default text-sm" /><button onClick={test} disabled={busy || dirty || !recipient} className="px-4 py-2 rounded-lg border border-edge-default text-xs disabled:opacity-50">{tr('Send test')}</button></div>
+      <p role="status" className="text-xs text-ink-muted empty:hidden">{status || (dirty && tr('Save changes before sending a test email.'))}</p>
     </div>
   </div>
 }

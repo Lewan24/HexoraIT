@@ -21,6 +21,6 @@ public record OrganizationNotificationSettingsDto(bool EmailServiceAvailable, bo
     bool RoleOrMembershipChanged, int ExpiryWarningDays,
     Dictionary<string, string> Defaults, Dictionary<string, string> Rules, bool InheritExpiryDays, int DefaultDays);
 
-public record UpdateOrganizationNotificationSettingsDto(bool LicenseExpiring, bool ClientTaskCreated,
-    bool IncidentCreated, bool ContractExpiring, bool WarrantyExpiring, bool RoleOrMembershipChanged,
-    [Range(1, 365)] int ExpiryWarningDays, Dictionary<string, string>? Rules = null, bool InheritExpiryDays = false);
+public record UpdateOrganizationNotificationSettingsDto(bool? LicenseExpiring = null, bool? ClientTaskCreated = null,
+    bool? IncidentCreated = null, bool? ContractExpiring = null, bool? WarrantyExpiring = null, bool? RoleOrMembershipChanged = null,
+    [Range(1, 365)] int ExpiryWarningDays = 30, Dictionary<string, string>? Rules = null, bool InheritExpiryDays = true);

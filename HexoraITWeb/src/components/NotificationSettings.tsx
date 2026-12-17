@@ -95,14 +95,17 @@ export default function NotificationSettings({ organizationId }: { organizationI
     const options = security.includes(key) ? ['off', 'admins'] : key === 'role_membership_changed'
       ? ['off', 'owners', 'managers'] : ['off', 'owners', 'managers', 'caretakers', 'team']
     return <div key={key} className="grid sm:grid-cols-[minmax(0,1fr)_minmax(180px,45%)_auto] items-center gap-3 p-4 text-sm hover:bg-navy-700/40">
-      <label htmlFor={'rule-' + key}>{tr(labels[key]!)}{global?.templates[key] && <small className="block text-blue-400">{tr('Custom template')}</small>}</label>
+      <label htmlFor={'rule-' + key}>{tr(labels[key]!)}
+        {local && !local.rules[key] && <small className="block text-ink-muted">{tr('Global setting')} · {tr(audiences[local.defaults[key]!]!)}</small>}
+        {global?.templates[key] && <small className="block text-blue-400">{tr('Custom template')}</small>}
+      </label>
       <select id={'rule-' + key} className={input} value={prefs.rules[key] ?? ''} onChange={e => {
         const rules = { ...prefs.rules }
         if (e.target.value) rules[key] = e.target.value
         else delete rules[key]
         update({ ...prefs, rules })
       }}>
-        {local && <option value="">{tr('Default')} · {tr(audiences[local.defaults[key]!]!)}</option>}
+        {local && <option value="">{tr('Not configured')}</option>}
         {options.map(o => <option key={o} value={o}>{tr(audiences[o]!)}</option>)}
       </select>
       {global && <button className="audit-button" onClick={() => edit(key)}><FilePenLine size={14}/>{tr('Template')}</button>}
@@ -111,7 +114,7 @@ export default function NotificationSettings({ organizationId }: { organizationI
   return <section className="space-y-4">
     <div className="audit-hero rounded-2xl border border-blue-500/20 p-5 space-y-2">
       <h2 className="flex items-center gap-2 text-lg font-semibold"><Bell size={20} className="text-blue-400"/>{tr(global ? 'Default email notifications' : 'Notification Preferences')}</h2>
-      <p className="text-xs leading-relaxed text-ink-secondary">{tr(global ? 'Organizations inherit these recipients unless they override an event. Only system administrators can edit templates.' : 'Default follows the system setting. Choose another recipient group to override a single event.')}</p>
+      <p className="text-xs leading-relaxed text-ink-secondary">{tr(global ? 'Organizations inherit these recipients unless they override an event. Only system administrators can edit templates.' : 'Not configured follows global settings, including future changes. Select recipients or turn off an event to override it for this organization.')}</p>
       <p className="text-xs leading-relaxed text-ink-muted">{tr('Caretakers come from client support cards. If none have access, owners and administrators are notified. Client accounts are excluded.')}</p>
       {local && !local.emailServiceAvailable && <p className="text-orange-400 text-xs">{tr('The global email service is disabled by a system administrator.')}</p>}
     </div>
@@ -129,7 +132,7 @@ export default function NotificationSettings({ organizationId }: { organizationI
         <div className="flex flex-wrap justify-between items-center gap-3 p-4 text-sm">
           <label htmlFor="warning-days">{tr('Expiry warning window')} · {tr('days')}</label>
           {local && <label className="flex gap-2 items-center text-xs"><input type="checkbox" checked={local.inheritExpiryDays}
-            onChange={e => update({ ...local, inheritExpiryDays: e.target.checked, expiryWarningDays: local.defaultDays })}/>{tr('Default')} · {local.defaultDays}</label>}
+            onChange={e => update({ ...local, inheritExpiryDays: e.target.checked, expiryWarningDays: local.defaultDays })}/>{tr('Not configured')}</label>}
           <div className="w-24"><input className={input} id="warning-days" type="number" min={1} max={365} value={prefs.expiryWarningDays || ''} disabled={local?.inheritExpiryDays} onChange={e => update({ ...prefs, expiryWarningDays: Number(e.target.value) })}/></div>
         </div>
       </div>

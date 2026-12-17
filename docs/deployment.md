@@ -255,8 +255,14 @@ Do pierwszego zapisu panel korzysta z `Audit__RetentionDays` (domyślnie 0). Pot
 ## Powiadomienia e-mail
 
 1. W **Administracja → Usługa poczty** zapisz konfigurację SMTP i użyj przycisku testowego. Reguły można skonfigurować przed włączeniem poczty.
+
+   Dla Gmaila wpisz `smtp.gmail.com`, włącz TLS i wybierz port `587` (STARTTLS) lub `465` (TLS od początku połączenia). API wymusza TLS dla tego hosta i dla portu 465. Zapisz ustawienia przed testem. Jeśli połączenie na 587 jest zamykane na etapie `connect`, sprawdź port 465. Aplikacja nie ponawia wysyłki automatycznie na drugim porcie.
+
+   Dla Gmaila podaj pełny adres e-mail i [hasło aplikacji Google](https://support.google.com/accounts/answer/185833?hl=pl). Panel pokazuje wymagany tryb szyfrowania w miejsce przełącznika TLS. Etap `authenticate` oznacza, że połączenie zostało już nawiązane. Kod `535` oznacza odrzucenie danych logowania. Brak kodu przy `SmtpProtocolException` nie pozwala potwierdzić przyczyny przerwania logowania.
+
+   Przy błędzie `Name or service not known` sprawdź nazwę serwera SMTP zapisaną w panelu. W konsoli kontenera API uruchom `getent ahosts smtp.gmail.com`. Jeśli polecenie działa, ale nie zwraca adresów IP, porównaj wynik z hostem Dockera i sprawdź konfigurację DNS kontenera oraz dostęp do serwera DNS. Domena odbiorcy nie bierze udziału w nawiązywaniu tego połączenia.
 2. W **Administracja → Powiadomienia** wybierz domyślnych odbiorców i wyprzedzenie od 1 do 365 dni (domyślnie 30). Administrator systemu może zmienić temat i treść osobno dla każdego zdarzenia. Wybierz **Szablon**, sprawdź podgląd, kliknij **Zastosuj**, następnie **Zapisz**. Przywracanie domyślnego tekstu działa tak samo.
-3. Właściciel lub administrator wybranej organizacji może w **Ustawienia → Powiadomienia** zmienić odbiorców, wyłączyć pojedyncze zdarzenie lub ustawić własne wyprzedzenie. Wybór domyślny dziedziczy również kolejne zmiany ustawień globalnych. Wcześniej zapisane preferencje sześciu zdarzeń zachowują swój stan jako wyjątki. Można je usunąć przyciskiem **Przywróć ustawienia systemowe**.
+3. W **Ustawienia → Powiadomienia** każda reguła organizacji początkowo ma wartość **Nie skonfigurowano**. Obowiązuje wtedy bieżące ustawienie globalne. Właściciel lub administrator organizacji może wybrać odbiorców, wyłączyć pojedyncze zdarzenie lub ustawić własne wyprzedzenie. Ponowny wybór **Nie skonfigurowano** przywraca dziedziczenie tej reguły. Aby usunąć wszystkie lokalne ustawienia, również zapisane w starszych wersjach, kliknij **Przywróć ustawienia systemowe** i **Zapisz**.
 
 | Zdarzenia | Domyślni odbiorcy |
 | --- | --- |
