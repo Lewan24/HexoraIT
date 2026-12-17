@@ -19,6 +19,8 @@ const requiredApiDate = (value: string) => value || '0001-01-01'
 
 export const adminApi = {
   getUsers: () => http.getAllPages<AdminUser>('/admin/users'),
+  updateUser: (id: string, displayName: string, email: string) =>
+    http.put<AdminUser>(`/admin/users/${id}`, { displayName, email }),
   createUser: (email: string, displayName: string, password: string, systemRole: SystemRole) => http.post<AdminUser>('/admin/users', {email, displayName, password, systemRole}),
   setBlocked: (id: string, blocked: boolean) => http.patch<void>(`/admin/users/${id}/block${qs({ blocked: blocked ? 'true' : 'false' })}`),
   setRole: (id: string, systemRole: SystemRole) => http.patch<void>(`/admin/users/${id}/role`, { systemRole }),
@@ -42,6 +44,7 @@ export const organizationsApi = {
   create: (data: CreateOrganizationInput) => http.post<Organization>('/organizations', data),
   update: (id: string, data: OrganizationInput) => http.put<void>(`/organizations/${id}`, data),
   getMembers: (id: string) => http.getAllPages<OrgMember>(`/organizations/${id}/members`),
+  memberCandidates: (id: string) => http.getAllPages<Pick<OrgMember, 'userId' | 'displayName' | 'email'>>(`/organizations/${id}/member-candidates`),
   inviteMember: (id: string, email: string, role: OrgRole, customRoleId?: string) =>
     http.post<OrgMember>(`/organizations/${id}/members`, { email, role, customRoleId }),
   removeMember: (id: string, userId: string) => http.delete<void>(`/organizations/${id}/members/${userId}`),
@@ -280,10 +283,12 @@ export interface GlobalEmailSettings {
 
 export type MailTemplate = { subject: string; body: string }
 export interface NotificationPolicy {
+  clientReminderDays: number
   rules: Record<string, string>; expiryWarningDays: number
   templates: Record<string, MailTemplate>; presets: Record<string, MailTemplate>
 }
 export interface OrganizationNotificationSettings {
+  clientReminderDays: number | null; defaultClientReminderDays: number
   rules: Record<string, string>; defaults: Record<string, string>
   inheritExpiryDays: boolean; defaultDays: number
   emailServiceAvailable: boolean; licenseExpiring: boolean; clientTaskCreated: boolean
@@ -293,14 +298,14 @@ export interface OrganizationNotificationSettings {
 
 export const emailSettingsApi = {
   policy: () => http.get<NotificationPolicy>('/admin/email-settings/policy'),
-  savePolicy: ({ rules, expiryWarningDays, templates }: NotificationPolicy) =>
-    http.put<void>('/admin/email-settings/policy', { rules, expiryWarningDays, templates }),
+  savePolicy: ({ rules, expiryWarningDays, clientReminderDays, templates }: NotificationPolicy) =>
+    http.put<void>('/admin/email-settings/policy', { rules, expiryWarningDays, clientReminderDays, templates }),
   getGlobal: () => http.get<GlobalEmailSettings>('/admin/email-settings'),
   updateGlobal: (data: GlobalEmailSettings & { password?: string }) => http.put<GlobalEmailSettings>('/admin/email-settings', data),
   test: (recipient: string) => http.post<void>('/admin/email-settings/test', { recipient }),
   getOrganization: (organizationId: string) => http.get<OrganizationNotificationSettings>(`/organizations/${organizationId}/notification-settings`),
-  updateOrganization: (organizationId: string, { rules, inheritExpiryDays, expiryWarningDays }: Pick<OrganizationNotificationSettings, 'rules' | 'inheritExpiryDays' | 'expiryWarningDays'>) =>
-    http.put<void>(`/organizations/${organizationId}/notification-settings`, { rules, inheritExpiryDays, expiryWarningDays }),
+  updateOrganization: (organizationId: string, { rules, inheritExpiryDays, expiryWarningDays, clientReminderDays }: Pick<OrganizationNotificationSettings, 'rules' | 'inheritExpiryDays' | 'expiryWarningDays' | 'clientReminderDays'>) =>
+    http.put<void>(`/organizations/${organizationId}/notification-settings`, { rules, inheritExpiryDays, expiryWarningDays, clientReminderDays }),
 }
 
 export const inventoryApi = {

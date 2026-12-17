@@ -1,7 +1,9 @@
+using HexoraITApi.Domain;
 using HexoraITApi.Domain.Dtos;
 using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace HexoraITApi.Application;
 
@@ -9,13 +11,14 @@ public interface IAdminUserService
 {
     Task<ApiOperationResult> GetUsersAsync(PaginationParameters? pagination, CancellationToken token = default);
     Task<ApiOperationResult> CreateUserAsync(AdminCreateUserDto dto, CancellationToken token = default);
+    Task<ApiOperationResult> UpdateUserAsync(Guid id, AdminUpdateUserDto dto, CancellationToken token = default);
     Task<ApiOperationResult> SetBlockedAsync(Guid id, bool blocked, CancellationToken token = default);
     Task<ApiOperationResult> SetRoleAsync(Guid id, UpdateUserRoleDto dto, CancellationToken token = default);
     Task<ApiOperationResult> ResetPasswordAsync(Guid id, AdminResetPasswordDto dto, CancellationToken token = default);
 }
 
 public sealed class AdminUserService(AppDbContext db, IPasswordHasher hasher, ISecurityAuditLogger securityAudit,
-    ICurrentUserIdProvider currentUser) : IAdminUserService
+    ICurrentUserIdProvider currentUser, IEmailSender? sender = null, IOptions<AppSettings>? settings = null) : IAdminUserService
 {
     public async Task<ApiOperationResult> GetUsersAsync(PaginationParameters? pagination, CancellationToken token = default)
     {
@@ -40,6 +43,44 @@ public sealed class AdminUserService(AppDbContext db, IPasswordHasher hasher, IS
         var user = new User { Email = email, DisplayName = dto.DisplayName.Trim(), PasswordHash = hash, PasswordSalt = salt, SystemRole = role, CreatedAt = DateTime.UtcNow };
         db.Users.Add(user); await db.SaveChangesAsync(token);
         securityAudit.AccountChanged("user_created", ActorId, user.Id);
+        return new(StatusCodes.Status200OK, ToDto(user));
+    }
+
+    public async Task<ApiOperationResult> UpdateUserAsync(Guid id, AdminUpdateUserDto dto, CancellationToken token = default)
+    {
+        var user = await db.Users.FindAsync([id], token);
+        if (user is null) return new(StatusCodes.Status404NotFound);
+        var email = dto.Email.Trim().ToLowerInvariant();
+        var name = dto.DisplayName.Trim();
+        if (name.Length == 0 || name.Any(char.IsControl) || email.Any(char.IsControl))
+            return new(StatusCodes.Status400BadRequest, "Invalid name or email address.");
+        const string duplicate = "An account with this email already exists.";
+        var emailChanged = email != user.Email;
+        if (emailChanged)
+        {
+            if (await db.Users.AnyAsync(u => u.Id != id && u.Email == email, token))
+                return new(StatusCodes.Status409Conflict, duplicate);
+            if (!user.EmailConfirmed)
+            {
+                var confirmation = AuthService.NewConfirmation(id, settings?.Value.PublicUrl ?? "");
+                if (sender is null || string.IsNullOrWhiteSpace(settings?.Value.PublicUrl) ||
+                    !await AuthService.SendConfirmationAsync(sender, email, confirmation.Url, token))
+                    return new(StatusCodes.Status503ServiceUnavailable, "Could not send a new confirmation link. The address was not changed.");
+                db.AccountActionTokens.Add(confirmation.Action);
+            }
+            user.Email = email;
+            user.SecurityStamp = Guid.NewGuid();
+            var pending = await db.AccountActionTokens.Where(a => a.UserId == id && a.UsedAt == null).ToListAsync(token);
+            foreach (var action in pending) action.UsedAt = DateTime.UtcNow;
+        }
+        user.DisplayName = name;
+        try { await db.SaveChangesAsync(token); }
+        catch (DbUpdateException e) when (e.InnerException is Npgsql.PostgresException
+            { SqlState: Npgsql.PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Users_Email" })
+        {
+            return new(StatusCodes.Status409Conflict, duplicate);
+        }
+        securityAudit.AccountChanged(emailChanged ? "user_email_changed" : "user_name_changed", ActorId, id);
         return new(StatusCodes.Status200OK, ToDto(user));
     }
 

@@ -19,8 +19,10 @@ public record TestEmailDto([Required, EmailAddress, StringLength(256)] string Re
 public record OrganizationNotificationSettingsDto(bool EmailServiceAvailable, bool LicenseExpiring,
     bool ClientTaskCreated, bool IncidentCreated, bool ContractExpiring, bool WarrantyExpiring,
     bool RoleOrMembershipChanged, int ExpiryWarningDays,
-    Dictionary<string, string> Defaults, Dictionary<string, string> Rules, bool InheritExpiryDays, int DefaultDays);
+    Dictionary<string, string> Defaults, Dictionary<string, string> Rules, bool InheritExpiryDays, int DefaultDays,
+    int? ClientReminderDays, int DefaultClientReminderDays);
 
 public record UpdateOrganizationNotificationSettingsDto(bool? LicenseExpiring = null, bool? ClientTaskCreated = null,
     bool? IncidentCreated = null, bool? ContractExpiring = null, bool? WarrantyExpiring = null, bool? RoleOrMembershipChanged = null,
-    [Range(1, 365)] int ExpiryWarningDays = 30, Dictionary<string, string>? Rules = null, bool InheritExpiryDays = true);
+    [Range(1, 365)] int ExpiryWarningDays = 30, Dictionary<string, string>? Rules = null, bool InheritExpiryDays = true,
+    [Range(1, 365)] int? ClientReminderDays = null);

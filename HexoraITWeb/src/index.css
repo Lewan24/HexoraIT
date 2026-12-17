@@ -248,6 +248,16 @@ html, body, #root {
 }
 .workspace-main th { letter-spacing: .02em; }
 .workspace-main td { padding-block: 1rem; }
+html[data-density="compact"] .workspace-main :is(td, th, [role="row"], li) { padding-block: .45rem; }
+html[data-mono="false"] .workspace-main .font-mono { font-family: inherit; }
+html[data-custom-accent] {
+  --_blue-600: color-mix(in srgb, var(--custom-accent), black 32%);
+  --_blue-500: color-mix(in srgb, var(--custom-accent), black 20%);
+  --_blue-400: color-mix(in srgb, var(--custom-accent), var(--_ink-primary) 30%);
+  --_blue-300: color-mix(in srgb, var(--custom-accent), var(--_ink-primary) 45%);
+  --_blue-200: color-mix(in srgb, var(--custom-accent), var(--_ink-primary) 60%);
+  --_ink-link: var(--_blue-300);
+}
 .workspace-main input:not([type=checkbox]):not([type=radio]), .workspace-main select { min-height: 36px; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }

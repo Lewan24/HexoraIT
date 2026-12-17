@@ -93,6 +93,33 @@ public class OrganizationsControllerTests : IDisposable
 
 
     [Fact]
+    public async Task MemberCandidates_ExcludeUnavailableAccountsAndMembers()
+    {
+        var (_, org) = _fx.SeedUserWithOrg();
+        var available = new User { Email = "staff@test.local", DisplayName = "Staff" };
+        var blocked = new User { Email = "blocked@test.local", IsBlocked = true };
+        _fx.Db.Users.AddRange(available, blocked,
+            new User { Email = "inactive@test.local", IsActive = false },
+            new User { Email = "unconfirmed@test.local", EmailConfirmed = false },
+            new User { Email = "client@test.local", SystemRole = SystemRole.Client });
+        await _fx.Db.SaveChangesAsync();
+        var sut = Service();
+        var result = await sut.GetMemberCandidatesAsync(org.Id, null);
+        result.Value.Should().BeOfType<List<MemberCandidateDto>>().Which.Should().ContainSingle()
+            .Which.Should().Be(new MemberCandidateDto(available.Id, available.Email, available.DisplayName));
+        (await sut.InviteMemberAsync(org.Id, new(blocked.Email, OrgRole.Member))).StatusCode.Should().Be(400);
+        (await sut.InviteMemberAsync(org.Id, new(available.Email, OrgRole.Member))).StatusCode.Should().Be(200);
+        (await sut.GetMemberCandidatesAsync(org.Id, null)).Value.Should().BeOfType<List<MemberCandidateDto>>().Which.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task MemberCandidates_RequireMembershipManagement()
+    {
+        var (_, org) = _fx.SeedUserWithOrg(OrgRole.Member);
+        (await Service().GetMemberCandidatesAsync(org.Id, null)).StatusCode.Should().Be(403);
+    }
+
+    [Fact]
     public async Task InviteMember_AddsExistingUser()
     {
         var (_, org) = _fx.SeedUserWithOrg();

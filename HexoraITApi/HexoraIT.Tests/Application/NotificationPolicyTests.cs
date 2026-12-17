@@ -11,6 +11,101 @@ namespace HexoraIT.Tests.Application;
 
 public class NotificationPolicyTests
 {
+    private sealed class Clock(DateTimeOffset now) : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = now;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task ClientReminders_RepeatAfterFullIntervalsAndStopOnceHandled()
+    {
+        using var f = new TestFixture();
+        var (owner, org) = f.SeedUserWithOrg();
+        var clock = new Clock(new DateTimeOffset(2026, 12, 1, 23, 45, 0, TimeSpan.Zero));
+        var created = clock.Now.UtcDateTime;
+        var sender = new FakeEmailSender();
+        var caretaker = new User { Email = "staff@test.local" };
+        var client = new User { Email = "client@test.local", SystemRole = SystemRole.Client };
+        f.Db.UserOrganizations.AddRange(new UserOrganization { OrganizationId = org.Id, User = caretaker },
+            new UserOrganization { OrganizationId = org.Id, User = client,
+                SupportCardJson = JsonSerializer.Serialize(new SupportCardDto(caretaker.Id, "IT", caretaker.Email, "123")) });
+        f.Db.GlobalEmailSettings.Add(new() { Enabled = true });
+        var task = new WorkTask { OrganizationId = org.Id, Title = "Printer", CreatedByUserId = client.Id, CreatedAt = created };
+        var incident = new Incident { OrganizationId = org.Id, Title = "Network", CreatedByUserId = client.Id,
+            CreatedAt = created, OccurredAt = created.AddDays(-10) };
+        f.Db.AddRange(task, incident,
+            new WorkTask { OrganizationId = org.Id, CreatedByUserId = owner.Id, CreatedAt = created },
+            new WorkTask { OrganizationId = org.Id, CreatedByUserId = client.Id, CreatedAt = created, Assignee = "Staff" },
+            new Incident { OrganizationId = org.Id, CreatedByUserId = owner.Id, CreatedAt = created },
+            new Incident { OrganizationId = org.Id, CreatedByUserId = client.Id, CreatedAt = created, Status = IncidentStatus.Closed });
+        await f.Db.SaveChangesAsync();
+        using var provider = new ServiceCollection().AddSingleton(f.Db)
+            .AddSingleton<INotificationService>(new NotificationService(f.Db, sender)).BuildServiceProvider();
+        var scan = new ExpiryNotificationService(provider.GetRequiredService<IServiceScopeFactory>(),
+            NullLogger<ExpiryNotificationService>.Instance, clock);
+        clock.Now = clock.Now.AddHours(47);
+        await scan.ScanAsync(default);
+        Assert.Empty(sender.Messages);
+        clock.Now = clock.Now.AddHours(1);
+        await scan.ScanAsync(default);
+        await scan.ScanAsync(default);
+        Assert.Equal(2, sender.Messages.Count);
+        Assert.All(sender.Messages, m => { Assert.Equal(caretaker.Email, m.Recipient); Assert.Contains("2 dni", m.Body); });
+        Assert.Contains(sender.Messages, m => m.Subject.Contains("Printer"));
+        Assert.Contains(sender.Messages, m => m.Subject.Contains("Network"));
+        clock.Now = clock.Now.AddDays(6);
+        await scan.ScanAsync(default);
+        Assert.Equal(4, sender.Messages.Count);
+        task.Status = WorkTaskStatus.InProgress;
+        incident.Status = IncidentStatus.Investigating;
+        await f.Db.SaveChangesAsync();
+        clock.Now = clock.Now.AddDays(2);
+        await scan.ScanAsync(default);
+        Assert.Equal(4, sender.Messages.Count);
+        task.Status = WorkTaskStatus.Todo;
+        incident.Status = IncidentStatus.Open;
+        await f.Db.SaveChangesAsync();
+        Assert.True(task.ClientEditLocked);
+        Assert.True(incident.ClientEditLocked);
+        await scan.ScanAsync(default);
+        Assert.Equal(4, sender.Messages.Count);
+    }
+
+    [Fact]
+    public async Task ClientReminders_RespectLocalIntervalOffAndCustomTemplateAndRetryFailedMail()
+    {
+        using var f = new TestFixture();
+        var (owner, org) = f.SeedUserWithOrg();
+        var sender = new FakeEmailSender { Succeeds = false };
+        var client = new User { Email = "customer@test.local", SystemRole = SystemRole.Client };
+        f.Db.UserOrganizations.Add(new() { OrganizationId = org.Id, User = client });
+        f.Db.GlobalEmailSettings.Add(new() { Enabled = true });
+        var created = DateTime.UtcNow.AddHours(-25);
+        f.Db.Tasks.Add(new() { OrganizationId = org.Id, Title = "Task", CreatedByUserId = client.Id, CreatedAt = created });
+        f.Db.Incidents.Add(new() { OrganizationId = org.Id, Title = "VPN", CreatedByUserId = client.Id, CreatedAt = created });
+        f.Db.NotificationPolicies.Add(new() { ClientReminderDays = 4,
+            TemplatesJson = """{"client_incident_reminder":{"Subject":"Pending {subject}","Body":"{message}"}}""" });
+        var local = new OrganizationNotificationSettings { OrganizationId = org.Id, OverridesJson = """{"client_task_reminder":"off"}""" };
+        f.Db.OrganizationNotificationSettings.Add(local);
+        await f.Db.SaveChangesAsync();
+        using var provider = new ServiceCollection().AddSingleton(f.Db)
+            .AddSingleton<INotificationService>(new NotificationService(f.Db, sender)).BuildServiceProvider();
+        var scan = new ExpiryNotificationService(provider.GetRequiredService<IServiceScopeFactory>(), NullLogger<ExpiryNotificationService>.Instance);
+        await scan.ScanAsync(default);
+        Assert.Empty(sender.Messages);
+        local.ClientReminderDays = 1;
+        await f.Db.SaveChangesAsync();
+        await scan.ScanAsync(default);
+        Assert.Empty(f.Db.NotificationDeliveries);
+        Assert.Single(sender.Messages);
+        sender.Succeeds = true;
+        await scan.ScanAsync(default);
+        Assert.Equal(2, sender.Messages.Count);
+        Assert.Equal("Pending VPN", sender.Messages.Last().Subject);
+        Assert.Equal(owner.Email, sender.Messages.Last().Recipient);
+        Assert.Single(f.Db.NotificationDeliveries);
+    }
     [Fact]
     public async Task PortalReportGoesToDistinctCaretakersAndRespectsOverrides()
     {

@@ -8,13 +8,18 @@ using Microsoft.EntityFrameworkCore;
 namespace HexoraITApi.Application;
 
 public sealed record MailTemplate(string Subject, string Body);
-public sealed record PolicyInput(Dictionary<string, string> Rules, Dictionary<string, MailTemplate> Templates, int ExpiryWarningDays);
+public sealed record PolicyInput(Dictionary<string, string> Rules, Dictionary<string, MailTemplate> Templates,
+    int ExpiryWarningDays, int? ClientReminderDays = null);
 
 public static class NotificationRules
 {
+    internal const string TaskReminder = "client_task_reminder";
+    internal const string IncidentReminder = "client_incident_reminder";
+
     internal static readonly Dictionary<string, string> Defaults = new()
     {
         ["client_task_created"] = "caretakers", ["client_task_updated"] = "off",
+        [TaskReminder] = "caretakers", [IncidentReminder] = "caretakers",
         ["task_created"] = "off", ["task_status_changed"] = "off", ["task_due"] = "off",
         ["incident_created"] = "managers", ["incident_status_changed"] = "off",
         ["project_created"] = "off", ["role_membership_changed"] = "managers",
@@ -72,9 +77,15 @@ public static class NotificationRules
     internal static int Days(NotificationPolicy policy, OrganizationNotificationSettings? local) =>
         local is null || local.InheritExpiryDays ? policy.ExpiryWarningDays : local.ExpiryWarningDays;
 
-    internal static MailTemplate DefaultTemplate(string key) => Security(key)
-        ? new("[HexoraIT] {subject}", "{message}\nIP: {ip}\nKonto: {account}\nUTC: {time}")
-        : new("[{organization}] {subject}", "{message}\n\n{organization} · {time} UTC");
+    internal static MailTemplate DefaultTemplate(string key) => key switch
+    {
+        TaskReminder => new("[{organization}] Zadanie klienta czeka na podjęcie · {subject}",
+            "{message}\n\nOtwórz Zadania i przypisz osobę odpowiedzialną lub zmień status na „W toku”.\n\n{organization} · {time} UTC"),
+        IncidentReminder => new("[{organization}] Incydent klienta czeka na reakcję · {subject}",
+            "{message}\n\nOtwórz Incydenty i rozpocznij obsługę zgłoszenia.\n\n{organization} · {time} UTC"),
+        _ when Security(key) => new("[HexoraIT] {subject}", "{message}\nIP: {ip}\nKonto: {account}\nUTC: {time}"),
+        _ => new("[{organization}] {subject}", "{message}\n\n{organization} · {time} UTC")
+    };
 
     internal static Dictionary<string, MailTemplate> Templates(NotificationPolicy policy) =>
         JsonSerializer.Deserialize<Dictionary<string, MailTemplate>>(policy.TemplatesJson)!;

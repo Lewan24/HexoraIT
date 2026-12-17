@@ -76,6 +76,6 @@ public sealed class SecurityAlerts(IServiceScopeFactory scopes, ILogger<Security
             ip: alert.Ip, account: alert.Account, time: alert.Time);
         var admins = await db.Users.Where(u => u.SystemRole == SystemRole.Admin && u.IsActive && !u.IsBlocked && u.EmailConfirmed)
             .Select(u => u.Email).Distinct().ToListAsync(ct);
-        foreach (var admin in admins) await sender.SendAsync(admin, mail.Subject, mail.Body, ct);
+        foreach (var admin in admins) await sender.SendAsync(admin, mail.Subject, mail.Body, ct, new(EmailKind.Security));
     }
 }

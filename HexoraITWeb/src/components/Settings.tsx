@@ -1,10 +1,11 @@
 import NotificationSettings from './NotificationSettings'
+import MemberPicker from './MemberPicker'
 import { contextItem } from './ui/contextItems'
 import LanguageSwitcher from "./LanguageSwitcher"
 
 import { tr, useLocale } from "../i18n"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useSyncExternalStore } from "react"
 
 import {
   User,
@@ -24,6 +25,10 @@ import {
   Moon,
   Sun,
   ChevronRight,
+  Search,
+  SlidersHorizontal,
+  ArrowLeftRight,
+  ShieldCheck,
   AlertTriangle,
   CheckCircle2,
   Loader2,
@@ -41,7 +46,7 @@ import { versionApi, organizationsApi } from "../api/resources"
 
 import { ApiError } from "../api/http"
 
-import { toggleTheme, getTheme } from "../lib/theme"
+import { setTheme, getTheme, subscribeTheme, getAppearance, setAppearance } from "../lib/theme"
 
 import type {
   OrganizationInput,
@@ -73,12 +78,12 @@ const SECTIONS: {
   desc: string
 }[] = [
   { id: "activity", label: "Organization activity", icon: <History size={16} />, desc: "Activity history and retention" },
-  { id: "data-transfer", label: "Export and import data", icon: <Building2 size={16} />, desc: "Organization archives and recovery" },
-  { id: "customization", label: "Customize organization", icon: <Building2 size={16} />, desc: "Choose modules for the whole organization" },
+  { id: "data-transfer", label: "Export and import data", icon: <ArrowLeftRight size={16} />, desc: "Organization archives and recovery" },
+  { id: "customization", label: "Customize organization", icon: <SlidersHorizontal size={16} />, desc: "Choose modules for the whole organization" },
   {
     id: "roles",
     label: "Organization roles",
-    icon: <Shield size={16} />,
+    icon: <ShieldCheck size={16} />,
     desc: "Configure permissions for the current organization",
   },
 
@@ -126,6 +131,7 @@ const SECTIONS: {
 ]
 
 const ACCENT_COLORS = [
+  { name: "Indigo", value: "#4f46e5" },
   { name: "Blue", value: "#2563eb" },
 
   { name: "Violet", value: "#7c3aed" },
@@ -167,7 +173,7 @@ function SectionHeader({
   useLocale()
 
   return (
-    <div className="flex items-center justify-between px-5 py-4 border-b border-edge-subtle">
+    <div className="flex flex-wrap gap-3 items-center justify-between px-5 py-4 border-b border-edge-subtle">
       <div>
         <h3 className="text-sm font-semibold text-ink-primary">{title}</h3>
         {desc && <p className="text-[11px] text-ink-muted mt-0.5">{desc}</p>}
@@ -189,7 +195,7 @@ function Row({
   useLocale()
 
   return (
-    <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-edge-subtle last:border-0">
+    <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 border-b border-edge-subtle last:border-0">
       <div>
         <p className="text-xs font-medium text-ink-secondary">{label}</p>
         {sub && <p className="text-[11px] text-ink-muted mt-0.5">{sub}</p>}
@@ -210,6 +216,7 @@ function Toggle({
 
   return (
     <button
+      role="switch" aria-checked={value} aria-label={tr("Monospace font for data")}
       onClick={() => onChange(!value)}
       className={`relative inline-flex w-10 h-5 rounded-full border transition-all ${
         value
@@ -527,7 +534,7 @@ function MembersModal({
     >
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
       <div
-        className="relative bg-navy-800 border border-edge-strong rounded-2xl shadow-2xl w-full max-w-md max-h-[85vh] flex flex-col overflow-hidden"
+        className="relative bg-navy-800 border border-edge-strong rounded-2xl shadow-2xl w-full max-w-xl max-h-[90dvh] flex flex-col overflow-y-auto"
         style={{ animation: "modalIn 0.18s ease-out" }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -548,54 +555,28 @@ function MembersModal({
           </button>
         </div>
 
-        {canManage && (
-          <div className="px-5 py-3 border-b border-edge-subtle flex-shrink-0 space-y-2">
-            <div className="flex gap-2">
-              <input
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value)
-                  setError(null)
-                }}
-                placeholder={tr("person@company.com")}
-                className={inp()}
-                disabled={inviting}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleInvite()
-                }}
-              />
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as OrgRole)}
-                disabled={inviting}
-                className="px-2 py-2 rounded-lg bg-navy-700 border border-edge-default text-ink-primary text-xs focus:outline-none focus:border-blue-500 disabled:opacity-50"
-              >
+        {canManage && !org.isArchived && !loading && (
+          <div className="px-5 py-4 border-b border-edge-subtle shrink-0 space-y-3">
+            <MemberPicker key={members?.length} orgId={org.id} email={email} disabled={inviting}
+              onChange={value => { setEmail(value); setError(null) }} />
+            <div className="flex flex-wrap gap-2">
+              <select aria-label={tr("New member role")} value={role} onChange={e => setRole(e.target.value as OrgRole)}
+                disabled={inviting} className="flex-auto min-w-0 px-3 py-2 rounded-lg bg-navy-700 border border-edge-default text-sm">
                 <option value="Member">{tr("Member")}</option>
-                <option value="Admin">{tr("Admin")}</option>
+                {org.role === "Owner" && <option value="Admin">{tr("Admin")}</option>}
                 <option value="ReadOnly">{tr("Read Only")}</option>
               </select>
-              <button
-                onClick={handleInvite}
-                disabled={inviting || !email.trim()}
-                className="px-3 py-2 rounded-lg bg-blue-500 hover:bg-blue-400 text-white text-xs font-medium transition-all disabled:opacity-50 flex items-center gap-1.5 flex-shrink-0"
-              >
-                {inviting ? (
-                  <Loader2 size={12} className="animate-spin" />
-                ) : (
-                  <Plus size={12} />
-                )}
+              <button onClick={handleInvite} disabled={inviting || !email}
+                className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium disabled:opacity-50 flex items-center gap-2">
+                {inviting ? <Loader2 size={16} className="animate-spin"/> : <Plus size={16}/>}
+                {tr("Add member")}
               </button>
             </div>
-            {error && <p className="text-[11px] text-red-400">{error}</p>}
-            <p className="text-[10px] text-ink-muted">
-              {tr(
-                "The person must already have an account — this adds them by email, it doesn't send a signup invite.",
-              )}
-            </p>
+            {error && <p role="alert" className="text-xs text-red-400">{error}</p>}
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto divide-y divide-edge-subtle">
+        <div className="flex-1 min-h-28 overflow-y-auto divide-y divide-edge-subtle">
           {loading ? (
             <div className="flex items-center justify-center py-10">
               <Loader2 size={18} className="animate-spin text-ink-muted" />
@@ -670,155 +651,66 @@ function MembersModal({
 
 function ProfileSection() {
   useLocale()
-
   const { user, updateProfile } = useAuth()
-
   const { currentOrg } = useApp()
-
-  const [editing, setEditing] = useState(false)
-
   const [name, setName] = useState(user?.displayName ?? "")
-
   const [saving, setSaving] = useState(false)
+  const [status, setStatus] = useState("")
+  const changed = name.trim() !== user?.displayName
+  const initials = (user?.displayName ?? "?").split(/\s+/).map(w => w[0]).join("").toUpperCase().slice(0, 2)
 
-  const [saved, setSaved] = useState(false)
-
-  const [error, setError] = useState<string | null>(null)
-
-  const initials = (user?.displayName ?? "?")
-    .split(/\s+/)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2)
-
-  const save = async () => {
-    if (!name.trim() || saving) return
-
+  async function save() {
+    if (!name.trim() || !changed || saving) return
     setSaving(true)
-
-    setError(null)
-
     try {
       await updateProfile(name.trim())
-
-      setEditing(false)
-
-      setSaved(true)
-
-      setTimeout(() => setSaved(false), 2000)
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : tr("Failed to save profile"),
-      )
-    } finally {
-      setSaving(false)
-    }
+      setName(name.trim())
+      setStatus(tr("Profile saved"))
+    } catch (error) {
+      setStatus(error instanceof ApiError ? error.message : tr("Failed to save profile"))
+    } finally { setSaving(false) }
   }
 
-  return (
-    <div className="space-y-4">
-      <SectionCard>
-        <SectionHeader
-          title={tr("Account Information")}
-          desc={tr("Your personal profile details")}
-          action={
-            editing ? (
-              <div className="flex gap-2">
-                <button
-                  onClick={() => {
-                    setEditing(false)
-                    setName(user?.displayName ?? "")
-                  }}
-                  disabled={saving}
-                  className="px-3 py-1.5 rounded-lg bg-navy-700 text-ink-secondary text-xs border border-edge-default hover:bg-navy-600 transition-colors disabled:opacity-40"
-                >
-                  {tr("Cancel")}
-                </button>
-                <button
-                  onClick={save}
-                  disabled={saving}
-                  className="px-3 py-1.5 rounded-lg bg-blue-500 hover:bg-blue-400 text-white text-xs font-medium transition-all disabled:opacity-60 flex items-center gap-1.5"
-                  style={{ boxShadow: "0 1px 8px rgba(37,99,235,0.3)" }}
-                >
-                  {saving && <Loader2 size={11} className="animate-spin" />}{" "}
-                  {tr("Save")}{" "}
-                </button>
-              </div>
-            ) : (
-              <button
-                onClick={() => setEditing(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-navy-700 text-ink-secondary text-xs border border-edge-default hover:bg-navy-600 transition-colors"
-              >
-                <Edit2 size={11} /> {tr("Edit")}{" "}
-              </button>
-            )
-          }
-        />
-        <div className="px-5 py-5">
-          <div className="flex items-center gap-4 mb-5">
-            <div className="w-14 h-14 rounded-full bg-blue-600 flex items-center justify-center text-xl font-semibold text-white flex-shrink-0">
-              {initials}
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-ink-primary">
-                {user?.displayName}
-              </p>
-              <p className="text-xs text-ink-muted">{user?.email}</p>
-              {currentOrg && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400 border border-blue-500/25 mt-1">
-                  {tr(currentOrg.role)} · {currentOrg.name}
-                </span>
-              )}
-            </div>
-            {saved && (
-              <span className="flex items-center gap-1 text-xs text-green-400 ml-auto">
-                <CheckCircle2 size={13} /> {tr("Saved")}
-              </span>
-            )}
-          </div>
-          {editing ? (
-            <div className="space-y-3">
-              <div>
-                <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">
-                  {tr("Full Name")}
-                </label>
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className={inp()}
-                  disabled={saving}
-                />
-              </div>
-              {error && <p className="text-xs text-red-400">{error}</p>}
-              <p className="text-[11px] text-ink-muted">
-                {tr(
-                  "Email can't be changed here — contact your administrator if it needs to be updated.",
-                )}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2 text-xs">
-              {[
-                ["Full Name", user?.displayName ?? "—"],
-                ["Email", user?.email ?? "—"],
-              ].map(([k, v]) => (
-                <div
-                  key={k}
-                  className="flex items-center gap-2 py-1.5 border-b border-edge-subtle last:border-0"
-                >
-                  <span className="text-ink-muted w-28 flex-shrink-0">
-                    {tr(k ?? "")}
-                  </span>
-                  <span className="text-ink-secondary">{v}</span>
-                </div>
-              ))}
-            </div>
-          )}
+  return <div className="space-y-5">
+    <SectionCard>
+      <div className="flex items-center gap-4 p-5 sm:p-6 border-b border-edge-subtle">
+        <span className="size-14 shrink-0 rounded-2xl bg-blue-600 text-white grid place-items-center text-xl font-semibold">{initials}</span>
+        <div className="min-w-0 wrap-anywhere">
+          <h3 className="font-semibold text-lg text-ink-primary">{user?.displayName}</h3>
+          {currentOrg && <p className="mt-1 text-xs text-ink-muted">{tr(currentOrg.role)} · {currentOrg.name}</p>}
         </div>
-      </SectionCard>
+      </div>
+      <form onSubmit={e => { e.preventDefault(); void save() }}>
+        <div className="p-5 sm:p-6 space-y-5">
+          <label className="grid gap-2 text-sm font-medium text-ink-primary">{tr("Display name")}
+            <input autoComplete="name" className={inp()} value={name} disabled={saving}
+              onChange={e => { setName(e.target.value); setStatus("") }} />
+          </label>
+          <div className="space-y-1">
+            <p className="text-sm font-medium text-ink-primary">{tr("Email")}</p>
+            <p className="text-sm text-ink-secondary wrap-anywhere">{user?.email}</p>
+            <p className="text-xs text-ink-muted">{tr("Contact an administrator to change your email address.")}</p>
+          </div>
+        </div>
+        <div className="flex items-center justify-end flex-wrap gap-3 bg-navy-750 border-t border-edge-subtle px-5 py-4">
+          <span role="status" className="mr-auto text-sm text-ink-secondary">{status}</span>
+          {changed && <button type="button" className="audit-button" disabled={saving} onClick={() => {setName(user?.displayName ?? ""); setStatus("")}}>{tr("Cancel")}</button>}
+          <button type="submit" className="inline-flex items-center gap-2 rounded-lg py-2.5 px-4 bg-blue-600 text-white text-sm font-medium hover:bg-blue-500 disabled:opacity-50" disabled={!changed || !name.trim() || saving}>
+            {saving ? <Loader2 size={16} className="animate-spin"/> : <Check size={16}/>} {tr("Save changes")}
+          </button>
+        </div>
+      </form>
+    </SectionCard>
+    <div className="grid sm:grid-cols-2 gap-3">
+      {SECTIONS.filter(s => s.id === "security" || s.id === "appearance").map(s =>
+        <button key={s.id} onClick={() => openWorkspacePanel("section", s.id)}
+          className="group rounded-xl border border-edge-subtle bg-navy-800 p-4 flex gap-3 items-center text-left hover:border-blue-400 transition-colors">
+          <span className="text-ink-link">{s.icon}</span>
+          <span className="flex-1 text-sm font-medium">{tr(s.label)}<span className="block text-xs text-ink-muted mt-1">{tr(s.desc)}</span></span>
+          <ChevronRight className="text-ink-muted group-hover:text-ink-link" size={16}/>
+        </button>)}
     </div>
-  )
+  </div>
 }
 
 function OrganizationsSection({ navigate }: { navigate: NavigateWorkspace }) {
@@ -1016,7 +908,7 @@ function OrganizationsSection({ navigate }: { navigate: NavigateWorkspace }) {
                       onClick={() => setEditTarget(org)}
                       className="p-1.5 rounded-md text-ink-muted hover:text-ink-primary hover:bg-navy-700 transition-colors"
                     >
-                      <Edit2 size={13} />
+                      <span className="flex items-center gap-1.5 text-xs"><Edit2 size={13} />{tr("Edit")}</span>
                     </button>
                   )}
                   {isOwner ? (
@@ -1027,7 +919,7 @@ function OrganizationsSection({ navigate }: { navigate: NavigateWorkspace }) {
                       title={tr("Delete organization")}
                       className="p-1.5 rounded-md text-ink-muted hover:text-red-400 hover:bg-navy-700 transition-colors disabled:opacity-40"
                     >
-                      <Trash2 size={13} />
+                      <span className="flex items-center gap-1.5 text-xs"><Trash2 size={13} />{tr("Delete")}</span>
                     </button>
                   ) : (
                     <button
@@ -1155,15 +1047,14 @@ function OrganizationsSection({ navigate }: { navigate: NavigateWorkspace }) {
 function AppearanceSection() {
   useLocale()
 
-  const [theme, setTheme] = useState(getTheme)
-
-  const [accent, setAccent] = useState("#2563eb")
-
-  const [density, setDensity] = useState<"comfortable" | "compact">(
-    "comfortable",
-  )
-
-  const [monoFont, setMonoFont] = useState(true)
+  const theme = useSyncExternalStore(subscribeTheme, getTheme)
+  const [preferences, updatePreferences] = useState(getAppearance)
+  const { accent, density, monoFont } = preferences
+  const change = (patch: Partial<typeof preferences>) => {
+    const next = { ...preferences, ...patch }
+    setAppearance(next)
+    updatePreferences(next)
+  }
 
   return (
     <div className="space-y-4">
@@ -1176,17 +1067,14 @@ function AppearanceSection() {
           label={tr("Color scheme")}
           sub={tr("Switch between light and dark mode")}
         >
-          <button
-            onClick={() => setTheme(toggleTheme())}
-            className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-navy-700 border border-edge-default text-xs text-ink-secondary hover:border-edge-strong transition-colors"
-          >
-            {theme === "dark" ? (
-              <Moon size={12} className="text-blue-400" />
-            ) : (
-              <Sun size={12} className="text-orange-400" />
-            )}
-            {theme === "dark" ? tr("Dark") : tr("Light")}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {(["light","dark"] as const).map(mode =>
+              <button key={mode} aria-pressed={mode === theme} onClick={() => setTheme(mode)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-edge-default text-sm text-ink-secondary hover:bg-navy-700 aria-pressed:border-blue-400 aria-pressed:text-ink-link aria-pressed:bg-blue-500/10">
+                {mode === "dark" ? <Moon size={16}/> : <Sun size={16}/>}
+                {tr(mode === "dark" ? "Dark" : "Light")}
+              </button>)}
+          </div>
         </Row>
         <Row
           label={tr("Accent color")}
@@ -1196,9 +1084,10 @@ function AppearanceSection() {
             {ACCENT_COLORS.map((c) => (
               <button
                 key={c.value}
-                onClick={() => setAccent(c.value)}
+                onClick={() => change({accent: c.value})}
+                aria-label={tr(c.name)} aria-pressed={accent === c.value}
                 title={tr(c.name)}
-                className="w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all"
+                className="size-7 rounded-full border-2 flex items-center justify-center aria-pressed:ring-2 ring-edge-strong"
                 style={{
                   backgroundColor: c.value,
                   borderColor: accent === c.value ? "#fff" : "transparent",
@@ -1219,7 +1108,7 @@ function AppearanceSection() {
             {(["comfortable", "compact"] as const).map((d) => (
               <button
                 key={d}
-                onClick={() => setDensity(d)}
+                aria-pressed={density === d} onClick={() => change({density: d})}
                 className={`px-3 py-1.5 text-xs transition-colors capitalize ${
                   density === d
                     ? "bg-blue-500 text-white"
@@ -1235,7 +1124,7 @@ function AppearanceSection() {
           label={tr("Monospace font for data")}
           sub={tr("IP addresses, serial numbers, keys (this session only)")}
         >
-          <Toggle value={monoFont} onChange={setMonoFont} />
+          <Toggle value={monoFont} onChange={value => change({ monoFont: value })} />
         </Row>
       </SectionCard>
 
@@ -1310,7 +1199,7 @@ function SecuritySection() {
               <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">
                 {tr("Current Password")}
               </label>
-              <input
+              <input aria-label={tr("Current Password")} autoComplete="current-password"
                 type="password"
                 value={currentPw}
                 onChange={(e) => setCurrentPw(e.target.value)}
@@ -1323,7 +1212,7 @@ function SecuritySection() {
               <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">
                 {tr("New Password")}
               </label>
-              <input
+              <input aria-label={tr("New Password")} autoComplete="new-password"
                 type="password"
                 value={newPw}
                 onChange={(e) => setNewPw(e.target.value)}
@@ -1511,17 +1400,31 @@ export default function Settings({
   const canViewActivity = !!currentOrg && !isClient && !!access?.canManageRoles
   const canCustomize = !!currentOrg && !currentOrg.isArchived && ["Owner", "Admin"].includes(currentOrg.role)
 
-  const [section] = useWorkspaceParam('section')
-  const activeSection = SECTIONS.find(s => s.id === section) ?? SECTIONS[0]!
+  const [section] = useWorkspaceParam("section")
+  const [query, setQuery] = useState("")
+  const allowed: Record<Section, boolean> = {
+    profile: true, security: true, appearance: true, about: true,
+    organizations: !isClient,
+    customization: canCustomize && !isClient,
+    notifications: canCustomize && !isClient,
+    roles: canViewActivity && !currentOrg?.isArchived,
+    activity: canViewActivity, "data-transfer": canTransfer,
+  }
+  const groups: { title: string; items: Section[] }[] = [
+    { title: "My account", items: ["profile", "security", "appearance"] },
+    { title: "Organization", items: ["organizations", "customization", "roles", "notifications", "activity", "data-transfer"] },
+    { title: "Application", items: ["about"] },
+  ]
+  const visible = SECTIONS.filter(item => allowed[item.id])
+  const activeSection = visible.find(item => item.id === section) ?? visible.find(item => item.id === "profile")!
   const active = activeSection.id
-  const mobileSection = section !== null
-
+  const mobileSection = section === active
+  const inOrganization = !["profile", "appearance", "security", "organizations", "about"].includes(active)
+  const matches = visible.filter(item =>
+    [tr(item.label), tr(item.desc), ...(item.id === "appearance" ? [tr("Language"), tr("Theme")] : [])]
+      .join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   const content = () => {
-    switch (
-      (active === "activity" && !canViewActivity) || (active === "data-transfer" && !canTransfer) || (isClient && ["roles", "organizations"].includes(active)) || ((!currentOrg || currentOrg.isArchived) && ["roles", "customization", "notifications"].includes(active))
-        ? "profile"
-        : active
-    ) {
+    switch (active) {
       case "profile":
         return <ProfileSection />
 
@@ -1555,83 +1458,43 @@ export default function Settings({
   }
 
   return (
-    <div>
-      <div className="mb-5">
-        <h1 className="workspace-title text-ink-primary">
-          {tr("Settings")}
-        </h1>
-        <p className="text-xs text-ink-muted mt-0.5">
-          {tr("Manage your account, organizations and preferences")}
-        </p>
-      </div>
-
-      <div className="flex flex-col md:flex-row gap-4">
-        <div
-          className={`md:w-52 flex-shrink-0 ${
-            mobileSection ? "hidden" : ""
-          } md:block`}
-        >
-          <div className="bg-navy-800 border border-edge-subtle rounded-xl overflow-hidden">
-            {SECTIONS.filter(
-              (s) => (s.id !== "activity" || canViewActivity) && (s.id !== "data-transfer" || canTransfer) && (s.id !== "customization" || canCustomize) && (!["roles", "notifications"].includes(s.id) || (!!currentOrg && !currentOrg.isArchived)) && (!isClient || !["roles", "organizations"].includes(s.id)),
-            ).map((s) => (
-              <button
-                key={s.id}
-                onClick={() => openWorkspacePanel('section', s.id)}
-                className={`w-full flex items-center justify-between px-4 py-3 text-sm border-b border-edge-subtle last:border-0 transition-colors text-left group
-                  ${
-                    active === s.id
-                      ? "bg-blue-500/10 text-blue-300"
-                      : "text-ink-secondary hover:text-ink-primary hover:bg-navy-700"
-                  }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span
-                    className={
-                      active === s.id
-                        ? "text-blue-400"
-                        : "text-ink-muted group-hover:text-ink-secondary"
-                    }
-                  >
-                    {s.icon}
-                  </span>
-                  <span>{tr(s.label)}</span>
-                </div>
-                <ChevronRight
-                  size={13}
-                  className={`transition-transform ${
-                    active === s.id
-                      ? "text-blue-400 rotate-90 md:rotate-0"
-                      : "text-ink-muted opacity-0 group-hover:opacity-100"
-                  }`}
-                />
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div
-          className={`flex-1 min-w-0 ${
-            !mobileSection ? "hidden" : ""
-          } md:block`}
-        >
-          <button
-            onClick={() => closeWorkspacePanel('section')}
-            className="md:hidden flex items-center gap-2 text-xs text-blue-400 mb-3 hover:text-blue-300 transition-colors"
-          >
-            {tr("← Back to settings")}{" "}
-          </button>
-
-          <div className="md:hidden mb-4">
-            <h2 className="text-base font-semibold text-ink-primary flex items-center gap-2">
-              <span className="text-blue-400">{activeSection.icon}</span>{" "}
-              {tr(activeSection.label)}
-            </h2>
-            <p className="text-xs text-ink-muted mt-0.5">
-              {tr(activeSection.desc)}
-            </p>
-          </div>
-
+    <div className="mx-auto w-full max-w-[1240px] min-w-0">
+      <h1 className="workspace-title text-ink-primary mb-5">{tr("Settings")}</h1>
+      <div className="grid items-start gap-6 lg:grid-cols-[17rem_minmax(0,1fr)] xl:gap-9">
+        <nav aria-label={tr("Settings")} className={`min-w-0 space-y-5 ${mobileSection ? "hidden" : ""} lg:block`}>
+          <label className="flex gap-2 items-center bg-navy-800 border border-edge-default rounded-xl px-3 text-ink-muted focus-within:border-blue-400">
+            <Search size={16} />
+            <input type="search" value={query} onChange={e => setQuery(e.target.value)}
+              placeholder={tr("Search settings")} aria-label={tr("Search settings")}
+              className="h-10 min-w-0 w-full bg-transparent text-sm outline-none text-ink-primary placeholder:text-ink-muted"/>
+          </label>
+          {groups.map(group => {
+            const items = group.items.flatMap(id => matches.filter(item => item.id === id))
+            if (!items.length) return null
+            return <div key={group.title}>
+              <h2 className="px-3 mb-2 text-[11px] uppercase tracking-wider font-semibold text-ink-muted">{tr(group.title)}</h2>
+              <div className="space-y-1">
+                {items.map(item => <button key={item.id} aria-current={active === item.id ? "page" : undefined}
+                  onClick={() => { setQuery(""); openWorkspacePanel("section", item.id) }}
+                  className={`group flex items-center gap-3 rounded-xl w-full text-left px-3 py-3 text-sm transition-colors hover:bg-navy-700 ${active === item.id ? "lg:bg-blue-500/10 lg:text-ink-link lg:font-semibold" : "text-ink-secondary hover:text-ink-primary"}`}>
+                  <span className="shrink-0" aria-hidden="true">{item.icon}</span>
+                  <span className="flex-1">{tr(item.label)}<span className="block lg:hidden text-xs text-ink-muted mt-1">{tr(item.desc)}</span></span>
+                  <ChevronRight size={15} className={active === item.id ? "" : "text-ink-muted lg:opacity-0 group-hover:opacity-100"}/>
+                </button>)}
+              </div>
+            </div>
+          })}
+          {!matches.length && <p role="status" className="text-sm px-3 text-ink-secondary">{tr("No matching settings")}</p>}
+        </nav>
+        <div className={`min-w-0 ${!mobileSection ? "hidden" : ""} lg:block`}>
+          <div className="lg:hidden mb-4"><button onClick={() => closeWorkspacePanel("section")} className="audit-button">{tr("← Back to settings")}</button></div>
+          <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-semibold tracking-tight text-ink-primary">{tr(activeSection.label)}</h2>
+              <p className="text-sm text-ink-secondary mt-1">{tr(activeSection.desc)}</p>
+            </div>
+            {inOrganization && currentOrg && <span className="inline-flex gap-2 items-center text-xs text-ink-secondary max-w-full"><Building2 size={15}/><span className="truncate">{currentOrg.name}</span></span>}
+          </header>
           {content()}
         </div>
       </div>

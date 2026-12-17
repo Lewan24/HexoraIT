@@ -1,6 +1,6 @@
 import ClientContact from './ClientContact'
 import { tr, useLocale } from '../i18n'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import {
   Star, SlidersHorizontal, LayoutDashboard, Server, KeyRound, BookOpen,
   Network, CreditCard, Settings, ChevronLeft, ChevronRight,
@@ -15,7 +15,7 @@ import { useAuth } from '../context/useAuth'
 import RecordOrderButton from './RecordOrderButton'
 import OrganizationCreateModal from './OrganizationCreateModal'
 import { activeOrganizations, canManageOrganization } from '../lib/organizationLifecycle'
-import { toggleTheme, getTheme } from '../lib/theme'
+import { toggleTheme, getTheme, subscribeTheme } from '../lib/theme'
 import { buildSearchResults, type SearchResult } from '../lib/search'
 import logoHex from '../../public/logo/HexoraIT_HexLogoNoBg.png'
 import UpdateDialog from './updateDialog'
@@ -365,7 +365,7 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
   const [notifOpen, setNotifOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
-  const [theme, setThemeState] = useState(getTheme)
+  const theme = useSyncExternalStore(subscribeTheme, getTheme)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const mainRef = useRef<HTMLElement>(null)
 
@@ -547,7 +547,7 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
 
           {/* Theme toggle */}
           <button
-            onClick={() => { const t = toggleTheme(); setThemeState(t) }}
+            onClick={toggleTheme}
             className="w-8 h-8 rounded-lg flex items-center justify-center text-ink-secondary hover:text-ink-primary hover:bg-navy-700 transition-colors flex-shrink-0"
             title={theme === 'dark' ? tr("Switch to light mode") : tr("Switch to dark mode")}
           >

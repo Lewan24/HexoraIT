@@ -17,10 +17,10 @@ public enum EmailDeliveryResult { Sent, Disabled, InvalidHost, DnsFailure, Conne
 
 public interface IEmailSender
 {
-    Task<EmailDeliveryResult> DeliverAsync(string recipient, string subject, string textBody, CancellationToken token = default);
+    Task<EmailDeliveryResult> DeliverAsync(string recipient, string subject, string textBody, CancellationToken token = default, EmailPresentation? presentation = null);
 
-    async Task<bool> SendAsync(string recipient, string subject, string textBody, CancellationToken token = default) =>
-        await DeliverAsync(recipient, subject, textBody, token) == EmailDeliveryResult.Sent;
+    async Task<bool> SendAsync(string recipient, string subject, string textBody, CancellationToken token = default, EmailPresentation? presentation = null) =>
+        await DeliverAsync(recipient, subject, textBody, token, presentation) == EmailDeliveryResult.Sent;
 }
 
 internal static class SmtpHost
@@ -64,7 +64,7 @@ public sealed class SmtpEmailSender(
     IEmailSecretProtector secrets,
     ILogger<SmtpEmailSender> logger) : IEmailSender
 {
-    public async Task<EmailDeliveryResult> DeliverAsync(string recipient, string subject, string textBody, CancellationToken token = default)
+    public async Task<EmailDeliveryResult> DeliverAsync(string recipient, string subject, string textBody, CancellationToken token = default, EmailPresentation? presentation = null)
     {
         var settings = await db.GlobalEmailSettings.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, token);
         if (settings is null || !settings.Enabled || string.IsNullOrWhiteSpace(settings.Host) ||
@@ -87,7 +87,7 @@ public sealed class SmtpEmailSender(
         var ct = timeout.Token;
         try
         {
-            using var message = new MimeMessage { Subject = subject, Body = new TextPart("plain") { Text = textBody } };
+            using var message = new MimeMessage { Subject = subject, Body = EmailLayout.Create(subject, textBody, presentation) };
             message.From.Add(new MailboxAddress(settings.FromName, settings.FromAddress));
             message.To.Add(MailboxAddress.Parse(recipient));
             using var client = new SmtpClient { Timeout = 15_000 };
@@ -187,7 +187,7 @@ public sealed class NotificationService(AppDbContext db, IEmailSender sender) : 
 
         var module = eventType switch
         {
-            "incident_created" or "incident_status_changed" => "incidents",
+            "incident_created" or "incident_status_changed" or NotificationRules.IncidentReminder => "incidents",
             "license_expiring" => "licenses", "contract_expiring" => "contracts", "warranty_expiring" => "warranty",
             "plan_due" => "plans", "asset_unavailable" => "assets",
             "article_review" => "knowledge", "project_created" => "projects",
@@ -218,8 +218,10 @@ public sealed class NotificationService(AppDbContext db, IEmailSender sender) : 
         var mail = NotificationRules.Render(policy, eventType, subject, message, org);
         var recipients = targets.Select(m => m.Email).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var delivered = recipients.Count > 0;
+        var presentation = eventType is NotificationRules.TaskReminder or NotificationRules.IncidentReminder
+            ? new EmailPresentation(EmailKind.ClientReminder) : null;
         foreach (var recipient in recipients)
-            delivered &= await sender.SendAsync(recipient, mail.Subject, mail.Body, token);
+            delivered &= await sender.SendAsync(recipient, mail.Subject, mail.Body, token, presentation);
         return delivered;
     }
 }
@@ -259,7 +261,8 @@ public sealed class EmailSettingsService(AppDbContext db, IEmailSecretProtector 
     }
 
     public async Task<ApiOperationResult> SendTestAsync(TestEmailDto dto, CancellationToken token = default) =>
-        (await sender.DeliverAsync(dto.Recipient.Trim(), "HexoraIT email test", "Your HexoraIT email configuration is working.", token)) switch
+        (await sender.DeliverAsync(dto.Recipient.Trim(), "Poczta HexoraIT działa poprawnie",
+            "Wiadomość testowa dotarła na wskazany adres. Serwer SMTP jest gotowy do wysyłania powiadomień.", token, new(EmailKind.Test))) switch
         {
             EmailDeliveryResult.Sent => new(StatusCodes.Status204NoContent),
             EmailDeliveryResult.InvalidHost => new(StatusCodes.Status400BadRequest, SmtpHost.Error),
@@ -287,7 +290,8 @@ public sealed class EmailSettingsService(AppDbContext db, IEmailSecretProtector 
         return new(StatusCodes.Status200OK, new OrganizationNotificationSettingsDto(available, Enabled("license_expiring"),
             Enabled("client_task_created"), Enabled("incident_created"), Enabled("contract_expiring"),
             Enabled("warranty_expiring"), Enabled("role_membership_changed"), NotificationRules.Days(policy, x),
-            defaults, rules, x?.InheritExpiryDays ?? true, policy.ExpiryWarningDays));
+            defaults, rules, x?.InheritExpiryDays ?? true, policy.ExpiryWarningDays,
+            x?.ClientReminderDays, policy.ClientReminderDays));
     }
 
     public async Task<ApiOperationResult> UpdateOrganizationAsync(Guid organizationId, UpdateOrganizationNotificationSettingsDto dto, CancellationToken token = default)
@@ -299,6 +303,7 @@ public sealed class EmailSettingsService(AppDbContext db, IEmailSecretProtector 
         if (dto.Rules?.Any(r => !NotificationRules.ValidRule(r.Key, r.Value, false)) == true) return new(400);
         x.OverridesJson = JsonSerializer.Serialize(dto.Rules ?? NotificationRules.LegacyOverrides(dto));
         x.InheritExpiryDays = dto.InheritExpiryDays;
+        x.ClientReminderDays = dto.ClientReminderDays;
         x.ExpiryWarningDays = dto.ExpiryWarningDays;
         x.UpdatedAt = DateTime.UtcNow;
         if (db.Entry(x).State == EntityState.Detached) db.OrganizationNotificationSettings.Add(x);

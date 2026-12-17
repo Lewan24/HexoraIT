@@ -1,3 +1,5 @@
+import { Users, ShieldCheck, Contact, Plus, Search, ArrowLeft } from 'lucide-react'
+import MemberPicker, { PersonPicker, matchesPerson } from './MemberPicker'
 import { contextItem } from './ui/contextItems'
 import { tr, useLocale } from '../i18n'
 import { useEffect, useState } from 'react'
@@ -8,6 +10,7 @@ import { useApp } from '../context/useApp'
 import { MODULE_ID, RESOURCES } from '../lib/permissions'
 import type { OrganizationRole, OrgMember, OrgRole, ResourcePermission } from '../api/types'
 
+const primary = 'inline-flex items-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-500 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50'
 const inputClass = 'w-full rounded-lg border border-edge-default bg-navy-700 px-3 py-2 text-sm text-ink-primary'
 const buttonClass = 'rounded-lg border border-edge-default px-3 py-2 text-xs text-ink-primary hover:bg-navy-700 disabled:opacity-50'
 
@@ -31,7 +34,8 @@ export default function OrganizationRoles() {
 function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string; owner: boolean }) {
   useLocale()
   const { toast, orgs } = useApp()
-  const [section, setSection] = useState('roles')
+  const [section, setSection] = useState('members')
+  const [query, setQuery] = useState('')
   const [clientId, setClientId] = useState('')
   const [card, setCard] = useState<SupportCard | null>(null)
   const [logoBusy, setLogoBusy] = useState(false)
@@ -117,17 +121,54 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
 
   if (loading) return <p className="p-5 text-ink-muted">{tr("Loading roles…")}</p>
 
+  const staff = members.filter(m => m.systemRole !== 'Client')
+  const clients = members.filter(m => m.systemRole === 'Client')
+  const people = (section === 'clients' ? clients : staff).filter(person => matchesPerson(person, query))
+  const tab = section === 'add-member' ? 'members' : ['create-client', 'support'].includes(section) ? 'clients' : section
+  const go = (next: string) => {
+    setSection(next); setQuery(''); setCard(null); setDraft(null); setClientId(''); setError(''); setEmail('')
+    setInviteRole('ReadOnly'); setClient({ email: '', displayName: '', password: '' })
+  }
+  const tabs = [
+    { id: 'members', title: 'Members', icon: Users, count: staff.length },
+    { id: 'roles', title: 'Organization roles', icon: ShieldCheck, count: roles.length },
+    { id: 'clients', title: 'Clients', icon: Contact, count: clients.length },
+  ]
+  const peopleHeader = <>
+    <div className="flex items-center flex-wrap justify-between gap-3">
+      <h3 className="font-semibold">{tr(tab === 'clients' ? 'Clients' : 'Member roles')}</h3>
+      <button className={primary} disabled={busy} onClick={() => go(tab === 'clients' ? 'create-client' : 'add-member')}>
+        <Plus size={16}/>{tr(tab === 'clients' ? 'Create client account' : 'Add an existing user')}
+      </button>
+    </div>
+    <label className="flex items-center gap-2 rounded-xl border border-edge-default bg-navy-900 px-3 focus-within:border-blue-400 text-ink-muted">
+      <Search size={16}/><input type="search" value={query} onChange={e => setQuery(e.target.value)}
+        placeholder={tr('Search by name or email')} aria-label={tr('Search users')} className="min-w-0 w-full bg-transparent py-2 text-sm text-ink-primary outline-none"/>
+    </label>
+    {!people.length && <p className="text-sm text-ink-muted">{tr('No matching users')}</p>}
+  </>
+  const identity = (member: OrgMember) => <span className="flex gap-3 min-w-0 items-center flex-auto">
+    <span className="size-9 shrink-0 rounded-full bg-blue-500/10 text-ink-link grid place-items-center text-xs font-semibold">{member.displayName.slice(0,2).toUpperCase()}</span>
+    <span className="min-w-0"><span className="block text-sm font-medium truncate">{member.displayName}</span>
+      <span className="block truncate text-xs text-ink-muted">{member.email}</span></span>
+  </span>
   return (
-    <div className="space-y-5 text-ink-primary">
-      <nav aria-label={tr('Organization management')} className="flex flex-wrap gap-2 border-b border-edge-default pb-4">
-        {([['roles', 'Organization roles'], ['members', 'Member roles'], ['clients', 'Clients'], ['create-client', 'Create client account'], ['add-member', 'Add an existing user']] as const).map(([id, title]) =>
-          <button key={id} aria-pressed={section === id} className={`${buttonClass} ${section === id ? 'bg-blue-500/15 text-blue-300 border-blue-500/40' : ''}`} onClick={() => { setSection(id); setCard(null); setDraft(null); setClientId('') }}>{tr(title)}</button>)}
+    <div className="space-y-4 text-ink-primary">
+      <nav aria-label={tr('Organization management')} className="grid grid-cols-3 gap-1 bg-navy-800 p-1 rounded-xl border border-edge-subtle">
+        {tabs.map(({id, title, icon: Icon, count}) =>
+          <button key={id} disabled={busy || logoBusy} aria-pressed={tab === id}
+            className="flex flex-col xl:flex-row justify-center items-center gap-2 px-1 py-3 rounded-lg text-xs sm:text-sm font-medium text-ink-secondary hover:bg-navy-700 aria-pressed:bg-blue-500/15 aria-pressed:text-ink-link"
+            onClick={() => { if (id !== section || draft) go(id) }}>
+            <Icon size={17}/><span>{tr(title)}</span>
+            <span className="rounded-md bg-navy-700 text-ink-secondary text-xs px-2 py-0.5 tabular-nums">{count}</span>
+          </button>)}
       </nav>
+      {tab !== section && <button className={buttonClass} disabled={busy || logoBusy} onClick={() => go(tab)}><ArrowLeft size={15} className="inline mr-2"/>{tr(tab === 'clients' ? 'Clients' : 'Members')}</button>}
       {error && <p role="alert" className="text-sm text-red-400">{error}</p>}
-      {section === 'roles' && <section className="space-y-4 rounded-xl border border-edge-default bg-navy-800 p-4">
+      {section === 'roles' && !draft && <section className="space-y-4 rounded-xl border border-edge-default bg-navy-800 p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="font-semibold">{tr("Organization roles")}</h2><p className="text-xs text-ink-muted">{orgName}</p></div>
-        <button className={buttonClass} disabled={busy} onClick={() => { setClientId(''); setDraft(newRole()) }}>{tr("New role")}</button>
+        <button className={primary} disabled={busy} onClick={() => { setClientId(''); setDraft(newRole()) }}><Plus size={16}/>{tr("New role")}</button>
       </div>
       <div className="space-y-2">
         {roles.length === 0 && <p className="text-sm text-ink-muted">{tr("No custom roles yet. Create a role and choose its permissions.")}</p>}
@@ -142,7 +183,6 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
                 onClick={() => { if (window.confirm(tr("Delete “{{name}}”?", { name: role.name }))) void run(async () => {
                   await rolesApi.delete(orgId, role.id)
                   setRoles(previous => previous.filter(r => r.id !== role.id))
-                  if (draft?.id === role.id) setDraft(null)
                 }) }}>{tr("Delete")}</button>
             </div>
           </div>
@@ -203,11 +243,10 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
       )}
 
       {section === 'members' && <section className="space-y-4 rounded-xl border border-edge-default bg-navy-800 p-4">
-      <h3 className="font-semibold">{tr("Member roles")}</h3>
-      <p className="text-xs text-ink-muted">{tr("Changes apply to subsequent API requests. Open applications refresh permissions automatically.")}</p>
-      {members.filter(m => m.systemRole !== 'Client').map(member => (
-        <label key={member.userId} className="block space-y-1 text-xs">
-          <span>{member.displayName || member.email} · {member.email}</span>
+      {peopleHeader}
+      {people.map(member => (
+        <label key={member.userId} className="grid sm:grid-cols-[1fr_minmax(140px,38%)] gap-3 items-center border-t border-edge-subtle pt-4">
+          {identity(member)}
           <select className={inputClass} value={member.customRoleId ?? member.role}
             disabled={busy || member.role === 'Owner' || (!owner && member.role === 'Admin')}
             onChange={e => {
@@ -224,11 +263,11 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
         </label>
       ))}
       </section>}
-      {section === 'clients' && <section className="space-y-4 rounded-xl border border-edge-default bg-navy-800 p-4">
-      <h3 className="font-semibold">{tr('Clients')}</h3>
+      {section === 'clients' && !draft && <section className="space-y-4 rounded-xl border border-edge-default bg-navy-800 p-4">
+      {peopleHeader}
       <p className="text-xs text-ink-muted">{tr('Clients belong to one organization. Reports and personal settings are always available.')}</p>
-      {members.filter(m => m.systemRole === 'Client').map(member => <div key={member.userId} {...contextItem("clients", member.userId, member.displayName, { link: false })} className="flex flex-wrap items-center justify-between gap-3">
-        <span>{member.displayName} · {member.email}</span>
+      {people.map(member => <div key={member.userId} {...contextItem("clients", member.userId, member.displayName, { link: false })} className="flex flex-wrap items-center justify-between gap-3">
+        {identity(member)}
         <button className={buttonClass} disabled={busy} onClick={() => run(async () => {
           const result = await rolesApi.support(orgId, member.userId)
           setCard(result.card)
@@ -255,6 +294,7 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
         setCard(null)
         setClient({ email: '', displayName: '', password: '' })
         setMembers(await organizationsApi.getMembers(orgId))
+        go('clients')
         toast(tr('Client account created'))
       }) }}>
         <fieldset disabled={busy} className="space-y-3 rounded-lg border border-edge-default p-4">
@@ -271,13 +311,8 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
             </label>
             {card && <div className="grid gap-3 text-xs sm:grid-cols-2">
               <label>{tr('Support team')}<input className={inputClass} required maxLength={100} value={card.company} onChange={e => setCard({ ...card, company: e.target.value })}/></label>
-              <label>{tr('Caretaker')}<select className={inputClass} required value={card.caretakerId} onChange={e => {
-                const person = members.find(m => m.userId === e.target.value)
-                setCard({ ...card, caretakerId: e.target.value, email: person?.email ?? '' })
-              }}>
-                <option value="">{tr('Choose a caretaker')}</option>
-                {members.filter(m => m.systemRole !== 'Client').map(m => <option key={m.userId} value={m.userId}>{m.displayName || m.email}</option>)}
-              </select></label>
+              <PersonPicker people={staff} label={tr('Caretaker')} required selected={staff.find(m => m.userId === card.caretakerId)}
+                choose={person => setCard({ ...card, caretakerId: person?.userId ?? '', email: person?.email ?? '' })}/>
               <label>{tr('Contact email')}<input className={inputClass} type="email" required maxLength={254} value={card.email} onChange={e => setCard({ ...card, email: e.target.value })}/></label>
               <label>{tr('Phone')}<input className={inputClass} type="tel" required maxLength={40} value={card.phone} onChange={e => setCard({ ...card, phone: e.target.value })}/></label>
               <label className="min-w-0">{tr('Logo (PNG, JPEG or WebP)')}
@@ -307,7 +342,7 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
               </div>}
             </div>}
           </div>
-          <button disabled={logoBusy} className={buttonClass}>{tr(section === 'support' ? 'Save Changes' : 'Create client account')}</button>
+          <button disabled={logoBusy || (!!card && !card.caretakerId)} className={primary}>{tr(section === 'support' ? 'Save Changes' : 'Create client account')}</button>
         </fieldset>
       </form>}
       {copyRole && <div role="dialog" aria-modal="true" aria-label={tr('Copy to organizations')} className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
@@ -333,16 +368,19 @@ function RoleEditor({ orgId, orgName, owner }: { orgId: string; orgName: string;
           <button className={buttonClass} disabled={busy} onClick={() => setCopyRole(null)}>{tr('Cancel')}</button>
         </div>
       </div>}
-      {section === 'add-member' && <fieldset disabled={busy} className="space-y-3 rounded-xl border border-edge-default bg-navy-800 p-4">
-        <legend className="text-sm">{tr("Add an existing user")}</legend>
-        <input className={inputClass} aria-label={tr("Member email")} placeholder={tr("person@company.com")} type="email" value={email} onChange={e => setEmail(e.target.value)} />
-        <select className={inputClass} aria-label={tr("New member role")} value={inviteRole} onChange={e => setInviteRole(e.target.value)}>{roleOptions}</select>
-        <button className={buttonClass} disabled={!email.trim()} onClick={() => run(async () => {
+      {section === 'add-member' && <fieldset disabled={busy} className="min-w-0 space-y-4 rounded-xl border border-edge-default bg-navy-800 p-5">
+        <h3 className="font-semibold">{tr("Add an existing user")}</h3>
+        <MemberPicker orgId={orgId} email={email} onChange={setEmail} disabled={busy}/>
+        <label className="grid gap-1.5 text-xs font-medium text-ink-secondary">{tr('New member role')}
+          <select className={inputClass} value={inviteRole} onChange={e => setInviteRole(e.target.value)}>{roleOptions}</select>
+        </label>
+        <button className={primary} disabled={!email} onClick={() => run(async () => {
           const selected = assignment(inviteRole)
-          await organizationsApi.inviteMember(orgId, email.trim(), selected.role, selected.customRoleId)
-          setMembers(await organizationsApi.getMembers(orgId))
-          setEmail('')
-        })}>{tr("Add member")}</button>
+          const added = await organizationsApi.inviteMember(orgId, email, selected.role, selected.customRoleId)
+          setMembers(previous => [...previous, added])
+          go('members')
+          toast(tr('{{value1}} added', { value1: added.displayName }))
+        })}><Plus size={16}/>{tr("Add member")}</button>
       </fieldset>}
     </div>
   )

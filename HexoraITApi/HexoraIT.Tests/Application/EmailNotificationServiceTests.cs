@@ -33,15 +33,20 @@ public sealed class EmailNotificationServiceTests : IDisposable
         var initial = await Read();
         initial.Rules.Should().BeEmpty();
         initial.InheritExpiryDays.Should().BeTrue();
+        initial.ClientReminderDays.Should().BeNull();
+        initial.DefaultClientReminderDays.Should().Be(2);
         initial.ExpiryWarningDays.Should().Be(12);
-        (await service.UpdateOrganizationAsync(org.Id, new(Rules: new() { ["incident_created"] = "off" })))
+        (await service.UpdateOrganizationAsync(org.Id, new(Rules: new() { ["incident_created"] = "off" }, ClientReminderDays: 1)))
             .StatusCode.Should().Be(204);
         policy.RulesJson = """{"incident_created":"owners","task_created":"owners"}""";
         policy.ExpiryWarningDays = 21;
+        policy.ClientReminderDays = 3;
         await fixture.Db.SaveChangesAsync();
         var changed = await Read();
         changed.Rules.Should().ContainSingle().Which.Key.Should().Be("incident_created");
         changed.ExpiryWarningDays.Should().Be(21);
+        changed.ClientReminderDays.Should().Be(1);
+        changed.DefaultClientReminderDays.Should().Be(3);
         (await notifications.NotifyAsync(org.Id, "incident_created", "Test", "Body")).Should().BeFalse();
         (await notifications.NotifyAsync(org.Id, "task_created", "Test", "Body")).Should().BeTrue();
 
@@ -52,6 +57,7 @@ public sealed class EmailNotificationServiceTests : IDisposable
         var reset = await Read();
         reset.Rules.Should().BeEmpty();
         reset.ExpiryWarningDays.Should().Be(21);
+        reset.ClientReminderDays.Should().BeNull();
     }
 
     [Fact]

@@ -16,6 +16,7 @@ public class GlobalEmailSettings
 
 public class OrganizationNotificationSettings
 {
+    public int? ClientReminderDays { get; set; }
     public string? OverridesJson { get; set; }
     public bool InheritExpiryDays { get; set; }
     public Guid OrganizationId { get; set; }
@@ -53,6 +54,7 @@ public class NotificationDelivery
 
 public sealed class NotificationPolicy
 {
+    public int ClientReminderDays { get; set; } = 2;
     public int Id { get; set; } = 1;
     public string RulesJson { get; set; } = "{}";
     public string TemplatesJson { get; set; } = "{}";

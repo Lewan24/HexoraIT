@@ -88,6 +88,26 @@ test("demo transport seeds accounts and persists CRUD changes in localStorage", 
   assert.ok(localStorage.getItem("hexorait_demo_state_v1"))
 })
 
+test("admin edits appear in the organization picker and existing members disappear", async () => {
+  localStorage.clear()
+  await signIn("admin@hexorait.local", "DemoAdmin123!")
+  const [org] = await mockApi.request("GET", "/organizations")
+  const path = `/organizations/${org.id}`
+  const account = await mockApi.request("POST", "/admin/users", JSON.stringify({
+    email: "first@example.test", displayName: "First", password: "example-password", systemRole: "User"
+  }))
+  const edit = changes => mockApi.request("PUT", `/admin/users/${account.id}`, JSON.stringify(changes))
+  await assert.rejects(() => edit({displayName: "Second", email: "DEMO@hexorait.local"}), e => e.status === 409)
+  await edit({displayName: "Second", email: "second@example.test"})
+  const candidates = () => mockApi.request("GET", path + "/member-candidates")
+  assert.deepEqual(await candidates(), [{userId: account.id, email: "second@example.test", displayName: "Second"}])
+  await mockApi.request("POST", path + "/members", JSON.stringify({email: "second@example.test", role: "Member"}))
+  assert.equal((await candidates()).length, 0)
+  await signIn("demo@hexorait.local", "DemoUser123!")
+  await assert.rejects(candidates, e => e.status === 403)
+  await assert.rejects(() => edit({displayName: "Third", email: "third@example.test"}), e => e.status === 403)
+})
+
 test("demo user and administrator keep distinct system roles", async () => {
   localStorage.clear()
   const auth = await signIn("demo@hexorait.local", "DemoUser123!")

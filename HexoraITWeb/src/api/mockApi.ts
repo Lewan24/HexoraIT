@@ -870,6 +870,21 @@ async function request<T>(
       createdAt: created.createdAt,
     } as T
   }
+  const editUser = route.match(/^\/admin\/users\/([^/]+)$/)
+  if (editUser && method === "PUT") {
+    ensureAdmin(user)
+    const target = state.users.find(item => item.id === editUser[1])
+    if (!target) throw new ApiError(404, "User not found.")
+    const email = String(body.email ?? "").trim().toLowerCase()
+    const displayName = String(body.displayName ?? "").trim()
+    if (!email || !displayName) throw new ApiError(400, "Invalid name or email address.")
+    if (state.users.some(item => item.id !== target.id && item.email.toLowerCase() === email))
+      throw new ApiError(409, "An account with this email already exists.")
+    target.email = email
+    target.displayName = displayName
+    writeState(state)
+    return { id: target.id, email, displayName, systemRole: target.systemRole, isBlocked: target.isBlocked, createdAt: target.createdAt } as T
+  }
   const adminMatch = route.match(
     /^\/admin\/users\/([^/]+)\/(block|role|reset-password)$/,
   )
@@ -1236,26 +1251,27 @@ async function request<T>(
       writeState(state)
       return undefined as T
     }
+    if (tail === "member-candidates" && method === "GET") {
+      const current = state.memberships.find(m => m.userId === user.id && m.organizationId === orgId)
+      if (!current || !["Owner", "Admin"].includes(current.role) || org.isArchived || state.deletedOrganizationIds.includes(orgId))
+        throw new ApiError(403, "Access forbidden.")
+      const existing = new Set(state.memberships.filter(m => m.organizationId === orgId).map(m => m.userId))
+      return state.users.filter(u => !u.isBlocked && u.systemRole !== "Client" && !existing.has(u.id))
+        .map(u => ({ userId: u.id, displayName: u.displayName, email: u.email }))
+        .sort((a, b) => a.displayName.localeCompare(b.displayName)) as T
+    }
     if (tail === "members" && method === "GET")
       return state.memberships
         .filter((m) => m.organizationId === orgId)
         .map((m) => memberDto(state, m)) as T
     if (tail === "members" && method === "POST") {
-      let invited = state.users.find(
+      const invited = state.users.find(
         (item) => item.email.toLowerCase() === String(body.email).toLowerCase(),
       )
-      if (!invited) {
-        invited = ({
-          id: id(),
-          email: String(body.email),
-          password: "DemoInvite123!",
-          displayName: String(body.email).split("@")[0],
-          systemRole: "User",
-          isBlocked: false,
-          createdAt: now(),
-        } as DemoUser)
-        state.users.push(invited)
-      }
+      if (!invited || invited.isBlocked || invited.systemRole === "Client")
+        throw new ApiError(400, "This account cannot be added to the organization.")
+      if (state.memberships.some(m => m.organizationId === orgId && m.userId === invited.id))
+        throw new ApiError(409, "This user is already a member of the organization.")
       const membership = {
         userId: invited.id,
         organizationId: orgId,

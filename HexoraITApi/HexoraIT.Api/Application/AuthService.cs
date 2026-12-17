@@ -56,11 +56,10 @@ public sealed class AuthService(
             EmailConfirmed = false,
         };
         db.Users.Add(user);
-        var rawToken = CreateToken();
-        db.AccountActionTokens.Add(NewActionToken(user.Id, "confirm_email", rawToken, TimeSpan.FromHours(24)));
+        var confirmation = NewConfirmation(user.Id, appSettings.Value.PublicUrl);
+        db.AccountActionTokens.Add(confirmation.Action);
         await db.SaveChangesAsync(cancellationToken);
-        var sent = emailSender is not null && await emailSender.SendAsync(user.Email, "Confirm your HexoraIT account",
-            $"Confirm your email by opening: {BuildActionUrl("confirm-email", rawToken)}\nThis link expires in 24 hours.", cancellationToken);
+        var sent = emailSender is not null && await SendConfirmationAsync(emailSender, user.Email, confirmation.Url, cancellationToken);
         if (!sent)
         {
             db.Users.Remove(user);
@@ -195,8 +194,10 @@ public sealed class AuthService(
             var rawToken = CreateToken();
             db.AccountActionTokens.Add(NewActionToken(user.Id, "reset_password", rawToken, TimeSpan.FromHours(1)));
             await db.SaveChangesAsync(cancellationToken);
+            var resetUrl = BuildActionUrl("reset-password", rawToken);
             await emailSender.SendAsync(user.Email, "Reset your HexoraIT password",
-                $"Reset your password by opening: {BuildActionUrl("reset-password", rawToken)}\nThis link expires in 1 hour.", cancellationToken);
+                $"Reset your password by opening: {resetUrl}\nThis link expires in 1 hour.", cancellationToken,
+                new(EmailKind.PasswordReset, resetUrl));
         }
         return new(StatusCodes.Status202Accepted, "If the account exists, a password reset email has been sent.");
     }
@@ -226,6 +227,17 @@ public sealed class AuthService(
                 cancellationToken);
         return candidate is not null && CryptographicOperations.FixedTimeEquals(candidate.TokenHash, hash) ? candidate : null;
     }
+
+    internal static (AccountActionToken Action, string Url) NewConfirmation(Guid userId, string publicUrl)
+    {
+        var token = CreateToken();
+        return (NewActionToken(userId, "confirm_email", token, TimeSpan.FromHours(24)),
+            $"{publicUrl.TrimEnd('/')}/confirm-email?token={Uri.EscapeDataString(token)}");
+    }
+
+    internal static Task<bool> SendConfirmationAsync(IEmailSender sender, string email, string url, CancellationToken token) =>
+        sender.SendAsync(email, "Confirm your HexoraIT account",
+            $"Confirm your email by opening: {url}\nThis link expires in 24 hours.", token, new(EmailKind.Confirmation, url));
 
     private static string CreateToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     private static AccountActionToken NewActionToken(Guid userId, string purpose, string rawToken, TimeSpan lifetime) => new()

@@ -689,6 +689,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
             e.Property(x => x.FromAddress).HasMaxLength(256);
             e.Property(x => x.FromName).HasMaxLength(200);
         });
+        b.Entity<NotificationPolicy>().Property(p => p.ClientReminderDays).HasDefaultValue(2);
         b.Entity<OrganizationNotificationSettings>(e =>
         {
             e.HasKey(x => x.OrganizationId);

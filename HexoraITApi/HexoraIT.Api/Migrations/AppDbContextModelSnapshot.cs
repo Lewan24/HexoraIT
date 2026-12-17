@@ -1879,6 +1879,11 @@ namespace HexoraITApi.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("ClientReminderDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(2);
+
                     b.Property<int>("ExpiryWarningDays")
                         .HasColumnType("integer");
 
@@ -2545,6 +2550,9 @@ namespace HexoraITApi.Migrations
                 {
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid");
+
+                    b.Property<int?>("ClientReminderDays")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("ClientTaskCreated")
                         .HasColumnType("boolean");

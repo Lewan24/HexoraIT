@@ -14,6 +14,7 @@ public interface IOrganizationService
     Task<ApiOperationResult> CreateAsync(CreateOrganizationDto dto, CancellationToken token = default);
     Task<ApiOperationResult> UpdateAsync(Guid id, UpdateOrganizationDto dto, CancellationToken token = default);
     Task<ApiOperationResult> GetMembersAsync(Guid id, PaginationParameters? pagination, CancellationToken token = default);
+    Task<ApiOperationResult> GetMemberCandidatesAsync(Guid id, PaginationParameters? pagination, CancellationToken token = default);
     Task<ApiOperationResult> InviteMemberAsync(Guid id, InviteMemberDto dto, CancellationToken token = default);
     Task<ApiOperationResult> RemoveMemberAsync(Guid id, Guid userId, CancellationToken token = default);
     Task<ApiOperationResult> DeleteAsync(Guid id, CancellationToken token = default);
@@ -93,10 +94,29 @@ public sealed class OrganizationService(AppDbContext db, AppMapper mapper, ICurr
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
 
+    private IQueryable<User> EligibleUsers() =>
+        db.Users.Where(u => u.IsActive && !u.IsBlocked && u.EmailConfirmed && u.SystemRole != SystemRole.Client);
+
+    public async Task<ApiOperationResult> GetMemberCandidatesAsync(Guid id, PaginationParameters? pagination, CancellationToken token = default)
+    {
+        if (await userContext.GetRoleAsync(id) is not (OrgRole.Admin or OrgRole.Owner) ||
+            !await db.Organizations.AnyAsync(o => o.Id == id && !o.IsArchived && !o.IsDeleted, token))
+            return new(StatusCodes.Status403Forbidden);
+        if (!Pagination.TryResolve(pagination, out var window)) return PaginationError();
+        var candidates = EligibleUsers().Where(u => !db.UserOrganizations.Any(m => m.OrganizationId == id && m.UserId == u.Id));
+        var count = await candidates.CountAsync(token);
+        var rows = await candidates.OrderBy(u => u.DisplayName).ThenBy(u => u.Id)
+            .Skip(window.Offset).Take(window.PageSize)
+            .Select(u => new MemberCandidateDto(u.Id, u.Email, u.DisplayName)).ToListAsync(token);
+        return new(StatusCodes.Status200OK, rows, Pagination: new PaginationMetadata(count, window));
+    }
+
     public async Task<ApiOperationResult> InviteMemberAsync(Guid id, InviteMemberDto dto, CancellationToken token = default)
     {
         var actingRole = await userContext.GetRoleAsync(id);
-        if (actingRole is not (OrgRole.Admin or OrgRole.Owner)) return new(StatusCodes.Status403Forbidden);
+        if (actingRole is not (OrgRole.Admin or OrgRole.Owner) ||
+            !await db.Organizations.AnyAsync(o => o.Id == id && !o.IsArchived && !o.IsDeleted, token))
+            return new(StatusCodes.Status403Forbidden);
         if (!Enum.IsDefined(dto.Role) || dto.Role == OrgRole.Owner) return new(StatusCodes.Status400BadRequest, "An organization can only have one owner. Invite as Admin or another role instead.");
         if (dto.CustomRoleId is null && dto.Role == OrgRole.Admin && actingRole != OrgRole.Owner) return new(StatusCodes.Status403Forbidden);
         var customRole = dto.CustomRoleId is { } roleId
@@ -107,6 +127,8 @@ public sealed class OrganizationService(AppDbContext db, AppMapper mapper, ICurr
         var user = await db.Users.FirstOrDefaultAsync(candidate => candidate.Email == email, token);
         if (user is null) return new(StatusCodes.Status404NotFound, "No registered user with that email address was found.");
         if (user.SystemRole == SystemRole.Client) return new(StatusCodes.Status400BadRequest, "Clients are assigned through client management and cannot join another organization.");
+        if (!user.IsActive || user.IsBlocked || !user.EmailConfirmed)
+            return new(StatusCodes.Status400BadRequest, "This account cannot be added to the organization.");
         if (await db.UserOrganizations.AnyAsync(item => item.OrganizationId == id && item.UserId == user.Id, token)) return new(StatusCodes.Status409Conflict, "This user is already a member of the organization.");
         db.UserOrganizations.Add(new UserOrganization { UserId = user.Id, OrganizationId = id, Role = assignedRole, CustomRoleId = customRole?.Id });
         await db.SaveChangesAsync(token);

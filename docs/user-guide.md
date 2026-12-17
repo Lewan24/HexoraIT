@@ -4,6 +4,10 @@
 
 Po zalogowaniu utwórz organizację stałą albo tymczasowe zlecenie. W menu zębatki wybierz **Dostosuj organizację**, aby zmienić widoczne moduły. Właściciel lub administrator organizacji może zarządzać członkami, rolami i dostępem klientów oraz przenieść organizację do archiwum i później ją przywrócić. Prawa do odczytu i zapisu ustawia się w rolach i regułach dostępu.
 
+W **Ustawienia → Role organizacji → Członkowie** wybierz **Dodaj istniejącego użytkownika**. Kliknij pole użytkownika, aby rozwinąć listę, lub wpisz część nazwy albo adresu e-mail. Wybierz osobę, ustaw rolę i kliknij **Dodaj członka**. Lista pomija obecnych członków oraz konta zablokowane, nieaktywne i niepotwierdzone. Kontami klientów zarządzasz w zakładce **Klienci**.
+
+Administrator systemu może zmienić nazwę i adres logowania w **Panel administratora → Użytkownicy → Edytuj**. Po zmianie adresu użytkownik musi zalogować się ponownie. Poprzednie linki do resetowania hasła tracą ważność. Jeśli rejestracja nadal czeka na potwierdzenie, nowy link zostanie wysłany na poprawiony adres.
+
 Na **Pulpicie** kafelek **Statystyki** znajduje się nad pozostałymi i zajmuje pełną szerokość. Pozostałe kafelki przeciągnij za uchwyty w nagłówkach. Możesz też zaznaczyć uchwyt klawiszem Tab i zmienić pozycję strzałką w górę lub w dół. Widoczność kafelków ustawisz w **Dostosuj pulpit**.
 
 Wbudowaną **Instrukcję obsługi** otworzysz ikoną książki w górnym pasku. Na telefonie jest dostępna w bocznym menu. [Instrukcja w repozytorium](../HexoraITWeb/src/content/instrukcja-obslugi.md)
@@ -39,3 +43,5 @@ W **Moich zgłoszeniach** klient wybiera zadanie lub incydent. Oba formularze ob
 W uprawnieniach klienta można udostępnić do odczytu wybrane zadania i incydenty albo cały moduł. Pełny widok udostępnionego incydentu zawiera także rozwiązanie i zdjęcia. Przed przyznaniem dostępu sprawdź ich treść.
 
 Wysyłka wymaga włączonej poczty SMTP. Zgłoszenie zadania korzysta z reguły `client_task_created` (domyślnie opiekunowie, a przy ich braku administratorzy i właściciele organizacji). Zgłoszenie incydentu korzysta z reguły `incident_created` (domyślnie administratorzy i właściciele organizacji). Ustawienia organizacji mają pierwszeństwo przed domyślnymi.
+
+W **Ustawienia → Powiadomienia → Przypomnienia o zgłoszeniach klientów** możesz osobno wybrać odbiorców dla zadań i incydentów oraz wspólny odstęp w dniach. **Nie skonfigurowano** oznacza, że obowiązują ustawienia globalne. Domyślnie opiekunowie dostają przypomnienie po dwóch dniach i następne co dwa dni. Przypomnienia ustają, kiedy obsługa podejmie zgłoszenie, na przykład zmieni jego status lub przypisze zadanie.

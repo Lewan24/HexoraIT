@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HexoraITApi.Application;
 
-public sealed class ExpiryNotificationService(IServiceScopeFactory scopeFactory, ILogger<ExpiryNotificationService> logger) : BackgroundService
+public sealed class ExpiryNotificationService(IServiceScopeFactory scopeFactory, ILogger<ExpiryNotificationService> logger,
+    TimeProvider? clock = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -27,12 +28,23 @@ public sealed class ExpiryNotificationService(IServiceScopeFactory scopeFactory,
         var policy = await NotificationRules.ReadAsync(db, token);
         var defaults = NotificationRules.Global(policy);
         var organizationIds = await db.Organizations.AsNoTracking().Where(x => !x.IsDeleted && !x.IsArchived).Select(x => x.Id).ToListAsync(token);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var time = clock ?? TimeProvider.System;
+        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
         foreach (var org in organizationIds)
         {
             var local = savedPreferences.GetValueOrDefault(org);
             var rules = NotificationRules.Overrides(local);
             bool Enabled(string key) => rules.GetValueOrDefault(key, defaults[key]) != "off";
+            var reminderDays = local?.ClientReminderDays ?? policy.ClientReminderDays;
+            foreach (var key in new[] { NotificationRules.TaskReminder, NotificationRules.IncidentReminder })
+            {
+                if (!Enabled(key)) continue;
+                try { await ClientReportReminders.SendDueAsync(db, notifications, org, key, reminderDays, time, token); }
+                catch (Exception ex) when (!token.IsCancellationRequested)
+                {
+                    logger.LogError(ex, "Reminder scan failed for {EventType} in organization {OrganizationId}.", key, org);
+                }
+            }
             var lastDate = today.AddDays(NotificationRules.Days(policy, local));
             if (Enabled("license_expiring"))
                 foreach (var item in await db.Licenses.IgnoreQueryFilters().Where(x => x.OrganizationId == org &&

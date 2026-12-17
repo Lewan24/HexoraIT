@@ -40,6 +40,7 @@ Trasy pogrupowano według modułów. Parametry w nawiasach klamrowych trzeba zas
 | `GET`, `PUT` | `/api/admin/email-settings` |
 | `POST` | `/api/admin/email-settings/test` |
 | `GET`, `POST` | `/api/admin/users` |
+| `PUT` | `/api/admin/users/{id}` |
 | `PATCH` | `/api/admin/users/{id}/block` |
 | `POST` | `/api/admin/users/{id}/reset-password` |
 | `PATCH` | `/api/admin/users/{id}/role` |
@@ -67,6 +68,7 @@ Trasy pogrupowano według modułów. Parametry w nawiasach klamrowych trzeba zas
 | `PUT` | `/api/organizations/{id}/activity/settings` |
 | `POST` | `/api/organizations/{id}/archive` |
 | `GET`, `PUT` | `/api/organizations/{id}/customization` |
+| `GET` | `/api/organizations/{id}/member-candidates` |
 | `GET`, `POST` | `/api/organizations/{id}/members` |
 | `DELETE` | `/api/organizations/{id}/members/{userId}` |
 | `POST` | `/api/organizations/{id}/restore` |

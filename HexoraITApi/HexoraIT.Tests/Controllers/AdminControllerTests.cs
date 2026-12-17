@@ -12,6 +12,55 @@ public sealed class AdminControllerTests : IDisposable
     private readonly TestFixture _fixture = new();
 
     [Fact]
+    public async Task EditPendingAccount_ReplacesConfirmationOnlyIfDeliverySucceeds()
+    {
+        var (user, _) = _fixture.SeedUserWithOrg();
+        user.EmailConfirmed = false;
+        var original = user.Email;
+        var old = new AccountActionToken { UserId = user.Id, Purpose = "confirm_email", TokenHash = [2] };
+        _fixture.Db.AccountActionTokens.Add(old);
+        await _fixture.Db.SaveChangesAsync();
+        var sender = new Fakes.FakeEmailSender { Succeeds = false };
+        var service = new AdminUserService(_fixture.Db, new Pbkdf2PasswordHasher(),
+            new SecurityAuditLogger(NullLoggerFactory.Instance, new HttpContextAccessor()), _fixture.IdProvider, sender,
+            Microsoft.Extensions.Options.Options.Create(new HexoraITApi.Domain.AppSettings { PublicUrl = "https://example.test" }));
+        var change = new AdminUpdateUserDto("corrected@test.local", "Name");
+        (await service.UpdateUserAsync(user.Id, change)).StatusCode.Should().Be(503);
+        user.Email.Should().Be(original);
+        old.UsedAt.Should().BeNull();
+        sender.Succeeds = true;
+        (await service.UpdateUserAsync(user.Id, change)).StatusCode.Should().Be(200);
+        old.UsedAt.Should().NotBeNull();
+        user.EmailConfirmed.Should().BeFalse();
+        sender.Messages.Last().Recipient.Should().Be(change.Email);
+        _fixture.Db.AccountActionTokens.Count(t => t.UserId == user.Id && t.UsedAt == null).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task EditUser_PreservesRoleAndInvalidatesSessionsAndLinksOnlyWhenEmailChanges()
+    {
+        var (user, _) = _fixture.SeedUserWithOrg();
+        var stamp = user.SecurityStamp;
+        var role = user.SystemRole;
+        var action = new AccountActionToken { UserId = user.Id, Purpose = "reset_password", TokenHash = [1] };
+        _fixture.Db.AccountActionTokens.Add(action);
+        _fixture.Db.Users.Add(new User { Email = "taken@test.local" });
+        await _fixture.Db.SaveChangesAsync();
+        var service = Service(new Pbkdf2PasswordHasher());
+        (await service.UpdateUserAsync(user.Id, new("TAKEN@test.local", "Conflict"))).StatusCode.Should().Be(409);
+        (await service.UpdateUserAsync(user.Id, new(user.Email, "  "))).StatusCode.Should().Be(400);
+        (await service.UpdateUserAsync(user.Id, new(user.Email, " New name "))).StatusCode.Should().Be(200);
+        user.DisplayName.Should().Be("New name");
+        user.SecurityStamp.Should().Be(stamp);
+        action.UsedAt.Should().BeNull();
+        (await service.UpdateUserAsync(user.Id, new("New@Test.local", "New name"))).StatusCode.Should().Be(200);
+        user.Email.Should().Be("new@test.local");
+        user.SystemRole.Should().Be(role);
+        user.SecurityStamp.Should().NotBe(stamp);
+        action.UsedAt.Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task SecuritySensitiveAccountChanges_RotateSecurityStamp()
     {
         var hasher = new Pbkdf2PasswordHasher();
