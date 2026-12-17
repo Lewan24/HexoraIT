@@ -40,4 +40,8 @@ envsubst '$HEXORAIT_API_BASE_URL $HEXORAIT_APP_MODE' \
     < /usr/share/nginx/html/env.template.js \
     > /usr/share/nginx/html/env.js
 
+if [ "$HEXORAIT_APP_MODE" = "mock" ]; then
+    sed -i 's|auth_request /_ip-check;|auth_request off;|' /etc/nginx/conf.d/default.conf
+fi
+
 exec nginx -g 'daemon off;'

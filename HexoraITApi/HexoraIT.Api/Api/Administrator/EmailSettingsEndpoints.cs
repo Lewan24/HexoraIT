@@ -9,6 +9,7 @@ public static class EmailSettingsEndpoints
     public static IEndpointRouteBuilder MapEmailSettingsEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var admin = endpoints.MapGroup("/api/admin/email-settings").WithTags("Email settings").RequireAuthorization("AdminOnly");
+        admin.MapNotificationPolicy();
         admin.MapGet("", async (IEmailSettingsService service, CancellationToken token) => (await service.GetGlobalAsync(token)).ToHttpResult()).Produces<GlobalEmailSettingsDto>();
         admin.MapPut("", async (UpdateGlobalEmailSettingsDto dto, IEmailSettingsService service, CancellationToken token) => (await service.UpdateGlobalAsync(dto, token)).ToHttpResult())
             .AddEndpointFilter<DataAnnotationsValidationFilter<UpdateGlobalEmailSettingsDto>>().Produces<GlobalEmailSettingsDto>().ProducesValidationProblem();

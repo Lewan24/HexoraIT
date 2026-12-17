@@ -464,3 +464,30 @@ test('rack panels are internal and port loss requires confirmation', async () =>
   await assert.rejects(put(1,[]),{status:409})
   await put(1,[],true)
 })
+
+test('client incidents stay in the portal and lock on staff review even when reopened', async () => {
+  localStorage.clear()
+  const staff = () => signIn('admin@hexorait.local', 'DemoAdmin123!')
+  await staff()
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const path = '/organizations/' + org
+  const login = () => signIn('client@example.test', 'DemoClient123!')
+  await mockApi.request('POST', path + '/clients', JSON.stringify({
+    email: 'client@example.test', displayName: 'Client', password: 'DemoClient123!',
+  }))
+  await login()
+  const report = { title: 'VPN', description: 'Offline', affectedSystems: ['VPN'], severity: 'high', occurredAt: new Date().toISOString() }
+  const incidents = path + '/reports/incidents'
+  const { id } = await mockApi.request('POST', incidents, JSON.stringify(report))
+  const portal = async () => (await mockApi.request('GET', path + '/reports/portal?part=reports')).incidents[0]
+  assert.equal((await portal()).canEdit, true)
+  assert.deepEqual(await mockApi.request('GET', '/incidents?organizationId=' + org), [])
+  await mockApi.request('PUT', incidents + '/' + id, JSON.stringify({ ...report, title: 'Updated' }))
+  await staff()
+  for (const status of ['investigating', 'open'])
+    await mockApi.request('PUT', '/incidents/' + id, JSON.stringify({ status }))
+  await login()
+  assert.equal((await portal()).title, 'Updated')
+  assert.equal((await portal()).canEdit, false)
+  await assert.rejects(mockApi.request('PUT', incidents + '/' + id, JSON.stringify(report)), { status: 409 })
+})

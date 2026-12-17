@@ -26,7 +26,7 @@ public class TaskPhotoTests
         await db.Database.EnsureCreatedAsync();
         var org = new Organization { Name = "Photo test" };
         var staff = new User { Email = "staff@photo.test" };
-        var author = new User { Email = "author@photo.test", SystemRole = SystemRole.Client };
+        var author = new User { Email = "author@photo.test", DisplayName = "Author", SystemRole = SystemRole.Client };
         var stranger = new User { Email = "other@photo.test", SystemRole = SystemRole.Client };
         db.Add(org);
         foreach (var user in new[] { staff, author, stranger })
@@ -65,7 +65,7 @@ public class TaskPhotoTests
         var second = await response.Content.ReadFromJsonAsync<JsonElement>();
         second.GetProperty("photoIds")[0].GetGuid().Should().Be(photo.Id);
         var secondId = second.GetProperty("id").GetGuid();
-        var portal = await client.PutAsJsonAsync($"/api/tasks/{id}", add with { Assignee = "Staff", PhotoChanges = null });
+        var portal = await client.PutAsJsonAsync($"/api/tasks/{id}", add with { PhotoChanges = null });
         portal.EnsureSuccessStatusCode();
         Login(author);
         var remove = photo with { Content = null };
@@ -75,5 +75,68 @@ public class TaskPhotoTests
         (await client.PutAsJsonAsync($"/api/tasks/{id}", add with { PhotoChanges = [remove] })).EnsureSuccessStatusCode();
         (await client.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound);
         (await client.GetByteArrayAsync($"/api/tasks/{secondId}/photos/{photo.Id}")).Should().Equal(Jpeg);
+    }
+
+    [Fact]
+    public async Task IncidentAccessAndEditLockAreIndependentOfBoardReadGrants()
+    {
+        using var factory = new SecurityWebApplicationFactory();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.EnsureCreatedAsync();
+        var org = new Organization { Name = "Photo test" };
+        var staff = new User { Email = "staff@photo.test" };
+        var author = new User { Email = "author@photo.test", DisplayName = "Author", SystemRole = SystemRole.Client };
+        var stranger = new User { Email = "other@photo.test", SystemRole = SystemRole.Client };
+        db.Add(org);
+        foreach (var user in new[] { staff, author, stranger })
+        {
+            db.Add(user);
+            db.UserOrganizations.Add(new() { UserId = user.Id, OrganizationId = org.Id, Role = user == staff ? OrgRole.Owner : OrgRole.ReadOnly });
+        }
+        await db.SaveChangesAsync();
+        using var client = factory.CreateClient();
+        var jwt = scope.ServiceProvider.GetRequiredService<IJwtTokenService>();
+        void Login(User u) => client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            jwt.CreateToken(u.Id, u.Email, u.SystemRole, u.SecurityStamp));
+
+        Login(author);
+        var path = $"/api/organizations/{org.Id}/reports";
+        var photo = new TaskPhotoChange(Guid.NewGuid(), Jpeg);
+        path += "/incidents";
+        var report = new ClientIncidentInput("VPN", "Offline", IncidentSeverity.High, ["VPN"], DateTimeOffset.UtcNow, [photo]);
+        (await client.PostAsJsonAsync(path, report with { OccurredAt = DateTimeOffset.UtcNow.AddDays(1) })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var created = await client.PostAsJsonAsync(path, report);
+        created.EnsureSuccessStatusCode();
+        var id = (await created.Content.ReadFromJsonAsync<ClientReportResultDto>())!.Id;
+        var board = $"/api/incidents/{id}";
+        var url = $"{board}/photos/{photo.Id}";
+        var portal = $"/api/organizations/{org.Id}/reports/portal?part=reports";
+        (await client.GetByteArrayAsync(url)).Should().Equal(Jpeg);
+        (await client.GetAsync(board)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var edit = report with { Title = "VPN issue", PhotoChanges = null };
+        (await client.PutAsJsonAsync($"{path}/{id}", edit)).EnsureSuccessStatusCode();
+        (await client.GetFromJsonAsync<JsonElement>(portal)).GetProperty("incidents")[0].GetProperty("canEdit").GetBoolean().Should().BeTrue();
+        Login(stranger);
+        (await client.GetFromJsonAsync<JsonElement>(portal)).GetProperty("incidents").GetArrayLength().Should().Be(0);
+        (await client.GetAsync(url)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        db.ClientPermissions.Add(new() { UserId = stranger.Id, OrganizationId = org.Id, Resource = "incidents", ResourceId = id, CanRead = true, CanWrite = true });
+        await db.SaveChangesAsync();
+        (await client.GetByteArrayAsync(url)).Should().Equal(Jpeg);
+        (await client.PutAsJsonAsync($"{path}/{id}", edit)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var update = new UpdateIncidentDto("Reviewed", IncidentSeverity.High, IncidentStatus.Open, "Offline", "", ["VPN"], DateTime.UtcNow, null, []);
+        (await client.PutAsJsonAsync(board, update)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        Login(staff);
+        var item = await client.GetFromJsonAsync<JsonElement>(board);
+        item.GetProperty("createdByName").GetString().Should().Be("Author");
+        item.GetProperty("photoIds")[0].GetGuid().Should().Be(photo.Id);
+        item.GetProperty("title").GetString().Should().Be("VPN issue");
+        (await client.PutAsJsonAsync(board, update)).EnsureSuccessStatusCode();
+        Login(author);
+        (await client.PutAsJsonAsync($"{path}/{id}", edit)).StatusCode.Should().Be(HttpStatusCode.Conflict);
+        (await client.GetByteArrayAsync(url)).Should().Equal(Jpeg);
+        var mine = (await client.GetFromJsonAsync<JsonElement>(portal)).GetProperty("incidents")[0];
+        mine.GetProperty("canEdit").GetBoolean().Should().BeFalse();
+        mine.TryGetProperty("resolution", out _).Should().BeFalse();
     }
 }

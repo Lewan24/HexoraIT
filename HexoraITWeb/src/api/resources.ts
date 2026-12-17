@@ -278,13 +278,23 @@ export interface GlobalEmailSettings {
   hasPassword: boolean; fromAddress: string; fromName: string
 }
 
+export type MailTemplate = { subject: string; body: string }
+export interface NotificationPolicy {
+  rules: Record<string, string>; expiryWarningDays: number
+  templates: Record<string, MailTemplate>; presets: Record<string, MailTemplate>
+}
 export interface OrganizationNotificationSettings {
+  rules: Record<string, string>; defaults: Record<string, string>
+  inheritExpiryDays: boolean; defaultDays: number
   emailServiceAvailable: boolean; licenseExpiring: boolean; clientTaskCreated: boolean
   incidentCreated: boolean; contractExpiring: boolean; warrantyExpiring: boolean
   roleOrMembershipChanged: boolean; expiryWarningDays: number
 }
 
 export const emailSettingsApi = {
+  policy: () => http.get<NotificationPolicy>('/admin/email-settings/policy'),
+  savePolicy: ({ rules, expiryWarningDays, templates }: NotificationPolicy) =>
+    http.put<void>('/admin/email-settings/policy', { rules, expiryWarningDays, templates }),
   getGlobal: () => http.get<GlobalEmailSettings>('/admin/email-settings'),
   updateGlobal: (data: GlobalEmailSettings & { password?: string }) => http.put<GlobalEmailSettings>('/admin/email-settings', data),
   test: (recipient: string) => http.post<void>('/admin/email-settings/test', { recipient }),

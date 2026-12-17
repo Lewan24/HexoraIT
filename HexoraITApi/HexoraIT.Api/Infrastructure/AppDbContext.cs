@@ -104,6 +104,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
             if (task.Status != WorkTaskStatus.Todo || !string.IsNullOrWhiteSpace(task.Assignee))
                 task.ClientEditLocked = true;
         }
+        foreach (var entry in ChangeTracker.Entries<Incident>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+        {
+            if (entry.Entity.CreatedByUserId.HasValue && entry.Entity.Status != IncidentStatus.Open)
+                entry.Entity.ClientEditLocked = true;
+        }
         if (CurrentUserId is not { } actor || actor == Guid.Empty) return [];
         var activity = OrganizationActivityCapture.Collect(ChangeTracker, actor);
         OrganizationActivities.AddRange(activity);
@@ -116,6 +121,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     }
 
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<IpRule> IpRules => Set<IpRule>();
     public DbSet<OrganizationActivity> OrganizationActivities => Set<OrganizationActivity>();
     private Guid? CurrentUserId => currentUser.UserId;
     public DbSet<ClientPermission> ClientPermissions => Set<ClientPermission>();
@@ -127,6 +133,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<OrganizationNotificationSettings> OrganizationNotificationSettings => Set<OrganizationNotificationSettings>();
     public DbSet<AccountActionToken> AccountActionTokens => Set<AccountActionToken>();
     public DbSet<NotificationDelivery> NotificationDeliveries => Set<NotificationDelivery>();
+    public DbSet<NotificationPolicy> NotificationPolicies => Set<NotificationPolicy>();
+    public DbSet<AuditSettings> AuditSettings => Set<AuditSettings>();
     public DbSet<OrganizationRole> OrganizationRoles => Set<OrganizationRole>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
     public DbSet<OrganizationAudit> OrganizationAudits => Set<OrganizationAudit>();
@@ -164,6 +172,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<InventoryEntry> InventoryEntries => Set<InventoryEntry>();
     public DbSet<KnowledgeArticle> KnowledgeArticles => Set<KnowledgeArticle>();
     public DbSet<Project> Projects => Set<Project>();
+    public DbSet<IncidentPhoto> IncidentPhotos => Set<IncidentPhoto>();
     public DbSet<TaskPhoto> TaskPhotos => Set<TaskPhoto>();
     public DbSet<WorkTask> Tasks => Set<WorkTask>();
     public DbSet<Group> Groups => Set<Group>();
@@ -557,8 +566,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
                 .HasColumnType("decimal(18,2)");
         });
 
+        b.Entity<IncidentPhoto>(e =>
+        {
+            e.HasKey(p => new { p.IncidentId, p.Id });
+            e.HasOne<Incident>().WithMany().HasForeignKey(p => p.IncidentId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<Incident>(e =>
         {
+            e.Property(i => i.PhotoIds).HasJsonGuidList();
+            e.Property(i => i.ClientEditLocked).IsConcurrencyToken();
+            e.HasIndex(i => new { i.OrganizationId, i.CreatedByUserId, i.CreatedAt });
             e.Property(i => i.Tags).HasJsonStringList();
             e.Property(i => i.AffectedSystems).HasJsonStringList();
             e.Property(i => i.AssetIds).HasJsonGuidList();

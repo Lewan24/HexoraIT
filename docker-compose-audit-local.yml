@@ -50,6 +50,8 @@ services:
       AuditRepository__SessionKey: ${HEXORAIT_LOCAL_SESSION_KEY:?Start the local audit stack with tools/start-audit-local.ps1}
       AuditSharing__Enabled: "true"
       ReverseProxy__KnownProxies__0: 172.31.246.4
+      # Comma-separated IPv4/IPv6 addresses, protected from automatic and manual bans.
+      Security__TrustedIps: "${HEXORAIT_TRUSTED_IPS:-}"
       ReverseProxy__ForwardLimit: 1
     depends_on:
       db:

@@ -10,6 +10,21 @@ public static class AuditEndpoints
     public static IEndpointRouteBuilder MapAuditEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/admin/audit").RequireAuthorization("AdminOnly").WithTags("Audit");
+        group.MapIpEndpoints();
+        group.MapGet("/retention", AuditRetentionService.ReadAsync);
+        group.MapPut("/retention", async (RetentionChange change, AppDbContext db, SecurityAuditLogger audit, CancellationToken ct) =>
+        {
+            if (change.LogDays is not (>= 0 and <= 36500) || change.InventoryDays is not (>= 0 and <= 36500)
+                || change.LogDays > 0 && change.InventoryDays > change.LogDays) return Results.BadRequest();
+            var settings = await db.AuditSettings.SingleOrDefaultAsync(x => x.Id == 1, ct);
+            if (settings is null) db.AuditSettings.Add(settings = new());
+            settings.LogDays = change.LogDays.Value;
+            settings.InventoryDays = change.InventoryDays.Value;
+            await db.SaveChangesAsync(ct);
+            audit.Events.Add(new() { EventType = "audit_retention_changed", Severity = "warning",
+                Signal = $"logs={settings.LogDays} inventory={settings.InventoryDays}" });
+            return Results.NoContent();
+        });
         group.MapGet("", async (AppDbContext db, string? ip, Guid? userId, string? account, string? eventType,
             string? severity, string? path, string? traceId, string? sessionId, int? statusCode,
             DateTimeOffset? from, DateTimeOffset? to, int? page, int? pageSize, CancellationToken ct) =>
@@ -48,7 +63,7 @@ public static class AuditEndpoints
             {
                 Total = g.Count(),
                 Warnings = g.Count(a => a.Severity == "warning"),
-                Failures = g.Count(a => a.EventType.Contains("failed") || a.StatusCode == 401),
+                Failures = g.Count(a => a.EventType == "authentication_failed"),
                 Errors = g.Count(a => a.Severity == "error" || a.StatusCode >= 500),
                 Denied = g.Count(a => a.EventType == "access_denied" || a.StatusCode == 403),
                 RateLimited = g.Count(a => a.EventType == "rate_limited" || a.StatusCode == 429),
@@ -87,3 +102,4 @@ public static class AuditEndpoints
     }
 }
 public sealed record ClientAuditDto(string EventType, string Path);
+public sealed record RetentionChange(int? LogDays, int? InventoryDays);

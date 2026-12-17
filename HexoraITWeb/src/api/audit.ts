@@ -26,3 +26,23 @@ export const auditApi = {
     void http.post('/audit/client', { eventType, path: (path.split(/[?#]/)[0] ?? '/').slice(0, 2048) }).catch(() => {})
   },
 }
+
+export type IpAction = 'ban' | 'unban' | 'trust' | 'untrust'
+export interface IpRow {
+  ip: string; count: number; last?: string; scans: number; blocked: boolean; trusted: boolean
+  automatic?: boolean; until?: string; changedAt?: string; locked: boolean; self: boolean
+}
+export interface IpPage { items: IpRow[]; total: number; configured: string[]; current?: string }
+export interface RequestPage { items: { method: string; path: string; count: number; last: string }[]; more: boolean }
+const ips = '/admin/audit/ips'
+export const ipApi = {
+  list: (search: string, status: string, page: number) => http.get<IpPage>(ips + qs({ search, status, page: String(page) })),
+  requests: (ip: string, page: number) => http.get<RequestPage>(ips + '/requests' + qs({ ip, page: String(page) })),
+  change: (ip: string, action: IpAction, minutes?: number) => http.post<void>(ips, { ip, action, minutes }),
+}
+
+export type Retention = { logDays: number; inventoryDays: number }
+export const retentionApi = {
+  read: () => http.get<Retention>('/admin/audit/retention'),
+  save: (settings: Retention) => http.put<void>('/admin/audit/retention', settings),
+}

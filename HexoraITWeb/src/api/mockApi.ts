@@ -562,7 +562,7 @@ function memberDto(state: DemoState, membership: Membership) {
 function demoPermission(state: DemoState, user: DemoUser, orgId: string, resource: string, write = false, resourceId = MODULE_ID) {
   if (state.deletedOrganizationIds.includes(orgId)) return false
   const member = state.memberships.find(m => m.userId === user.id && m.organizationId === orgId)
-  if (!member || (user.systemRole === 'Client' && (!member.customRoleId || (resource === 'tasks' && write)))) return false
+  if (!member || (user.systemRole === 'Client' && (!member.customRoleId || (['tasks', 'incidents'].includes(resource) && write)))) return false
   if (!member.customRoleId) return !write || member.role !== 'ReadOnly'
   const rules = (state.roles.find(role => role.id === member.customRoleId)?.permissions ?? []) as { resource: string; resourceId: string; canRead: boolean; canWrite: boolean }[]
   const rule = rules.find(rule => rule.resource === resource && rule.resourceId === resourceId) ?? rules.find(rule => rule.resource === resource && rule.resourceId === MODULE_ID)
@@ -938,6 +938,8 @@ async function request<T>(
       if (!member || user.systemRole !== 'Client' || org.isArchived || state.deletedOrganizationIds.includes(orgId))
         throw new ApiError(403, 'Access forbidden.')
       const mine = state.resources.tasks.filter(t => t.organizationId === orgId && t.createdByUserId === user.id)
+      const incidents = state.resources.incidents.filter(t => t.organizationId === orgId && t.createdByUserId === user.id)
+      const editableIncident = (i: Entity) => !i.clientEditLocked && i.status === 'open'
       const editable = (task: Entity) => !task.clientEditLocked && task.status === 'todo' && !task.assignee
       if (tail === 'reports/portal' && method === 'GET') {
         const card = url.searchParams.get('part') === 'reports' ? null : member.supportCard
@@ -947,9 +949,29 @@ async function request<T>(
         return { card, caretaker: person?.displayName, reports: mine.reverse().map(t => ({
           id: t.id, title: t.title, description: t.description, priority: t.priority, createdAt: t.createdAt,
           status: t.status, canEdit: editable(t), photoIds: t.photoIds,
+        })), incidents: incidents.reverse().map(i => ({
+          id: i.id, title: i.title, description: i.description, severity: i.severity, createdAt: i.createdAt,
+          status: i.status, occurredAt: i.occurredAt, affectedSystems: i.affectedSystems, photoIds: i.photoIds, canEdit: editableIncident(i),
         })) } as T
       }
       const fields = { title: String(body.title ?? '').trim(), description: String(body.description ?? '').trim(), priority: body.priority }
+      if (tail === 'reports/incidents' || tail.startsWith('reports/incidents/')) {
+        const creating = tail === 'reports/incidents' && method === 'POST'
+        const item = creating ? { id: id(), organizationId: orgId, createdByUserId: user.id, createdByName: user.displayName,
+          status: 'open', resolution: '', tags: [], assetIds: [], createdAt: now() } :
+          incidents.find(i => method === 'PUT' && tail === 'reports/incidents/' + i.id)
+        if (!item) throw new ApiError(404, 'Unknown report.')
+        if (!editableIncident(item)) throw new ApiError(409, 'Report locked.')
+        if (!fields.title || !fields.description || !['low','medium','high','critical'].includes(String(body.severity)) ||
+          !Array.isArray(body.affectedSystems) || body.affectedSystems.length > 30 ||
+          !(Date.parse(String(body.occurredAt)) <= Date.now() + 300000)) throw new ApiError(400, 'Invalid report.')
+        saveTaskPhotos(state, item, body)
+        Object.assign(item, { title: fields.title, description: fields.description, severity: body.severity,
+          affectedSystems: body.affectedSystems, occurredAt: body.occurredAt })
+        if (creating) state.resources.incidents.push(item)
+        writeState(state)
+        return (creating ? { id: item.id, title: fields.title, createdAt: item.createdAt } : undefined) as T
+      }
       if (!fields.title || !fields.description || !['low','medium','high'].includes(String(fields.priority))) throw new ApiError(400, 'Invalid report.')
       if (tail === 'reports' && method === 'POST') {
         const task = { ...fields, id: id(), organizationId: orgId, createdByUserId: user.id, createdByName: user.displayName,
@@ -1357,6 +1379,8 @@ async function request<T>(
       return (custom?.permissions ?? []) as T
     }
     if (clientPermissions && method === "PUT") {
+      if (Array.isArray(body.permissions) && body.permissions.some(p => ['incidents', 'tasks'].includes(p.resource) && p.canWrite))
+        throw new ApiError(400, 'Client boards are read-only.')
       const created = { ...body, id: id(), organizationId: orgId } as Entity
       state.roles.push(created)
       const membership = state.memberships.find(
@@ -1474,14 +1498,16 @@ async function request<T>(
     return undefined as T
   }
 
-  const photo = route.match(/^\/tasks\/([^/]+)\/photos\/([^/]+)$/)
+  const photo = route.match(/^\/(tasks|incidents)\/([^/]+)\/photos\/([^/]+)$/)
   if (photo && method === 'GET') {
-    const task = state.resources.tasks.find(t => t.id === photo[1])
+    const resource = photo[1] as 'tasks' | 'incidents'
+    const task = state.resources[resource].find(t => t.id === photo[2])
     const mine = task && user.systemRole === 'Client' && task.createdByUserId === user.id &&
       state.memberships.some(m => m.userId === user.id && m.organizationId === task.organizationId) &&
-      !state.deletedOrganizationIds.includes(String(task.organizationId))
-    const data = state.fileContents['photo:' + photo[1] + ':' + photo[2]]
-    if (!task || !data || (!mine && !demoPermission(state, user, String(task.organizationId), 'tasks', false, task.id)))
+      !state.deletedOrganizationIds.includes(String(task.organizationId)) &&
+      state.organizations.some(o => o.id === task.organizationId && !o.isArchived)
+    const data = state.fileContents['photo:' + photo[2] + ':' + photo[3]]
+    if (!task || !data || !Array.isArray(task.photoIds) || !task.photoIds.includes(photo[3]) || (!mine && !demoPermission(state, user, String(task.organizationId), resource, false, task.id)))
       throw new ApiError(404, 'Unknown photo')
     return dataUrlBlob(data) as T
   }
@@ -1896,7 +1922,7 @@ async function request<T>(
     const entityId = resourceMatch[2]
     const action = resourceMatch[3]
     const items = state.resources[collection]
-    if (user.systemRole === 'Client' && collection === 'tasks' && method !== 'GET') throw new ApiError(403, 'Access forbidden.')
+    if (user.systemRole === 'Client' && (collection === 'tasks' || collection === 'incidents') && method !== 'GET') throw new ApiError(403, 'Access forbidden.')
     if (!entityId && method === "GET") {
       const org = organizationId(url)
       const visible = collection === 'plans' ? readableAssetIds(state, user, org) : null
@@ -1934,7 +1960,7 @@ async function request<T>(
         updatedAt: now(),
         createdAt: now(),
       })
-      if (collection === 'tasks') {
+      if (collection === 'tasks' || collection === 'incidents') {
         delete created.photoIds
         saveTaskPhotos(state, created, body)
       }
@@ -1972,11 +1998,13 @@ async function request<T>(
               Array.isArray(article.assetIds) && article.assetIds.includes(item.id))
             Object.assign(article, { requiresReview: true, changeToken: id() })
       }
-      if (collection === 'tasks') {
+      if (collection === 'tasks' || collection === 'incidents') {
         saveTaskPhotos(state, item, body)
         delete body.createdByUserId
         delete body.clientEditLocked
-        if ((body.assignee || (body.status && body.status !== 'todo')) && state.users.some(u => u.id === item.createdByUserId && u.systemRole === 'Client')) item.clientEditLocked = true
+        delete body.createdByName
+        delete body.createdAt
+        if (state.users.some(u => u.id === item.createdByUserId && u.systemRole === 'Client')) item.clientEditLocked = true
       }
       Object.assign(item, body, { updatedAt: now() })
       writeState(state)
@@ -1992,7 +2020,7 @@ async function request<T>(
           subnets.some(s => s.organizationId === item.organizationId && Array.isArray(s.ips) && s.ips.some(ip => ip.assetId === item.id))
         if (linked) throw new ApiError(409, 'Asset is still in use.')
       }
-      if (collection === 'tasks') {
+      if (collection === 'tasks' || collection === 'incidents') {
         for (const photoId of (item.photoIds ?? []) as string[]) delete state.fileContents['photo:' + item.id + ':' + photoId]
       }
       state.resources[collection] = items.filter(

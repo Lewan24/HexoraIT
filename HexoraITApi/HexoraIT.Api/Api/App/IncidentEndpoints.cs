@@ -9,6 +9,12 @@ public static class IncidentEndpoints
     public static IEndpointRouteBuilder MapIncidentEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/incidents").WithTags("Incidents").RequireAuthorization();
+        group.MapGet("/{id:guid}/photos/{photoId:guid}", async (Guid id, Guid photoId, IIncidentService service, HttpResponse response, CancellationToken token) =>
+        {
+            var bytes = await service.PhotoAsync(id, photoId, token);
+            response.Headers.CacheControl = "private, no-store";
+            return bytes is null ? Results.NotFound() : Results.File(bytes, "image/jpeg");
+        }).Produces(200, contentType: "image/jpeg").Produces(404);
         group.MapGet("", GetAllAsync).AddEndpointFilter<DataAnnotationsValidationFilter<PaginationParameters>>()
             .Produces<List<IncidentDto>>().Produces(StatusCodes.Status400BadRequest).Produces(StatusCodes.Status403Forbidden);
         group.MapGet("/{id:guid}", GetByIdAsync).Produces<IncidentDto>().Produces(StatusCodes.Status404NotFound);

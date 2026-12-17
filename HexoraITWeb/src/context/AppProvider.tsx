@@ -588,7 +588,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
 
   const updateIncident = useCallback(async (i: Incident) => {
     await guarded(() => incidentsApi.update(i.id, i), 'Failed to update incident')
-    setData(d => ({ ...d, incidents: d.incidents.map(x => x.id === i.id ? i : x) }))
+    setData(d => ({ ...d, incidents: d.incidents.map(x => x.id === i.id ? { ...i, photoChanges: undefined } : x) }))
     toast(tr("Incident \"{{value1}}\" updated", { value1: i.title }))
   }, [guarded, toast])
 

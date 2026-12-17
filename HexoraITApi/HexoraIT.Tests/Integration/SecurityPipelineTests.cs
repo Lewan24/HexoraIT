@@ -22,7 +22,7 @@ namespace HexoraIT.Tests.Integration;
 public sealed class SecurityPipelineTests
 {
     [Theory]
-    [InlineData("/api/incidents", 5)]
+    [InlineData("/api/incidents", 6)]
     [InlineData("/api/inventory", 5)]
     [InlineData("/api/knowledge", 8)]
     [InlineData("/api/licenses", 6)]
@@ -211,7 +211,7 @@ public sealed class SecurityPipelineTests
         var endpoints = factory.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>()
             .Endpoints.OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
             .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith("/api/admin", StringComparison.Ordinal) == true).ToList();
-        endpoints.Should().HaveCount(11);
+        endpoints.Should().HaveCount(18);
         endpoints.Should().AllSatisfy(endpoint =>
             endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Should().Contain(item => item.Policy == "AdminOnly"));
     }
@@ -239,7 +239,7 @@ public sealed class SecurityPipelineTests
                 !endpoint.RoutePattern.RawText.Contains("/clients") && !endpoint.RoutePattern.RawText.Contains("/role-resources") &&
                 !endpoint.RoutePattern.RawText.EndsWith("/role", StringComparison.Ordinal))
             .ToList();
-        endpoints.Should().HaveCount(70);
+        endpoints.Should().HaveCount(72);
         endpoints.Should().AllSatisfy(endpoint => endpoint.Metadata.GetMetadata<IAuthorizeData>().Should().NotBeNull());
     }
 

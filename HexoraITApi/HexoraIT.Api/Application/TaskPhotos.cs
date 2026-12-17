@@ -7,13 +7,22 @@ namespace HexoraITApi.Application;
 
 internal static class TaskPhotos
 {
-    internal static bool Apply(AppDbContext db, WorkTask task, List<TaskPhotoChange>? changes)
+    internal static bool Apply(AppDbContext db, WorkTask task, List<TaskPhotoChange>? changes) =>
+        Apply(db, task.PhotoIds, changes, ids => task.PhotoIds = ids,
+            c => new TaskPhoto { TaskId = task.Id, Id = c.Id, Content = c.Content ?? [] });
+
+    internal static bool Apply(AppDbContext db, Incident incident, List<TaskPhotoChange>? changes) =>
+        Apply(db, incident.PhotoIds, changes, ids => incident.PhotoIds = ids,
+            c => new IncidentPhoto { IncidentId = incident.Id, Id = c.Id, Content = c.Content ?? [] });
+
+    private static bool Apply(AppDbContext db, List<Guid> existing, List<TaskPhotoChange>? changes,
+        Action<List<Guid>> update, Func<TaskPhotoChange, object> create)
     {
         if (changes is null or { Count: 0 }) return true;
         if (changes.Count > 10 || changes.Any(c => c is null || c.Id == Guid.Empty)
             || changes.Select(c => c.Id).Distinct().Count() != changes.Count) return false;
 
-        var ids = task.PhotoIds.ToList();
+        var ids = existing.ToList();
         foreach (var change in changes)
         {
             if (change.Content is null)
@@ -29,15 +38,11 @@ internal static class TaskPhotos
         if (ids.Count > 5) return false;
         foreach (var change in changes)
         {
-            var photo = new TaskPhoto { TaskId = task.Id, Id = change.Id };
-            if (change.Content is null) db.TaskPhotos.Remove(photo);
-            else
-            {
-                photo.Content = change.Content;
-                db.TaskPhotos.Add(photo);
-            }
+            var photo = create(change);
+            if (change.Content is null) db.Remove(photo);
+            else db.Add(photo);
         }
-        task.PhotoIds = ids;
+        update(ids);
         return true;
     }
 

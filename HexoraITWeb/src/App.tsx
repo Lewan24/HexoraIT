@@ -121,7 +121,7 @@ function AuthenticatedApp() {
       case 'organization-documentation': return <OrganizationDocumentation />
       case 'organization-customization': return <OrganizationCustomization onExport={() => navigate('organization-documentation')} />
       case 'help': return <UserGuide />
-      case 'reports': return <ClientReports />
+      case 'reports': return <ClientReports navigate={navigate} />
       case 'dashboard':    return <Dashboard navigate={navigate} />
       case 'stocktake': return <StocktakePage onBack={() => navigate('assets')} />
       case 'assets':       return <AssetInventory navigate={navigate} />

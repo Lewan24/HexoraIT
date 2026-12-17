@@ -31,3 +31,11 @@ Właściciel lub administrator organizacji może z menu zębatki otworzyć **Dok
 ## Przenoszenie dokumentacji
 
 W **Ustawienia → Eksport i import danych** wybierz zakres eksportu i osobne hasło szyfrowanego ZIP-a. Zachowaj hasło oddzielnie od pliku. Uprawnienie do eksportu obejmuje wspólną dokumentację w wybranym zakresie, w tym dane sejfu po uwzględnieniu tej sekcji. Do importu przygotuj pustą organizację i przejrzyj podsumowanie przed zatwierdzeniem. Eksport i zatwierdzenie importu wymagają ponownego podania hasła do konta. Konta, role, prywatne notatki i dane z przestrzeni audytów wymagają osobnego zabezpieczenia.
+
+## Zgłoszenia klientów
+
+W **Moich zgłoszeniach** klient wybiera zadanie lub incydent. Oba formularze obsługują zdjęcia. Klient widzi własne zgłoszenia niezależnie od uprawnień do modułów. Po edycji przez zespół, przypisaniu zadania lub rozpoczęciu pracy klient zachowuje podgląd. Cofnięcie statusu nie przywraca edycji.
+
+W uprawnieniach klienta można udostępnić do odczytu wybrane zadania i incydenty albo cały moduł. Pełny widok udostępnionego incydentu zawiera także rozwiązanie i zdjęcia. Przed przyznaniem dostępu sprawdź ich treść.
+
+Wysyłka wymaga włączonej poczty SMTP. Zgłoszenie zadania korzysta z reguły `client_task_created` (domyślnie opiekunowie, a przy ich braku administratorzy i właściciele organizacji). Zgłoszenie incydentu korzysta z reguły `incident_created` (domyślnie administratorzy i właściciele organizacji). Ustawienia organizacji mają pierwszeństwo przed domyślnymi.

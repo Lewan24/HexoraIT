@@ -153,6 +153,7 @@ export interface Plan extends OrderedRecord {
 }
 
 export interface Incident extends OrderedRecord {
+  photoIds?: string[]; photoChanges?: PhotoChange[]; createdByName?: string
   assetIds?: string[]
   id: string; title: string; severity: IncidentSeverity; status: IncidentStatus
   description: string; resolution: string; affectedSystems: string[]

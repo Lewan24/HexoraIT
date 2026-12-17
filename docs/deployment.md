@@ -216,3 +216,58 @@ docker exec hexoraitapi dotnet /app/HexoraITApi.dll --check-data-protection
 Polecenie podaje liczbę sprawdzonych i nieczytelnych zapisów sejfu oraz sekretów SMTP. Pomija migracje, zapisy w bazie i generowanie kluczy. Kod wyjścia 1 oznacza co najmniej jeden sekret, którego nie dało się odczytać. Porównaj liczbę sprawdzonych wpisów z oczekiwaną liczbą z kopii. Wynik z pustej bazy nie potwierdza możliwości odczytu danych produkcyjnych.
 
 Jeżeli lista sejfu jest pusta, sprawdź odpowiedzi żądań organizacji w zakładce Network i upewnij się, że API używa właściwej bazy. Lista sejfu zawiera metadane. Klucze są potrzebne przy odczytaniu wartości po wybraniu „Pokaż hasło”.
+
+## Ochrona adresów IP
+
+Zaktualizuj jednocześnie obrazy API i frontendu. API stosuje migrację `IpAccessRules`. Nginx pyta API o zgodę na każde żądanie strony i plików statycznych, więc niedostępność API lub bazy może zatrzymać także frontend. Tryb demonstracyjny `mock` nie zapewnia tej ochrony.
+
+1. Przed wystawieniem aplikacji ustaw `HEXORAIT_TRUSTED_IPS=192.0.2.10,2001:db8::10` w środowisku Compose, zastępując przykładowe adresy stałymi adresami administratorów. W Portainerze możesz też wpisać je bezpośrednio w `Security__TrustedIps` usługi API. Podawaj pojedyncze adresy bez CIDR. Błędna wartość blokuje start API.
+2. Upewnij się, że publiczne proxy przekazuje rzeczywisty adres klienta, a dostęp do portu frontendu ma tylko proxy. W **Administracja → Inwentaryzacja IP** porównaj „Twój adres IP” z adresem wyjściowym klienta w dwóch różnych sieciach. Jeśli widać adres bramy, popraw `ReverseProxy__KnownProxies` i liczbę pośredników przed wystawieniem usługi. Wspólne IP oznacza wspólną blokadę. Samo dodanie IP do zaufanych nie nadaje uprawnień proxy ani dostępu do kont.
+3. W tej samej zakładce dodawaj i usuwaj wyjątki, blokuj i odblokowuj adresy. Dodanie do zaufanych w panelu zastępuje blokadę. Wyjątki z Compose mają pierwszeństwo i są tylko do odczytu. Po zmianie konfiguracji odtwórz kontener API. W razie utraty dostępu dodaj własny adres do Compose. Usunięcie wyjątku z Compose przywraca wcześniej zapisaną regułę, jeśli nadal jest ważna.
+4. Sprawdź z innego, niezaufanego adresu dostęp do strony i API. Pojedyncze żądanie np. `/.env`, `/api/.env` lub `/.git/config` powoduje odpowiedź 403 i trwałą blokadę. Po odblokowaniu następny skan może ponownie zablokować adres. Zgłoszenia przeglądarki i historyczne wpisy nie inicjują blokad. Licznik skanów obejmuje też słabsze sygnały serwerowe, które trafiają tylko do audytu.
+
+Statystyki metod i ścieżek obejmują okres wskazany w [ustawieniach retencji](#retencja-audytu-bezpieczeństwa). Przy plikach i stronach status 204 oznacza zgodę API na obsługę przez Nginx. Dodatkowe zdarzenia konta i raporty klienta nie zwiększają liczby żądań. Reguły IP mają osobny okres ważności. Po włączeniu audytu stron monitoruj rozmiar tabeli `AuditEvents` i czas odpowiedzi.
+
+### Odrzucanie połączeń przed HTTP na Linuksie
+
+Aplikacja odrzuca zablokowane żądania HTTP natychmiast. Aby zablokować także zestawienie połączenia, uruchom [synchronizację nftables](../tools/ip-firewall.py) na publicznym hoście, który widzi źródłowy adres klienta. Poniższy wariant zakłada, że ten host uruchamia również kontenery API i PostgreSQL. Przy osobnym proxy lub CDN reguły muszą działać u tego pośrednika. Nie uruchamiaj synchronizacji na współdzielonym hoście bez uzgodnienia zakresu. Zapora obejmuje **wszystkie domeny i usługi** na wybranych portach TCP i UDP przed przekierowaniem Docker. Domyślne porty to 80 i 443.
+
+Wymagane są Python 3, nftables, dostęp do Dockera i uprawnienia do zarządzania zaporą dla procesu synchronizującego. Kontenery aplikacji nie potrzebują dodatkowych uprawnień. Zastąp nazwy kontenerów wartościami z `docker ps`. Pierwsze polecenie tylko wyświetla reguły, drugie uruchamia proces ciągły. Dla innych portów dodaj np. `--ports 8080 8443`.
+
+```bash
+python3 tools/ip-firewall.py hexorait-api-1 hexorait-db-1
+sudo python3 tools/ip-firewall.py hexorait-api-1 hexorait-db-1 --apply
+```
+
+W produkcji nadzoruj drugie polecenie np. przez systemd z automatycznym startem po Dockerze. Reguły odświeżają się co 5 sekund. Po restarcie hosta odtwarza je proces synchronizacji. Błąd odczytu pozostawia ostatni zestaw, a blokady czasowe wygasają także w jądrze. Pakiety zatrzymane przez zaporę nie trafiają do statystyk HTTP. Stan sprawdzisz przez `sudo nft list table inet hexorait`. Aby wyłączyć blokowanie sieciowe, zatrzymaj synchronizację i usuń wyłącznie dedykowaną tabelę poleceniem `sudo nft delete table inet hexorait`.
+
+## Retencja audytu bezpieczeństwa
+
+Po wdrożeniu obu obrazów API stosuje migrację `NotificationPoliciesAndRetention`. W **Administracja → Audyt bezpieczeństwa** lub **Inwentaryzacja IP** wybierz **Retencja**. Obie zakładki otwierają te same ustawienia.
+
+| Pole | Znaczenie zera | Przykład |
+| --- | --- | --- |
+| Logi bezpieczeństwa | Przechowywanie bezterminowe | 90 dni do trwałego usunięcia wpisu |
+| Historia adresów IP | Cały zachowany okres logów | 30 dni widocznych w zestawieniu i statystykach IP |
+
+Do pierwszego zapisu panel korzysta z `Audit__RetentionDays` (domyślnie 0). Potem obowiązują wartości w bazie. Co 15 minut aplikacja usuwa starsze zdarzenia partiami. Skrócenie okresu logów może nieodwracalnie usunąć historię. Krótszy zakres inwentaryzacji jedynie ogranicza statystyki. Adres IP nadal występuje w zachowanym wpisie audytu. Aktywne blokady i wyjątki pozostają na liście także bez historii. Retencja nie dotyczy logów serwera, kopii zapasowych, aktywności organizacji ani dziennika CyberAudit.
+
+## Powiadomienia e-mail
+
+1. W **Administracja → Usługa poczty** zapisz konfigurację SMTP i użyj przycisku testowego. Reguły można skonfigurować przed włączeniem poczty.
+2. W **Administracja → Powiadomienia** wybierz domyślnych odbiorców i wyprzedzenie od 1 do 365 dni (domyślnie 30). Administrator systemu może zmienić temat i treść osobno dla każdego zdarzenia. Wybierz **Szablon**, sprawdź podgląd, kliknij **Zastosuj**, następnie **Zapisz**. Przywracanie domyślnego tekstu działa tak samo.
+3. Właściciel lub administrator wybranej organizacji może w **Ustawienia → Powiadomienia** zmienić odbiorców, wyłączyć pojedyncze zdarzenie lub ustawić własne wyprzedzenie. Wybór domyślny dziedziczy również kolejne zmiany ustawień globalnych. Wcześniej zapisane preferencje sześciu zdarzeń zachowują swój stan jako wyjątki. Można je usunąć przyciskiem **Przywróć ustawienia systemowe**.
+
+| Zdarzenia | Domyślni odbiorcy |
+| --- | --- |
+| Zgłoszenie klienta | Wszyscy uprawnieni opiekunowie z kart wsparcia w organizacji. Przy braku takich osób właściciel i administratorzy organizacji |
+| Nowy incydent, zmiany członkostwa i przypisania roli, koniec licencji, umowy lub gwarancji | Właściciel i administratorzy organizacji |
+| Edycja zgłoszenia, utworzenie zadania wewnętrznego lub projektu, zmiana statusu zadania lub incydentu, oznaczenie zasobu jako offline lub uszkodzonego | Do włączenia |
+| Termin zadania, planu lub przeglądu opublikowanego artykułu | Do włączenia |
+| Nieudane logowanie, blokada IP, podejrzane żądanie serwerowe, odrzucona autoryzacja archiwum | Aktywni administratorzy systemu. Organizacje nie mają dostępu do tych reguł ani do szablonów |
+
+Każdy odbiorca dostaje osobną wiadomość. Konta nieaktywne, niepotwierdzone, zablokowane i klienckie są wykluczone. Przy rolach niestandardowych liczy się prawo odczytu konkretnego rekordu. Przypomnienia są sprawdzane co godzinę według daty UTC. Po skutecznej wysyłce dla danego terminu system nie ponawia wiadomości. W razie częściowej awarii SMTP kolejny przebieg może powtórzyć wysyłkę do części odbiorców.
+
+Szablony są tekstowe. Dostępne zmienne to `{organization}`, `{subject}`, `{message}`, `{time}` (UTC), a dla alertów bezpieczeństwa również `{ip}` i `{account}`. Przy nieudanym logowaniu konto oznacza wpisany adres e-mail, także gdy takie konto nie istnieje. Hasło nie trafia do historii ani do wiadomości. Treść zgłoszeń, zdjęcia, klucze licencyjne i zawartość sejfu nie są dołączane.
+
+Alerty bezpieczeństwa korzystają z kolejki w pamięci. Przez 5 minut jedna instancja API przyjmuje do wysyłki do 20 alertów każdego rodzaju, jeden na kombinację rodzaju, IP i konta. Dla automatycznej blokady wysyła jeden alert o blokadzie. Raporty przeglądarki nie inicjują wysyłki. Restart instancji lub awaria SMTP mogą przerwać dostarczanie. Historia audytu jest zapisywana przed dodaniem alertu do kolejki.

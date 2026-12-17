@@ -27,7 +27,7 @@ public class DbCurrentUserContext(AppDbContext db, ICurrentUserIdProvider idProv
         if (membership.SystemRole == SystemRole.Client)
         {
             if (resource is "dashboard" or "settings" or "data-transfer") return false;
-            if (resource == "tasks" && write) return false;
+            if (write && resource is ("tasks" or "incidents")) return false;
             var permissions = await db.ClientPermissions.AsNoTracking()
                 .Where(p => p.UserId == UserId && p.OrganizationId == organizationId && p.Resource == resource).ToListAsync();
             if (resourceId is null && !write) return permissions.Any(p => p.CanRead);

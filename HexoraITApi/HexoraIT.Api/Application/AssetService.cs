@@ -30,7 +30,8 @@ public interface IAssetService
 public sealed partial class AssetService(
     AppDbContext db,
     AppMapper mapper,
-    ICurrentUserContext userContext) : IAssetService
+    ICurrentUserContext userContext,
+    INotificationService? notifications = null) : IAssetService
 {
     public async Task<ApiOperationResult> GetAllAsync(
         Guid? organizationId,
@@ -147,6 +148,7 @@ public sealed partial class AssetService(
             asset.Type != dto.Type || asset.Serial != dto.Serial || asset.Criticality != (dto.Criticality ?? asset.Criticality))
             await MarkForReviewAsync(asset.OrganizationId, [id], cancellationToken);
         asset.Specifications = dto.Specifications ?? asset.Specifications;
+        var previousStatus = asset.Status;
         mapper.Update(dto with { Location = path }, asset);
         asset.LocationId = dto.LocationId;
         asset.TechnicalOwner = dto.TechnicalOwner?.Trim() ?? asset.TechnicalOwner;
@@ -154,6 +156,9 @@ public sealed partial class AssetService(
         asset.UpdatedAt = DateTime.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
         if (rackEdit != null) await rackEdit.CommitAsync(cancellationToken);
+        if (notifications is not null && previousStatus != asset.Status && asset.Status is AssetStatus.Damaged or AssetStatus.Offline)
+            await notifications.NotifyAsync(asset.OrganizationId, "asset_unavailable", "Niedostępny zasób",
+                $"Zmieniono status zasobu „{asset.Name}”: {previousStatus} → {asset.Status}.", cancellationToken, asset.Id);
         return new(StatusCodes.Status204NoContent);
     }
 

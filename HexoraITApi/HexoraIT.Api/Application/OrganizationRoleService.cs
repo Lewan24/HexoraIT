@@ -36,7 +36,7 @@ public sealed class OrganizationRoleService(AppDbContext db, ICurrentUserContext
         {
             var individual = await db.ClientPermissions
                 .Where(p => p.UserId == userContext.UserId && p.OrganizationId == organizationId)
-                .Select(p => new PermissionDto(p.Resource, p.ResourceId, p.CanRead, p.CanWrite)).ToListAsync(token);
+                .Select(p => new PermissionDto(p.Resource, p.ResourceId, p.CanRead, p.CanWrite && p.Resource != "tasks" && p.Resource != "incidents")).ToListAsync(token);
             return Ok(new OrganizationAccessDto("Client", false, individual, member.Organization.HiddenModules));
         }
         var permissions = member.CustomRoleId is null
@@ -116,8 +116,8 @@ public sealed class OrganizationRoleService(AppDbContext db, ICurrentUserContext
         var memberName = await db.Users.Where(x => x.Id == userId).Select(x => x.DisplayName).SingleAsync(token);
         await db.SaveChangesAsync(token);
         if (notifications is not null)
-            await notifications.NotifyAsync(organizationId, "role_membership_changed", "Organization role changed",
-                $"The role for {memberName} was changed.", token);
+            await notifications.NotifyAsync(organizationId, "role_membership_changed", "Zmiana roli",
+                $"Zmieniono rolę użytkownika {memberName}.", token);
         return NoContent();
     }
 
@@ -175,7 +175,11 @@ public sealed class OrganizationRoleService(AppDbContext db, ICurrentUserContext
         db.Users.Add(client);
         db.UserOrganizations.Add(new UserOrganization { UserId = client.Id, OrganizationId = organizationId, Role = OrgRole.ReadOnly,
             SupportCardJson = dto.SupportCard is null ? null : System.Text.Json.JsonSerializer.Serialize(dto.SupportCard) });
-        await db.SaveChangesAsync(token); return Ok(new ClientSummaryDto(client.Id, client.Email, client.DisplayName));
+        await db.SaveChangesAsync(token);
+        if (notifications is not null)
+            await notifications.NotifyAsync(organizationId, "role_membership_changed", "Nowe konto klienta",
+                $"Dodano klienta {client.DisplayName} ({client.Email}).", token);
+        return Ok(new ClientSummaryDto(client.Id, client.Email, client.DisplayName));
     }
 
     public async Task<ApiOperationResult> GetClientsAsync(Guid organizationId, PaginationParameters? pagination, CancellationToken token = default)
@@ -197,7 +201,7 @@ public sealed class OrganizationRoleService(AppDbContext db, ICurrentUserContext
         var query = db.ClientPermissions.Where(p => p.OrganizationId == organizationId && p.UserId == clientId);
         var total = await query.CountAsync(token);
         var items = await query.OrderBy(p => p.Resource).ThenBy(p => p.ResourceId).Skip(window.Offset).Take(window.PageSize)
-            .Select(p => new PermissionDto(p.Resource, p.ResourceId, p.CanRead, p.CanWrite)).ToListAsync(token);
+            .Select(p => new PermissionDto(p.Resource, p.ResourceId, p.CanRead, p.CanWrite && p.Resource != "tasks" && p.Resource != "incidents")).ToListAsync(token);
         return new(StatusCodes.Status200OK, items, Pagination: new PaginationMetadata(total, window));
     }
 
@@ -207,8 +211,8 @@ public sealed class OrganizationRoleService(AppDbContext db, ICurrentUserContext
         if (!await IsClientMemberAsync(organizationId, clientId, token)) return NotFound();
         var error = await ValidateAsync(organizationId, dto, client: true, token: token);
         if (error is not null) return BadRequest(error);
-        if (dto.Permissions.Any(p => p.Resource is "dashboard" or "settings" || (p.Resource == "tasks" && p.CanWrite)))
-            return BadRequest("Clients cannot access dashboard or organization settings, or manage tasks.");
+        if (dto.Permissions.Any(p => p.Resource is "dashboard" or "settings" || (p.Resource is ("tasks" or "incidents") && p.CanWrite)))
+            return BadRequest("Clients cannot access dashboard or organization settings, or manage tasks or incidents.");
         var existing = await db.ClientPermissions.Where(p => p.OrganizationId == organizationId && p.UserId == clientId).ToListAsync(token);
         db.ClientPermissions.RemoveRange(existing.Where(p => !dto.Permissions.Any(d => d.Resource == p.Resource && d.ResourceId == p.ResourceId)));
         foreach (var p in dto.Permissions)

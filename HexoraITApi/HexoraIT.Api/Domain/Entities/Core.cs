@@ -153,8 +153,20 @@ public interface IAssetLinks
     List<Guid> AssetIds { get; set; }
 }
 
+public sealed class IncidentPhoto
+{
+    public Guid IncidentId { get; set; }
+    public Guid Id { get; set; }
+    public byte[] Content { get; set; } = [];
+}
+
 public class Incident : BaseEntity, IAssetLinks
 {
+    public Guid? CreatedByUserId { get; set; }
+    public string? CreatedByName { get; set; }
+    public DateTime? CreatedAt { get; set; }
+    public bool ClientEditLocked { get; set; }
+    public List<Guid> PhotoIds { get; set; } = [];
     public string Title { get; set; } = "";
     public IncidentSeverity Severity { get; set; }
     public IncidentStatus Status { get; set; }

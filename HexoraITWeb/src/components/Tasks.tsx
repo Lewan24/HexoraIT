@@ -1,4 +1,5 @@
-import TaskPhotos, { photoIds } from './TaskPhotos'
+import TaskPhotos from './TaskPhotos'
+import { photoIds } from '../lib/photoIds'
 import { contextItem } from './ui/contextItems'
 import { ContextDelete } from './ui/ContextCommand'
 import AssetPicker from './AssetPicker'

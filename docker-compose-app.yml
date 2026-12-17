@@ -42,6 +42,8 @@ services:
       # Trust the frontend hop and the exact NPM source IP seen by the frontend.
       ReverseProxy__KnownProxies__0: ${HEXORAIT_FRONTEND_IP:-172.30.50.3}
       ReverseProxy__KnownProxies__1: ${HEXORAIT_NPM_IP:-${HEXORAIT_FRONTEND_IP:-172.30.50.3}}
+      # Comma-separated IPv4/IPv6 addresses, protected from automatic and manual bans.
+      Security__TrustedIps: "${HEXORAIT_TRUSTED_IPS:-}"
       ReverseProxy__ForwardLimit: 2
       
     volumes:

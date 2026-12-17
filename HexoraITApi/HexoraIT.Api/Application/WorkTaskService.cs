@@ -74,9 +74,13 @@ public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentU
         if (!TaskPhotos.Apply(db, item, dto.PhotoChanges)) return new(400);
         db.Tasks.Add(item);
         await db.SaveChangesAsync(cancellationToken);
-        if (notifications is not null && await db.Users.AnyAsync(user => user.Id == userContext.UserId && user.SystemRole == SystemRole.Client, cancellationToken))
-            await notifications.NotifyAsync(organizationId, "client_task_created", $"New client task: {item.Title}",
-                $"Client {item.CreatedByName} created task '{item.Title}'.", cancellationToken);
+        if (notifications is not null)
+        {
+            var client = await db.Users.AnyAsync(user => user.Id == userContext.UserId && user.SystemRole == SystemRole.Client, cancellationToken);
+            await notifications.NotifyAsync(organizationId, client ? "client_task_created" : "task_created",
+                client ? "Nowe zgłoszenie klienta" : "Nowe zadanie",
+                $"{item.CreatedByName}: „{item.Title}”. Priorytet: {item.Priority}.", cancellationToken, item.Id);
+        }
         return new(StatusCodes.Status201Created, mapper.ToDto(item), $"/api/tasks/{item.Id}");
     }
 
@@ -89,9 +93,15 @@ public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentU
         if (!await AssetLinks.SetAsync(db, item, dto.AssetIds, cancellationToken))
             return new(StatusCodes.Status400BadRequest, "Invalid asset selection.");
         if (!TaskPhotos.Apply(db, item, dto.PhotoChanges)) return new(400);
+        var before = item.Status;
         mapper.Update(dto, item);
+        if (item.CreatedByUserId.HasValue && item.CreatedByUserId != userContext.UserId)
+            item.ClientEditLocked = true;
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return new(409); }
+        if (notifications is not null && item.Status != before)
+            await notifications.NotifyAsync(item.OrganizationId, "task_status_changed", "Zmiana statusu zadania",
+                $"„{item.Title}”: {before} → {item.Status}.", cancellationToken, item.Id);
         return new(StatusCodes.Status204NoContent);
     }
 
@@ -101,9 +111,13 @@ public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentU
         var item = await db.Tasks.FirstOrDefaultAsync(task => task.Id == id, cancellationToken);
         if (item is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(item.OrganizationId, "tasks", true, item.Id)) return new(StatusCodes.Status403Forbidden);
+        var before = item.Status;
         item.Status = dto.Status.Value;
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return new(StatusCodes.Status409Conflict, "Task changed while saving. Refresh and try again."); }
+        if (notifications is not null && item.Status != before)
+            await notifications.NotifyAsync(item.OrganizationId, "task_status_changed", "Zmiana statusu zadania",
+                $"„{item.Title}”: {before} → {item.Status}.", cancellationToken, item.Id);
         return new(StatusCodes.Status200OK, new UpdateTaskStatusDto(item.Status));
     }
 

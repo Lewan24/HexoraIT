@@ -625,6 +625,25 @@ namespace HexoraITApi.Migrations
                     b.ToTable("AuditRevokedLogins");
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("InventoryDays")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("LogDays")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AuditSettings");
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.AuditShareBlock", b =>
                 {
                     b.Property<Guid>("LinkId")
@@ -1450,6 +1469,19 @@ namespace HexoraITApi.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<bool>("ClientEditLocked")
+                        .IsConcurrencyToken()
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedByName")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1459,6 +1491,10 @@ namespace HexoraITApi.Migrations
 
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("PhotoIds")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
 
                     b.Property<string>("Resolution")
                         .IsRequired()
@@ -1492,9 +1528,26 @@ namespace HexoraITApi.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OrganizationId");
+                    b.HasIndex("OrganizationId", "CreatedByUserId", "CreatedAt");
 
                     b.ToTable("Incidents");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.IncidentPhoto", b =>
+                {
+                    b.Property<Guid>("IncidentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("IncidentId", "Id");
+
+                    b.ToTable("IncidentPhotos");
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.InventoryEntry", b =>
@@ -1561,6 +1614,29 @@ namespace HexoraITApi.Migrations
                         .IsUnique();
 
                     b.ToTable("InventoryEntries");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.IpRule", b =>
+                {
+                    b.Property<string>("Address")
+                        .HasMaxLength(45)
+                        .HasColumnType("character varying(45)");
+
+                    b.Property<bool>("Automatic")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Trusted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("Until")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Address");
+
+                    b.ToTable("IpRules");
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.KnowledgeArticle", b =>
@@ -1793,6 +1869,30 @@ namespace HexoraITApi.Migrations
                         .IsUnique();
 
                     b.ToTable("NotificationDeliveries");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.NotificationPolicy", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("ExpiryWarningDays")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RulesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TemplatesJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("NotificationPolicies");
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.OperationActivity", b =>
@@ -2458,8 +2558,14 @@ namespace HexoraITApi.Migrations
                     b.Property<bool>("IncidentCreated")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("InheritExpiryDays")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("LicenseExpiring")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("OverridesJson")
+                        .HasColumnType("text");
 
                     b.Property<bool>("RoleOrMembershipChanged")
                         .HasColumnType("boolean");
@@ -3443,6 +3549,15 @@ namespace HexoraITApi.Migrations
                         .IsRequired();
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.IncidentPhoto", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.Incident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.InventoryEntry", b =>

@@ -1,3 +1,4 @@
+import { photoIds } from "../lib/photoIds"
 import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, Loader2, X } from 'lucide-react'
 import { v7 } from 'uuid'
@@ -59,6 +60,7 @@ function Thumbnail({ path, content, preview }: { path: string; content?: string 
 }
 
 interface Props {
+  resource?: 'tasks' | 'incidents'
   taskId?: string
   ids?: string[]
   changes?: PhotoChange[]
@@ -67,11 +69,7 @@ interface Props {
   disabled?: boolean
 }
 
-export function photoIds(ids: string[] = [], changes: PhotoChange[]) {
-  return [...ids.filter(id => !changes.some(c => c.id === id)), ...changes.filter(c => c.content).map(c => c.id)]
-}
-
-export default function TaskPhotos({ taskId, ids, changes = [], onChange, onBusy, disabled }: Props) {
+export default function TaskPhotos({ resource = 'tasks', taskId, ids, changes = [], onChange, onBusy, disabled }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const [preview, setPreview] = useState('')
@@ -110,7 +108,7 @@ export default function TaskPhotos({ taskId, ids, changes = [], onChange, onBusy
     {error && <p role="alert" className="text-red-400">{error}</p>}
     <div className="flex flex-wrap gap-2">
       {visible.map(id => <div key={id} className="relative">
-        <Thumbnail path={'/tasks/' + taskId + '/photos/' + id} content={changes.find(c => c.id === id)?.content}
+        <Thumbnail path={'/' + resource + '/' + taskId + '/photos/' + id} content={changes.find(c => c.id === id)?.content}
           preview={url => { setPreview(url); dialog.current?.showModal() }}/>
         {onChange && <button type="button" disabled={disabled} aria-label={tr('Remove photo')}
           className="absolute right-1 top-1 rounded-full bg-black/75 p-1.5 text-white hover:bg-red-600"

@@ -217,17 +217,14 @@ W **Hasła** otwórz kafelek. W szczegółach przy loginie i haśle znajdują si
 
 Konto **Klient** jest przypisane do jednej organizacji. Po zalogowaniu otwiera **Moje zgłoszenia** i ma dostęp do osobistych ustawień konta. Dodatkowe moduły dokumentacji pojawią się po udostępnieniu ich przez opiekuna.
 
-Aby zgłosić problem:
+1. Wybierz **Zgłoś zadanie**, jeśli potrzebujesz pomocy lub planujesz zmianę. Przy awarii, przerwie w działaniu lub zagrożeniu bezpieczeństwa wybierz **Zgłoś incydent**.
+2. Wpisz tytuł i opisz, co się stało. Przyciskiem **Dodaj zdjęcia** możesz dołączyć do 5 zdjęć JPEG, PNG lub WebP po 10 MB. Kliknij miniaturę, aby sprawdzić zdjęcie.
+3. Dla zadania wybierz priorytet. Dla incydentu określ wagę i czas wystąpienia. Możesz wymienić dotknięte systemy, oddzielając ich nazwy przecinkami.
+4. Kliknij **Wyślij zgłoszenie**. W zakładkach **Zadania** i **Incydenty** możesz filtrować swoje zgłoszenia według statusu. Kliknij tytuł, aby zobaczyć szczegóły.
 
-1. Na stronie **Moje zgłoszenia** wybierz **Zgłoś problem**.
-2. Wpisz tytuł, np. `Brak wydruku w księgowości`.
-3. Opisz problem, urządzenie i okoliczności wystąpienia. Wybierz **Dodaj zdjęcia**, aby dołączyć do 5 zdjęć JPEG, PNG lub WebP po 10 MB. Kliknij miniaturę, aby sprawdzić zdjęcie przed wysłaniem.
-4. Wybierz priorytet i kliknij **Wyślij zgłoszenie**.
-5. Poczekaj na komunikat potwierdzający wysłanie.
+Przycisk **Edytuj zgłoszenie** jest dostępny do pierwszej edycji przez zespół, przypisania zadania lub rozpoczęcia pracy. Cofnięcie statusu nie przywraca edycji. Nadal możesz śledzić własne zgłoszenia i oglądać zdjęcia.
 
-Zgłoszenie trafia do **Zadań** organizacji. W **Moich zgłoszeniach** widzisz własne zgłoszenia także bez dostępu do modułu Zadania. Kliknij tytuł, aby zobaczyć szczegóły. Przycisk **Edytuj zgłoszenie** pozwala zmienić tytuł, opis, zdjęcia i priorytet do chwili przypisania osoby, rozpoczęcia pracy lub zakończenia zadania. Późniejsze cofnięcie statusu nie odblokuje edycji.
-
-Jeśli opiekun udostępnił wizytówkę, znajdziesz ją po prawej stronie zgłoszeń, a na telefonie nad listą. Kliknij numer telefonu lub adres e-mail, aby skontaktować się z zespołem wsparcia.
+Jeśli otrzymasz dodatkowy dostęp, przyciski **Udostępnione zadania** i **Udostępnione incydenty** otworzą odpowiednie moduły w trybie odczytu. Jeśli opiekun udostępnił wizytówkę, znajdziesz ją nad listą.
 
 ## 2. Administrator systemu — zarządzanie kontami
 
@@ -391,7 +388,7 @@ Adres e-mail nie może już należeć do istniejącego konta. Formularz tworzy n
 
 Przy tworzeniu konta zaznacz **Pokaż wizytówkę w panelu klienta**. Wybierz opiekuna z organizacji i wpisz firmę lub zespół wsparcia oraz telefon. Sprawdź podpowiedziany adres e-mail i opcjonalnie dodaj logo. Później w **Klientach** kliknij **Wizytówka** przy odpowiednim koncie, aby zmienić kontakt lub wyłączyć jego wyświetlanie.
 
-Domyślnie klient nie ma dostępu do dokumentacji. Jego uprawnienia ustawia się indywidualnie, bez przypisywania zwykłej roli własnej. **Zgłoś problem** i osobiste ustawienia są dostępne niezależnie od tych uprawnień. Klient nie otrzyma pulpitu ani ustawień organizacji, a do zadań można nadać wyłącznie odczyt.
+Domyślnie klient nie ma dostępu do dokumentacji. Jego uprawnienia ustawia się indywidualnie, bez przypisywania zwykłej roli własnej. **Moje zgłoszenia** i osobiste ustawienia są dostępne niezależnie od tych uprawnień. Klient nie otrzyma pulpitu ani ustawień organizacji, a do zadań i incydentów można nadać wyłącznie odczyt całego modułu lub wybranych wpisów.
 
 **Przykład:** aby klient czytał instrukcję drukowania, pozostaw odczyt całej bazy wiedzy wyłączony, dodaj indywidualną regułę dla tej instrukcji, włącz w niej odczyt i zapisz.
 
@@ -411,7 +408,7 @@ Domyślnie klient nie ma dostępu do dokumentacji. Jego uprawnienia ustawia się
 4. Dodaj pracowników po adresach e-mail i przypisz role.
 5. Dodaj urządzenia i pierwsze instrukcje.
 6. Utwórz konto klienta dla przedstawiciela firmy.
-7. Udostępnij mu potrzebne dane i przekaż instrukcję korzystania z **Zgłoś problem**.
+7. Udostępnij mu potrzebne dane i pokaż, jak działa strona **Moje zgłoszenia**.
 
 ## 4. Operacje i zmiany IT
 

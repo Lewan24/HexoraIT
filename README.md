@@ -9,6 +9,8 @@ HexoraIT to aplikacja do dokumentowania infrastruktury IT i obsługi organizacji
 | Obszar | Co można zrobić |
 | --- | --- |
 | Organizacje i dostęp | Prowadzić osobną dokumentację firm i zleceń, zarządzać członkami, rolami i dostępem klientów, włączać moduły i archiwizować organizacje. |
+| [Ochrona IP](docs/deployment.md#ochrona-adresów-ip) | Sprawdzać ruch i skany, zarządzać zaufanymi adresami, blokować IP na wybrany czas lub bezterminowo. |
+| [Powiadomienia](docs/deployment.md#powiadomienia-e-mail) | Ustawiać odbiorców oraz szablony e-mail, wysyłać alerty bezpieczeństwa i przypomnienia o terminach. |
 | Zasoby i sieć | Ewidencjonować sprzęt i usługi, opisywać podsieci, VLAN-y i adresy IP oraz rysować diagram sieci powiązany z zasobami. |
 | Dokumentacja | Prowadzić bazę wiedzy, kontakty, umowy, licencje, gwarancje i pliki. Przechowywać dane dostępowe w szyfrowanym sejfie. |
 | Praca zespołu | Obsługiwać incydenty, zadania, projekty i plany. Dokumentować operacje oraz zmiany IT, korzystając z formularzy, zatwierdzeń i historii zmian. |

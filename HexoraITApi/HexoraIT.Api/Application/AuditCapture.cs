@@ -33,15 +33,19 @@ public static class AuditCapture
         finally
         {
             var status = failure ? 500 : context.Response.StatusCode;
-            var path = SafePath(context.Request.Path);
+            var check = context.Request.Path == IpAccess.CheckPath;
+            var path = SafePath(check ? context.Request.Headers["X-Original-Path"].ToString() : context.Request.Path.Value);
             var probe = IsProbePath(path);
+            var failedLogin = buffer.Events.FirstOrDefault(e => e.EventType == "authentication_failed");
             buffer.Events.Add(new AuditEvent
             {
-                EventType = probe ? "security_probe_detected" : status switch { 401 => "authentication_required", 403 => "access_denied", 404 => "route_not_found",
+                EventType = probe ? "security_probe_detected" : context.Items.ContainsKey("IpDenied") ? "ip_blocked" : status switch { 401 => "authentication_required", 403 => "access_denied", 404 => "route_not_found",
                     429 => "rate_limited", >= 500 => "server_error", >= 400 => "request_rejected",
                     >= 300 and < 400 => "redirect", _ => "request_completed" },
+                Account = failedLogin?.Account,
+                TargetUserId = failedLogin?.TargetUserId,
                 Severity = status >= 500 ? "error" : probe ? "error" : status >= 400 ? "warning" : "info",
-                Signal = probe ? "possible_path_probe" : null
+                Signal = context.Items.ContainsKey("AutoBanned") ? "ip_auto_banned" : probe ? "possible_path_probe" : null
             });
             foreach (var item in buffer.Events)
             {
@@ -51,7 +55,7 @@ public static class AuditCapture
                 item.ResourceId ??= Parse(context.Request.RouteValues["id"]?.ToString());
                 item.ClientIp = Address(context.Connection.RemoteIpAddress);
                 item.PeerIp = context.Items["AuditPeerIp"] as string;
-                item.Method = Clean(context.Request.Method, 16);
+                item.Method = Clean(check ? context.Request.Headers["X-Original-Method"].ToString() : context.Request.Method, 16);
                 if (item.Source != "client") item.Path = path;
                 item.Route = Clean((context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText, 512);
                 item.StatusCode = status;
@@ -68,6 +72,7 @@ public static class AuditCapture
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 db.AuditEvents.AddRange(buffer.Events);
                 await db.SaveChangesAsync(timeout.Token);
+                context.RequestServices.GetService<SecurityAlerts>()?.Enqueue(buffer.Events);
             }
             catch (Exception ex)
             {
@@ -81,6 +86,7 @@ public static class AuditCapture
     private static Guid? Parse(string? value) => Guid.TryParse(value, out var id) ? id : null;
 
     public static bool IsProbePath(string path) =>
+        IpAccess.IsScan(path) ||
         path.Contains("/.env", StringComparison.OrdinalIgnoreCase) ||
         path.Contains("/.git", StringComparison.OrdinalIgnoreCase) ||
         path.Contains("/wp-admin", StringComparison.OrdinalIgnoreCase) ||
