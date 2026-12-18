@@ -639,6 +639,9 @@ namespace HexoraITApi.Migrations
                     b.Property<int>("LogDays")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ScanPatterns")
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.ToTable("AuditSettings");

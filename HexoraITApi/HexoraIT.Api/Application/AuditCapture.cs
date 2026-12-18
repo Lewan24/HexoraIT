@@ -35,7 +35,9 @@ public static class AuditCapture
             var status = failure ? 500 : context.Response.StatusCode;
             var check = context.Request.Path == IpAccess.CheckPath;
             var path = SafePath(check ? context.Request.Headers["X-Original-Path"].ToString() : context.Request.Path.Value);
-            var probe = IsProbePath(path);
+            var banned = context.Items.ContainsKey("AutoBanned");
+            var blocked = context.Items.ContainsKey("IpDenied") && !banned;
+            var probe = banned || (!blocked && IsProbePath(path));
             var failedLogin = buffer.Events.FirstOrDefault(e => e.EventType == "authentication_failed");
             buffer.Events.Add(new AuditEvent
             {
@@ -45,7 +47,7 @@ public static class AuditCapture
                 Account = failedLogin?.Account,
                 TargetUserId = failedLogin?.TargetUserId,
                 Severity = status >= 500 ? "error" : probe ? "error" : status >= 400 ? "warning" : "info",
-                Signal = context.Items.ContainsKey("AutoBanned") ? "ip_auto_banned" : probe ? "possible_path_probe" : null
+                Signal = banned ? "ip_auto_banned" : probe ? "possible_path_probe" : null
             });
             foreach (var item in buffer.Events)
             {
@@ -72,7 +74,8 @@ public static class AuditCapture
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 db.AuditEvents.AddRange(buffer.Events);
                 await db.SaveChangesAsync(timeout.Token);
-                context.RequestServices.GetService<SecurityAlerts>()?.Enqueue(buffer.Events);
+                context.RequestServices.GetService<SecurityAlerts>()?.Enqueue(context.Items.ContainsKey("SkipScanAlerts")
+                    ? buffer.Events.Where(e => e.EventType != "security_probe_detected") : buffer.Events);
             }
             catch (Exception ex)
             {

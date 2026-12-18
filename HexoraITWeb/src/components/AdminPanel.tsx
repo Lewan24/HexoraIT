@@ -438,6 +438,7 @@ function EmailConfiguration() {
 export default function AdminPanel() {
   useLocale()
   const [section, setSection] = useWorkspaceParam('section')
+  const [includeTrusted, setIncludeTrusted] = useState(false)
   const [inventoryIp, setInventoryIp] = useState('')
   const tab = section === 'notifications' || section === 'ips' || section === 'audit' || section === 'email' ? section : 'users'
   return <div>
@@ -448,7 +449,7 @@ export default function AdminPanel() {
         return <button key={value} id={`tab-${value}`} aria-controls={`panel-${value}`} role="tab" aria-selected={tab === value} onClick={() => { setInventoryIp(''); setSection(value === 'users' ? null : value) }} className={`flex gap-2 items-center justify-center border-b-2 px-3 py-3 text-sm font-medium transition-colors hover:bg-navy-700 ${tab === value ? 'border-blue-500 text-ink-link bg-blue-500/10' : 'border-transparent text-ink-secondary hover:text-ink-primary'}`}><Icon size={16}/>{tr(value === 'notifications' ? 'Notifications' : value === 'ips' ? 'IP inventory' : value === 'users' ? 'Users' : value === 'audit' ? 'Security audit' : 'Email service')}</button>
       })}
     </div>
-    <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>{tab === 'notifications' ? <NotificationSettings /> : tab === 'ips' ? <IpInventory initialIp={inventoryIp} /> : tab === 'audit' ? <AuditLog openIp={ip => { setInventoryIp(ip); setSection('ips') }} /> : tab === 'email' ? <EmailConfiguration /> : <UserManagement />}</div>
+    <div id={`panel-${tab}`} role="tabpanel" aria-labelledby={`tab-${tab}`}>{tab === 'notifications' ? <NotificationSettings /> : tab === 'ips' ? <IpInventory includeTrusted={includeTrusted} setIncludeTrusted={setIncludeTrusted} initialIp={inventoryIp} /> : tab === 'audit' ? <AuditLog includeTrusted={includeTrusted} setIncludeTrusted={setIncludeTrusted} openIp={ip => { setInventoryIp(ip); setSection('ips') }} /> : tab === 'email' ? <EmailConfiguration /> : <UserManagement />}</div>
   </div>
 }
 import { useWorkspaceParam } from '../lib/workspaceHistory'

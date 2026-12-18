@@ -235,6 +235,15 @@ function Gate() {
 
 export default function App() {
   useLocale()
+  const [blocked, setBlocked] = useState(false)
+  useEffect(() => {
+    const deny = () => setBlocked(true)
+    window.addEventListener('hexorait-ip-blocked', deny)
+    return () => window.removeEventListener('hexorait-ip-blocked', deny)
+  }, [])
+  if (blocked) return <main className="grid min-h-dvh place-items-center bg-navy-950 p-6 text-center text-ink-primary">
+    <p role="alert">{tr('Your IP address is blocked. Contact your administrator.')}</p>
+  </main>
   return (
     <AuthProvider>
       <Gate />

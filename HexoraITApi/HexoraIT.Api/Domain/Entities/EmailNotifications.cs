@@ -63,6 +63,8 @@ public sealed class NotificationPolicy
 
 public sealed class AuditSettings
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ScanPatterns { get; set; }
     public int Id { get; set; } = 1;
     public int LogDays { get; set; }
     public int InventoryDays { get; set; }

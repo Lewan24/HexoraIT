@@ -30,10 +30,10 @@ function IpDialog({ selection: { action, row }, close, saved }: { selection: Sel
   useEffect(() => {
     if (action !== 'details') return
     let active = true
-    ipApi.requests(ip, page).then(result => { if (active) setData(result) })
+    ipApi.requests(ip, page, !!row?.trusted).then(result => { if (active) setData(result) })
       .catch(() => { if (active) setError(tr('Unable to load audit logs')) })
     return () => { active = false }
-  }, [ip, action, page])
+  }, [ip, action, page, row?.trusted])
   const submit = async () => {
     if (action === 'details' || saving) return
     setSaving(true)
@@ -48,7 +48,7 @@ function IpDialog({ selection: { action, row }, close, saved }: { selection: Sel
         {data?.items.length === 0 && <p>{tr('No requests')}</p>}
         {data?.items.map(r => <div key={r.method + ' ' + r.path} className="border-t border-edge-subtle pt-3">
           <div className="flex items-start gap-3 text-xs"><b className="text-blue-400">{r.method}</b><code className="flex-1 break-all">{r.path}</code><b>{r.count} ×</b></div>
-          <div className="text-[11px] text-ink-muted mt-1">{time(r.last)}</div>
+          <div className="text-[11px] text-ink-muted mt-1">{time(r.last)}{r.blocked > 0 && <span className="ml-2 text-red-400">{tr('Blocked requests')} · {r.blocked}</span>}</div>
           <div className="mt-2 h-1 rounded bg-navy-700"><div className="bg-blue-400 h-full rounded" style={{ width: (100 * r.count / data.items[0]!.count) + '%' }}/></div>
         </div>)}
         <Pages page={page} more={!!data?.more} move={n => { setData(undefined); setError(''); setPage(n) }}/>
@@ -71,8 +71,39 @@ function IpDialog({ selection: { action, row }, close, saved }: { selection: Sel
   </AdminDialog>
 }
 
-export default function IpInventory({ initialIp }: { initialIp: string }) {
+function ScanPatterns({ close }: { close: () => void }) {
+  const [text, setText] = useState<string>()
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    ipApi.patterns().then(values => setText(values.join('\n'))).catch(() => setError(tr('Failed to load settings')))
+  }, [])
+  const patterns = (text ?? '').split('\n').map(line => line.trim()).filter(Boolean)
+  async function save() {
+    if (busy || text === undefined) return
+    setBusy(true)
+    try { await ipApi.savePatterns(patterns); close() }
+    catch { setError(tr('Could not save scan rules. Check the entries and try again.')); setBusy(false) }
+  }
+  return <AdminDialog title={tr('Automatic IP bans')} close={close} busy={busy} error={error}>
+    <p className="text-ink-secondary">{tr('Matching a rule permanently blocks the IP for everyone using it. Built-in protection stays active.')}</p>
+    <label className="grid gap-2">{tr('Path fragments or URLs')}
+      <textarea className={field + ' w-full font-mono'} rows={7} spellCheck={false} value={text ?? ''}
+        placeholder={'/old-backup/\nprivate-config.php'} disabled={busy || text === undefined} onChange={e => setText(e.target.value)}/>
+    </label>
+    <p className="text-xs leading-relaxed text-ink-muted">{tr('One per line, up to 50. Use 4–200 characters with at least 3 letters or digits. Only the URL path is used, ignoring case. No query strings, fragments or wildcards.')}</p>
+    <p className="text-xs leading-relaxed text-ink-muted">{tr('Rules apply to unrecognized paths. Application routes and core static resources are excluded.')}</p>
+    <div className="flex items-center justify-end gap-3">
+      <span className="mr-auto text-xs">{patterns.length} / 50</span>
+      <button className="audit-button" disabled={busy} onClick={close}>{tr('Cancel')}</button>
+      <button className="audit-button" disabled={busy || text === undefined || patterns.length > 50} onClick={save}>{tr('Save')}</button>
+    </div>
+  </AdminDialog>
+}
+
+export default function IpInventory({ initialIp, includeTrusted, setIncludeTrusted }: { initialIp: string; includeTrusted: boolean; setIncludeTrusted: (value: boolean) => void }) {
   useLocale()
+  const [editing, setEditing] = useState(false)
   const [search, setSearch] = useState(initialIp)
   const [query, update] = useState({ search: initialIp, status: '', page: 1 })
   const [data, setData] = useState<IpPage>()
@@ -82,10 +113,10 @@ export default function IpInventory({ initialIp }: { initialIp: string }) {
   useEffect(() => {
     if (config.appMode === 'mock') return
     let active = true
-    ipApi.list(query.search, query.status, query.page).then(result => { if (active) setData(result) })
+    ipApi.list(query.search, query.status, query.page, includeTrusted).then(result => { if (active) setData(result) })
       .catch(() => { if (active) setError(true) })
     return () => { active = false }
-  }, [query])
+  }, [query, includeTrusted])
   useEffect(() => {
     const expiry = Math.min(...(data?.items ?? []).filter(r => r.blocked && r.until).map(r => Date.parse(r.until!)))
     if (!Number.isFinite(expiry)) return
@@ -99,11 +130,20 @@ export default function IpInventory({ initialIp }: { initialIp: string }) {
         <div><h2 className="flex gap-2 items-center text-lg font-semibold"><Globe size={20} className="text-blue-400"/>{tr('IP inventory')}</h2>
           <p className="text-xs text-ink-secondary mt-1 break-all">{tr('Your IP')} · {data?.current ?? '—'}</p></div>
         <div className="flex flex-wrap gap-2">
+          <button className="audit-button" onClick={() => setEditing(true)}><ShieldCheck size={14}/>{tr('Automatic IP bans')}</button>
           <button className="audit-button" onClick={() => select({ action: 'ban' })}><Ban size={14}/>{tr('Block IP')}</button>
           <button className="audit-button" onClick={() => select({ action: 'trust' })}><ShieldCheck size={15}/>{tr('Trust IP')}</button>
         </div>
       </div>
       <RetentionControl/><p className="text-xs text-ink-muted">{tr('Detected scans trigger permanent bans. Statistics cover retained server logs.')}</p>
+      {editing && <ScanPatterns close={() => setEditing(false)}/>}
+      <label className="flex items-center gap-2 text-xs text-ink-secondary">
+        <input type="checkbox" checked={includeTrusted} onChange={event => {
+          setIncludeTrusted(event.target.checked)
+          refresh({ page: 1, status: query.status === 'trusted' ? '' : query.status })
+        }}/>
+        {tr('Include trusted IP addresses')}
+      </label>
       {!!data?.configured.length && <div className="flex flex-wrap gap-2 text-xs items-center">{tr('Trusted via configuration')}{data.configured.map(ip => <code key={ip} className="text-emerald-400 break-all">{ip}</code>)}</div>}
     </div>
     <div className="rounded-2xl border border-edge-subtle bg-navy-800 overflow-hidden">
@@ -112,7 +152,10 @@ export default function IpInventory({ initialIp }: { initialIp: string }) {
         <button className="audit-button" aria-label={tr('Search')}><Search size={16}/></button>
         <button type="button" className="audit-button" aria-label={tr('Refresh')} onClick={() => refresh()}><RefreshCw size={15} className={!data && !error ? 'animate-spin' : ''}/></button>
         <div className="flex flex-wrap gap-1">{Object.entries({ '': 'All', blocked: 'Blocked', trusted: 'Trusted', scans: 'Scans' }).map(([status, title]) =>
-          <button key={status} type="button" aria-pressed={status === query.status} onClick={() => refresh({ status, page: 1, search: search.trim() })}
+          <button key={status} type="button" aria-pressed={status === query.status} onClick={() => {
+            if (status === 'trusted') setIncludeTrusted(true)
+            refresh({ status, page: 1, search: search.trim() })
+          }}
             className="text-xs rounded-lg py-2 px-3 text-ink-secondary hover:bg-navy-700 aria-pressed:bg-blue-500/15 aria-pressed:text-blue-400">{tr(title)}</button>)}</div>
       </form>
       {error && <p role="alert" className="p-4 text-red-400">{tr('Unable to load audit logs')}</p>}

@@ -5,8 +5,18 @@ import { auditApi, type AuditEvent, type AuditPage, type AuditSummary } from '..
 import { tr, locale, useLocale } from '../i18n'
 import { config } from '../../config'
 
-const emptyFilters = { ip: '', userId: '', account: '', eventType: '', severity: '', path: '', traceId: '', sessionId: '', statusCode: '', from: '', to: '' }
+const emptyFilters = { category: '', ip: '', userId: '', account: '', eventType: '', severity: '', path: '', traceId: '', sessionId: '', statusCode: '', from: '', to: '' }
 const field = 'w-full rounded-xl border border-edge-default bg-navy-900 px-3 py-2.5 text-xs text-ink-primary outline-none focus:border-blue-400'
+const cards = [
+  { key: 'warnings', label: 'Warnings', icon: TriangleAlert, cls: 'text-orange-400' },
+  { key: 'failures', label: 'Failed logins', icon: ShieldAlert, cls: 'text-yellow-400' },
+  { key: 'errors', label: 'Errors', icon: TriangleAlert, cls: 'text-red-400' },
+  { key: 'denied', label: 'Denied', icon: Ban, cls: 'text-orange-400' },
+  { key: 'rateLimited', label: 'Rate limited', icon: ShieldAlert, cls: 'text-purple-400' },
+  { key: 'notFound', label: '404 routes', icon: Search, cls: 'text-sky-400' },
+  { key: 'incidents', label: 'Incidents detected', icon: ShieldAlert, cls: 'text-red-400' },
+  { key: 'blocked', label: 'Blocked requests', icon: Ban, cls: 'text-red-400' },
+] as const
 const tones: Record<string, string> = { info: 'bg-blue-500/10 text-blue-400', warning: 'bg-orange-500/10 text-orange-400', error: 'bg-red-500/10 text-red-400' }
 function eventName(value: string) { return value.replaceAll('_', ' ') }
 
@@ -40,8 +50,9 @@ function AuditDetails({ event, close, search, openIp }: { openIp: (ip: string) =
   </dialog>
 }
 
-export default function AuditLog({ openIp }: { openIp: (ip: string) => void }) {
+export default function AuditLog({ openIp, includeTrusted, setIncludeTrusted }: { includeTrusted: boolean; setIncludeTrusted: (value: boolean) => void; openIp: (ip: string) => void }) {
   useLocale()
+  const results = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState(emptyFilters)
   const [filters, setFilters] = useState<Record<string, string>>({})
   const [page, setPage] = useState(1)
@@ -54,11 +65,11 @@ export default function AuditLog({ openIp }: { openIp: (ip: string) => void }) {
   const [selected, setSelected] = useState<AuditEvent | null>(null)
   useEffect(() => {
     let active = true
-    Promise.all([auditApi.list({ ...filters, page: String(page), pageSize: '50' }), auditApi.summary()]).then(([result, totals]) => {
+    Promise.all([auditApi.list({ ...filters, includeTrusted: String(includeTrusted), page: String(page), pageSize: '50' }), auditApi.summary(includeTrusted)]).then(([result, totals]) => {
       if (active) { setData(result); setSummary(totals); setLoading(false) }
     }).catch(e => { if (active) { setError(e instanceof Error ? e.message : tr('Unable to load audit logs')); setLoading(false) } })
     return () => { active = false }
-  }, [filters, page, revision])
+  }, [filters, page, revision, includeTrusted])
   const reload = () => { setLoading(true); setError(''); setRevision(v => v + 1) }
   const apply = (values: typeof emptyFilters) => {
     if (values.from && values.to && values.from > values.to) { setError(tr('Start date must be before end date')); return }
@@ -73,16 +84,21 @@ export default function AuditLog({ openIp }: { openIp: (ip: string) => void }) {
   return <section className="space-y-5">
     <div className="audit-hero rounded-2xl border border-blue-500/20 p-6">
       <div className="flex flex-wrap items-center justify-between gap-5"><div className="flex items-center gap-4"><div className="rounded-2xl border border-blue-500/20 bg-blue-500/10 p-3 text-blue-400"><ShieldCheck size={26} /></div><div><h2 className="text-lg font-semibold tracking-tight">{tr('Security audit')}</h2><p className="mt-1 text-xs text-ink-secondary">{tr('Last 24 hours · investigate account and request activity')}</p></div></div><RetentionControl/><button className="audit-button" onClick={reload} disabled={loading}><Activity size={14} className={loading ? 'animate-pulse' : ''} />{tr('Refresh')}</button></div>
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
-        {[
-          { label: 'Warnings', value: summary?.warnings ?? 0, icon: TriangleAlert, cls: 'text-orange-400' },
-          { label: 'Failed logins', value: summary?.failures ?? 0, icon: ShieldAlert, cls: 'text-yellow-400' },
-          { label: 'Errors', value: summary?.errors ?? 0, icon: TriangleAlert, cls: 'text-red-400' },
-          { label: 'Denied', value: summary?.denied ?? 0, icon: Ban, cls: 'text-orange-400' },
-          { label: 'Rate limited', value: summary?.rateLimited ?? 0, icon: ShieldAlert, cls: 'text-purple-400' },
-          { label: '404 routes', value: summary?.notFound ?? 0, icon: Search, cls: 'text-sky-400' },
-          { label: 'Incidents detected', value: summary?.incidents ?? 0, icon: ShieldAlert, cls: 'text-red-400', incident: true },
-        ].map(card => <div key={card.label} className={`rounded-xl border p-3 ${card.incident ? 'border-red-500/35 bg-red-500/10' : 'border-edge-subtle bg-navy-900/35'}`}><div className="flex items-center justify-between gap-2"><span className="text-[10px] uppercase tracking-wide text-ink-muted">{tr(card.label)}</span><card.icon size={14} className={card.cls} /></div><p className={`mt-2 text-2xl font-semibold font-mono ${card.cls}`}>{card.value}</p>{card.incident && card.value > 0 && <p className="mt-1 text-[10px] font-medium text-red-400">{tr('Incident detected')}</p>}</div>)}
+      <label className="mt-4 flex items-center gap-2 text-xs text-ink-secondary">
+        <input type="checkbox" checked={includeTrusted} onChange={e => { setIncludeTrusted(e.target.checked); setPage(1); reload() }}/>
+        {tr('Include trusted IP addresses')}
+      </label>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 2xl:grid-cols-8">
+        {cards.map(({ key, label, icon: Icon, cls }) => <button key={key} type="button" aria-pressed={filters.category === key}
+          onClick={() => {
+            const values = { ...emptyFilters, category: key }
+            setDraft(values); apply(values); setAdvanced(false)
+            results.current?.scrollIntoView({ block: 'nearest' })
+          }}
+          className="rounded-xl border border-edge-subtle bg-navy-900/35 p-3 text-left transition-colors hover:border-blue-500/60 aria-pressed:border-blue-500 aria-pressed:bg-blue-500/10">
+          <span className="flex items-center justify-between gap-2"><span className="text-[11px] text-ink-secondary">{tr(label)}</span><Icon size={15} className={'shrink-0 ' + cls}/></span>
+          <span className={'mt-2 block text-2xl font-semibold font-mono ' + cls}>{summary?.[key] ?? '—'}</span>
+        </button>)}
       </div>
     </div>
     {config.appMode === 'mock' && <p className="text-xs text-ink-muted">{tr('Audit records are available when connected to the server.')}</p>}
@@ -96,7 +112,10 @@ export default function AuditLog({ openIp }: { openIp: (ip: string) => void }) {
       <div className="flex flex-wrap items-center justify-between gap-3"><button type="button" className="flex items-center gap-2 text-xs text-ink-secondary" onClick={() => setAdvanced(v => !v)}><SlidersHorizontal size={14} />{tr('More filters')}</button><div className="flex gap-2"><button type="button" className="audit-button" onClick={() => { setDraft(emptyFilters); apply(emptyFilters) }}>{tr('Clear')}</button><button className="flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2 text-xs font-medium text-white"><Search size={14} />{tr('Search logs')}</button></div></div>
     </form>
     <div className="rounded-2xl border border-edge-subtle bg-navy-800 overflow-hidden">
-      <div className="flex justify-between items-center px-5 py-4 border-b border-edge-subtle"><h3 className="text-sm font-semibold">{tr('Activity stream')}</h3><span className="text-xs text-ink-muted">{data ? `${data.total.toLocaleString(locale())} ${tr('events')}` : '—'}</span></div>
+      <div ref={results} className="flex flex-wrap gap-2 justify-between items-center px-5 py-4 border-b border-edge-subtle"><h3 className="text-sm font-semibold">{tr('Activity stream')}</h3>
+        {filters.category && <button className="audit-button" onClick={() => {
+          const values = { ...draft, category: '' }; setDraft(values); apply(values)
+        }}>{tr(cards.find(card => card.key === filters.category)!.label)}{!filters.from && ' · 24 h'} <X size={14}/></button>}<span className="text-xs text-ink-muted">{data && !loading ? `${data.total.toLocaleString(locale())} ${tr('events')}` : '—'}</span></div>
       {error ? <div role="alert" className="p-8 text-sm text-red-400">{error}<button className="audit-button mt-4" onClick={reload}>{tr('Retry')}</button></div> : loading ? <div role="status" className="flex justify-center p-16"><Loader2 className="animate-spin text-blue-400" aria-label={tr('Loading')} /></div> : !data?.items.length ? <div className="p-16 text-center"><Search className="mx-auto mb-4 text-ink-muted" size={28} /><p className="text-sm font-medium">{tr('No events found')}</p><p className="mt-2 text-xs text-ink-muted">{tr('Try a wider date range or clear your filters.')}</p></div> : <div className="overflow-x-auto"><table className="w-full text-xs text-left"><thead className="bg-navy-900/50 text-ink-muted"><tr>{['Event', 'Account / IP', 'Request', 'Time'].map(label => <th key={label} className="px-5 py-3 font-medium">{tr(label)}</th>)}</tr></thead><tbody className="divide-y divide-edge-subtle">{data.items.map(item => <tr key={item.id} className="hover:bg-navy-700/40 transition-colors">
         <td className="px-5 py-4"><button onClick={() => setSelected(item)} className="text-left group"><span className={`inline-flex rounded-md px-2 py-1 text-[10px] uppercase tracking-wide mb-1.5 ${tones[item.severity] ?? tones.info}`}>{tr(item.severity)}</span><span className="block font-medium text-ink-primary group-hover:text-blue-400 whitespace-nowrap">{eventName(item.eventType)}</span></button></td>
         <td className="px-5 py-4"><button onClick={() => item.clientIp && pivot('ip', item.clientIp)} className="font-mono text-blue-400 whitespace-nowrap">{item.clientIp || '—'}</button><p className="text-ink-muted mt-1.5 max-w-48 truncate" title={item.account || item.userId}>{item.account || item.userId || tr('Anonymous')}</p></td>

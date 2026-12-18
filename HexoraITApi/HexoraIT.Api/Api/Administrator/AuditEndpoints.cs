@@ -1,4 +1,5 @@
 using HexoraITApi.Application;
+using HexoraITApi.Domain.Entities;
 using HexoraITApi.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using System.Net;
@@ -7,6 +8,17 @@ namespace HexoraITApi.Api.Administrator;
 
 public static class AuditEndpoints
 {
+    internal static IQueryable<AuditEvent> Visible(AppDbContext db, IpAccess access, bool includeTrusted)
+    {
+        var events = db.AuditEvents.AsNoTracking().Where(a => a.ClientIp == null ||
+            (a.ClientIp != "::1" && !a.ClientIp.StartsWith("127.")));
+        if (includeTrusted) return events;
+        var configured = access.Trusted;
+        var now = DateTime.UtcNow;
+        return events.Where(a => a.ClientIp == null || (!configured.Contains(a.ClientIp) &&
+            !db.IpRules.Any(r => r.Address == a.ClientIp && r.Trusted && (r.Until == null || r.Until > now))));
+    }
+
     public static IEndpointRouteBuilder MapAuditEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/admin/audit").RequireAuthorization("AdminOnly").WithTags("Audit");
@@ -27,13 +39,34 @@ public static class AuditEndpoints
         });
         group.MapGet("", async (AppDbContext db, string? ip, Guid? userId, string? account, string? eventType,
             string? severity, string? path, string? traceId, string? sessionId, int? statusCode,
-            DateTimeOffset? from, DateTimeOffset? to, int? page, int? pageSize, CancellationToken ct) =>
+            DateTimeOffset? from, DateTimeOffset? to, int? page, int? pageSize, IpAccess access,
+            bool? includeTrusted, string? category, CancellationToken ct) =>
         {
             var number = page ?? 1;
             var size = pageSize ?? 50;
             if (number < 1 || number > 10000 || size < 1 || size > 100 || from > to ||
                 (statusCode.HasValue && (statusCode < 100 || statusCode > 599))) return Results.BadRequest();
-            var query = db.AuditEvents.AsNoTracking();
+            var query = Visible(db, access, includeTrusted == true);
+            if (!string.IsNullOrEmpty(category))
+            {
+                if (!from.HasValue)
+                {
+                    var since = DateTime.UtcNow.AddHours(-24);
+                    query = query.Where(a => a.OccurredAt >= since);
+                }
+                switch (category)
+                {
+                    case "warnings": query = query.Where(a => a.Severity == "warning"); break;
+                    case "failures": query = query.Where(a => a.EventType == "authentication_failed"); break;
+                    case "errors": query = query.Where(a => a.Severity == "error" || a.StatusCode >= 500); break;
+                    case "denied": query = query.Where(a => a.EventType == "access_denied" || a.StatusCode == 403); break;
+                    case "rateLimited": query = query.Where(a => a.EventType == "rate_limited" || a.StatusCode == 429); break;
+                    case "incidents": query = query.Where(a => a.EventType == "security_probe_detected" || a.Signal == "possible_path_probe"); break;
+                    case "notFound": query = query.Where(a => a.StatusCode == 404 || a.EventType == "route_not_found"); break;
+                    case "blocked": query = query.Where(a => a.EventType == "ip_blocked" || a.Signal == "ip_auto_banned"); break;
+                    default: return Results.BadRequest();
+                }
+            }
             if (!string.IsNullOrWhiteSpace(ip))
             {
                 if (!IPAddress.TryParse(ip, out var address)) return Results.BadRequest("Invalid IP address.");
@@ -44,7 +77,11 @@ public static class AuditEndpoints
             if (!string.IsNullOrWhiteSpace(account)) query = query.Where(a => a.Account == account.Trim().ToLower());
             if (!string.IsNullOrWhiteSpace(eventType)) query = query.Where(a => a.EventType == eventType);
             if (!string.IsNullOrWhiteSpace(severity)) query = query.Where(a => a.Severity == severity);
-            if (!string.IsNullOrWhiteSpace(path)) query = query.Where(a => a.Path.Contains(path));
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                var fragment = path.Trim().ToLowerInvariant();
+                query = query.Where(a => a.Path.ToLower().Contains(fragment));
+            }
             if (!string.IsNullOrWhiteSpace(traceId)) query = query.Where(a => a.TraceId == traceId);
             if (!string.IsNullOrWhiteSpace(sessionId)) query = query.Where(a => a.SessionId == sessionId);
             if (statusCode.HasValue) query = query.Where(a => a.StatusCode == statusCode);
@@ -55,13 +92,14 @@ public static class AuditEndpoints
                 .Skip((number - 1) * size).Take(size).ToListAsync(ct);
             return Results.Ok(new { items, total, page = number, pageSize = size });
         });
-        group.MapGet("/summary", async (AppDbContext db, CancellationToken ct) =>
+        group.MapGet("/summary", async (AppDbContext db, IpAccess access, bool? includeTrusted, CancellationToken ct) =>
         {
             var since = DateTime.UtcNow.AddHours(-24);
-            var query = db.AuditEvents.AsNoTracking().Where(a => a.OccurredAt >= since);
+            var query = Visible(db, access, includeTrusted == true).Where(a => a.OccurredAt >= since);
             var counts = await query.GroupBy(a => 1).Select(g => new
             {
                 Total = g.Count(),
+                Blocked = g.Count(a => a.EventType == "ip_blocked" || a.Signal == "ip_auto_banned"),
                 Warnings = g.Count(a => a.Severity == "warning"),
                 Failures = g.Count(a => a.EventType == "authentication_failed"),
                 Errors = g.Count(a => a.Severity == "error" || a.StatusCode >= 500),
@@ -74,6 +112,7 @@ public static class AuditEndpoints
             {
                 since,
                 total = counts?.Total ?? 0,
+                blocked = counts?.Blocked ?? 0,
                 warnings = counts?.Warnings ?? 0,
                 failures = counts?.Failures ?? 0,
                 errors = counts?.Errors ?? 0,

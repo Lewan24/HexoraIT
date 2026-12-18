@@ -23,6 +23,9 @@ public class IpAccessTests
     [InlineData("/assets/.environment", false)]
     [InlineData("/.github", false)]
     [InlineData("/env.js", false)]
+    [InlineData("/passwd", true)]
+    [InlineData("/etc/%2570asswd", true)]
+    [InlineData("/passwd-manager", false)]
     public void ScanSegments(string path, bool expected) => Assert.Equal(expected, IpAccess.IsScan(path));
 
     private sealed class Peer : IStartupFilter
@@ -108,5 +111,39 @@ public class IpAccessTests
         Assert.Equal(HttpStatusCode.Forbidden, (await visitor.GetAsync("/_ip-check")).StatusCode);
         await Change("unban");
         Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync("/normal")).StatusCode);
+        const string patterns = "/api/admin/audit/scan-patterns";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await visitor.PutAsJsonAsync(patterns, new[] { "other" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(patterns, new[] { "/" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(patterns, new[] { "https://example.test/hidden-backup", "private-folder" })).StatusCode);
+        Assert.Contains("/hidden-backup", await admin.GetStringAsync(patterns));
+        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync("/normal?q=hidden-backup")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await visitor.GetAsync("/api/HIDDEN-backup")).StatusCode);
+        visitor.DefaultRequestHeaders.Authorization = admin.DefaultRequestHeaders.Authorization;
+        var denied = await visitor.PutAsJsonAsync(patterns, Array.Empty<string>());
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        Assert.Equal("1", Assert.Single(denied.Headers.GetValues("X-Hexora-IP-Blocked")));
+        Assert.Contains("zablokowany", await denied.Content.ReadAsStringAsync());
+        Assert.Contains("/hidden-backup", await admin.GetStringAsync(patterns));
+        Assert.Equal(HttpStatusCode.Forbidden, (await visitor.GetAsync("/etc/passwd")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await visitor.GetAsync("/_ip-check")).StatusCode);
+        Assert.True(await db.AuditEvents.AnyAsync(e => e.ClientIp == target && e.Path == "/etc/passwd" && e.EventType == "ip_blocked" && e.StatusCode == 403));
+        await Change("trust", target);
+        await Change("trust", "127.0.0.1", expected: HttpStatusCode.Conflict);
+        using var local = Client("127.0.0.1");
+        Assert.Equal(HttpStatusCode.NotFound, (await local.GetAsync("/etc/passwd")).StatusCode);
+        const string logs = "/api/admin/audit";
+        Assert.DoesNotContain(target, await admin.GetStringAsync(url));
+        Assert.DoesNotContain("192.0.2.9", await admin.GetStringAsync(url));
+        Assert.Contains(target, await admin.GetStringAsync(url + "?includeTrusted=true"));
+        Assert.DoesNotContain("127.0.0.1", await admin.GetStringAsync(url + "?includeTrusted=true"));
+        Assert.DoesNotContain(target, await admin.GetStringAsync(logs + "?category=blocked"));
+        Assert.Contains(target, await admin.GetStringAsync(logs + "?category=blocked&includeTrusted=true"));
+        Assert.DoesNotContain("127.0.0.1", await admin.GetStringAsync(logs + "?category=incidents&includeTrusted=true"));
+        var summary = await admin.GetFromJsonAsync<JsonElement>(logs + "/summary?includeTrusted=true");
+        foreach (var category in new[] { "warnings", "failures", "errors", "denied", "rateLimited", "incidents", "notFound", "blocked" })
+        {
+            var list = await admin.GetFromJsonAsync<JsonElement>(logs + "?category=" + category + "&includeTrusted=true");
+            Assert.Equal(summary.GetProperty(category).GetInt32(), list.GetProperty("total").GetInt32());
+        }
     }
 }

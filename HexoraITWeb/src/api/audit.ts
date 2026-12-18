@@ -11,15 +11,15 @@ export interface AuditEvent {
 export interface AuditPage { items: AuditEvent[]; total: number; page: number; pageSize: number }
 export interface AuditSummary {
   since: string; total: number; warnings: number; failures: number; errors: number
-  denied: number; rateLimited: number; incidents: number; notFound: number
+  denied: number; rateLimited: number; blocked: number; incidents: number; notFound: number
 }
 export const auditApi = {
   list: (filters: Record<string, string>) => config.appMode === 'mock'
     ? Promise.resolve<AuditPage>({ items: [], total: 0, page: Number(filters.page || 1), pageSize: 50 })
     : http.get<AuditPage>(`/admin/audit${qs(filters)}`),
-  summary: () => config.appMode === 'mock'
-    ? Promise.resolve<AuditSummary>({ since: new Date(Date.now() - 86400000).toISOString(), total: 0, warnings: 0, failures: 0, errors: 0, denied: 0, rateLimited: 0, incidents: 0, notFound: 0 })
-    : http.get<AuditSummary>('/admin/audit/summary'),
+  summary: (includeTrusted: boolean) => config.appMode === 'mock'
+    ? Promise.resolve<AuditSummary>({ since: new Date(Date.now() - 86400000).toISOString(), total: 0, warnings: 0, failures: 0, errors: 0, denied: 0, rateLimited: 0, blocked: 0, incidents: 0, notFound: 0 })
+    : http.get<AuditSummary>('/admin/audit/summary' + qs({ includeTrusted: String(includeTrusted) })),
   report: (eventType: 'navigation' | 'client_not_found' | 'security_probe', path: string) => {
     if (config.appMode === 'mock') return
     // Telemetry is best effort. Never include query strings, fragments or page contents.
@@ -33,11 +33,13 @@ export interface IpRow {
   automatic?: boolean; until?: string; changedAt?: string; locked: boolean; self: boolean
 }
 export interface IpPage { items: IpRow[]; total: number; configured: string[]; current?: string }
-export interface RequestPage { items: { method: string; path: string; count: number; last: string }[]; more: boolean }
+export interface RequestPage { items: { method: string; path: string; blocked: number; count: number; last: string }[]; more: boolean }
 const ips = '/admin/audit/ips'
 export const ipApi = {
-  list: (search: string, status: string, page: number) => http.get<IpPage>(ips + qs({ search, status, page: String(page) })),
-  requests: (ip: string, page: number) => http.get<RequestPage>(ips + '/requests' + qs({ ip, page: String(page) })),
+  patterns: () => http.get<string[]>('/admin/audit/scan-patterns'),
+  savePatterns: (patterns: string[]) => http.put<string[]>('/admin/audit/scan-patterns', patterns),
+  list: (search: string, status: string, page: number, includeTrusted: boolean) => http.get<IpPage>(ips + qs({ search, status, includeTrusted: String(includeTrusted), page: String(page) })),
+  requests: (ip: string, page: number, includeTrusted: boolean) => http.get<RequestPage>(ips + '/requests' + qs({ ip, includeTrusted: String(includeTrusted), page: String(page) })),
   change: (ip: string, action: IpAction, minutes?: number) => http.post<void>(ips, { ip, action, minutes }),
 }
 

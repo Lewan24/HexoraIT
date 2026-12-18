@@ -108,7 +108,9 @@ async function checkedFetch(
     onUnauthorized?.()
     throw new ApiError(401, "Session expired. Please log in again.", details)
   }
-  if (response.status === 403 && !path.endsWith("/permissions")) {
+  if (response.status === 403 && response.headers.get("X-Hexora-IP-Blocked") === "1") {
+    window.dispatchEvent(new Event("hexorait-ip-blocked"))
+  } else if (response.status === 403 && !path.endsWith("/permissions")) {
     window.dispatchEvent(new Event("organization-access-changed"))
   }
   throw new ApiError(
