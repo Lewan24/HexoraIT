@@ -7,7 +7,7 @@ import ts from 'typescript'
 import { CalendarClock, CreditCard, FileSignature, History, ListPlus, Plus, Server, ShieldAlert, ShieldCheck, Star, Target } from 'lucide-react'
 import { contextItem } from '../src/components/ui/contextItems.ts'
 import { dashboardDay, deadlineWindow, formatDashboardDay, localDashboardDay } from '../src/lib/dashboardDates.ts'
-import { dashboardSections, moveDashboardSection, normalizeDashboardLayout } from '../src/lib/dashboardLayout.ts'
+import { dashboardPositions, dashboardSections, moveDashboardSection, normalizeDashboardLayout } from '../src/lib/dashboardLayout.ts'
 import { MODULE_ID } from '../src/lib/permissions.ts'
 
 const clipboardSource = fs.readFileSync(new URL('../src/lib/clipboard.ts', import.meta.url), 'utf8')
@@ -154,6 +154,15 @@ test('dashboard previews four active incidents, prioritizes severity and opens t
   assert.ok(all.some(n => n.props?.label === 'Active incidents' && n.props.value === 99))
 })
 
+test('dashboard stacks in the shortest column and preserves order on a phone', () => {
+  const heights = [100, 400, 140, 80, 190, 60]
+  assert.deepEqual(dashboardPositions(heights, 2, 16), [
+    { column: 0, top: 0 }, { column: 1, top: 0 }, { column: 0, top: 116 },
+    { column: 0, top: 272 }, { column: 0, top: 368 }, { column: 1, top: 416 },
+  ])
+  assert.deepEqual(dashboardPositions(heights, 1, 16).map(slot => slot.top), [0, 116, 532, 688, 784, 990])
+})
+
 test('dashboard exposes active drag handles without opening settings and saves the dropped order', async () => {
   const h = harness('Dashboard.tsx', 'OrganizationDashboard', dashboardData())
   h.states[1] = normalizeDashboardLayout()
@@ -165,7 +174,7 @@ test('dashboard exposes active drag handles without opening settings and saves t
   const all = nodes(h.render({ organization, navigate() {} }))
   assert.equal(all.some(n => n.props?.id === 'dashboard-preferences'), false)
   const statistics = all.find(n => n.props?.['aria-labelledby'] === 'dashboard-statistics')
-  const grid = all.find(n => n.props?.className?.includes('xl:grid-cols-2'))
+  const grid = all.find(n => n.type === h.context.DashboardGrid)
   assert.ok(statistics && grid)
   assert.ok(all.indexOf(statistics) < all.indexOf(grid))
   assert.equal(nodes(grid).includes(statistics), false)

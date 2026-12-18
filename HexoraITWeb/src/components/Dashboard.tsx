@@ -1,3 +1,4 @@
+import DashboardGrid from './DashboardGrid'
 import { reviewQueue } from '../lib/articleReviews'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -63,7 +64,7 @@ function Panel({ id, title, icon, tone, action, reorder, children }: {
   id: Section; title: string; icon: LucideIcon; tone: Tone; action?: ReactNode; reorder: ReactNode; children: ReactNode
 }) {
   return (
-    <section aria-labelledby={'dashboard-' + id} className="h-full min-w-0 rounded-2xl border border-edge-subtle bg-navy-800">
+    <section aria-labelledby={'dashboard-' + id} className="min-w-0 rounded-2xl border border-edge-subtle bg-navy-800">
       <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-3.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
           {reorder}
@@ -313,7 +314,6 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
     contacts: canRead('contacts'),
   }
   const visibleOrder = sectionOrder.filter(id => allowed[id] && visible(id))
-  const movableOrder = visibleOrder.filter(id => id !== 'statistics')
 
   async function saveLayout(next: typeof defaultLayout, moved?: Section) {
     if (!layout || savingLayout.current) return
@@ -344,7 +344,9 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
     if (next !== sectionOrder) void saveLayout({ sectionOrder: next, hiddenSections, maxItems }, from)
   }
 
-  const { drag, bindings, cancel } = useDashboardDrag(moveTile)
+  const { drag, bindings, cancel } = useDashboardDrag(moveTile, visibleOrder)
+  const preview = drag?.to ? moveDashboardSection(visibleOrder, drag.from, drag.to) : visibleOrder
+  const movableOrder = preview.filter(id => id !== 'statistics')
 
   const activeIncidents = incidents
     .filter(item => (item.status === 'open' || item.status === 'investigating') && canRead('incidents', item.id))
@@ -601,7 +603,7 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
           </dl>
         </section>
       )}
-      <div className="grid gap-4 sm:gap-5 xl:grid-cols-2">
+      <DashboardGrid className="gap-4 sm:gap-5">
         {movableOrder.map((id, index) => {
           const previous = movableOrder[index - 1]
           const next = movableOrder[index + 1]
@@ -609,15 +611,14 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
           const canMove = !!layout && !saving
           const moveButton = 'grid min-h-9 min-w-9 place-items-center rounded-lg text-ink-secondary hover:bg-navy-700 aria-disabled:opacity-40'
           return <div key={id} data-dashboard-tile={id}
-            className={'grid min-w-0 rounded-2xl ' +
-              (drag?.from === id ? 'opacity-50 ' : drag?.to === id ? 'ring-2 ring-blue-500 ring-offset-2 ring-offset-navy-900 ' : '')}>
+            data-dragging={drag?.from === id || undefined} className="min-w-0 rounded-2xl">
             {renderTile(id, title, movableOrder.length > 1 && <div role="group" aria-label={tr('Reorder {{section}}', { section: title })}
               className="flex shrink-0 items-center gap-1">
-              <button type="button" {...(canMove ? bindings(id) : {})}
+              <button type="button" {...(canMove ? bindings(id, title) : {})}
                 aria-label={tr('Drag {{section}}', { section: title })} title={tr('Drag {{section}}', { section: title })}
                 aria-disabled={!canMove}
                 onKeyDown={event => {
-                  if (!canMove || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
+                  if (drag || !canMove || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
                   event.preventDefault()
                   const destination = event.key === 'ArrowUp' ? previous : next
                   if (destination) moveTile(id, destination)
@@ -638,7 +639,7 @@ function OrganizationDashboard({ organization, navigate }: { organization: OrgMe
             </div>)}
           </div>
         })}
-      </div>
+      </DashboardGrid>
     </div>
   )
 }

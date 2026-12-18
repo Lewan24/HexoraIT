@@ -167,7 +167,17 @@ function Sidebar({
     return <div className="flex h-full flex-col bg-navy-900">
       <button onClick={() => handleNav(user?.systemRole === 'Client' ? 'reports' : 'home')} aria-label="HexoraIT" className={`flex items-center gap-3 py-5 ${showLabels ? 'px-5' : 'justify-center'}`}><img src={logoHex} alt="" className="h-9 w-9 shrink-0 object-contain" />{showLabels && <span className="text-xl font-semibold tracking-tight text-ink-primary">Hexora<span className="text-blue-400">IT</span></span>}</button>
       {showLabels && <p className="border-y border-edge-subtle px-5 py-4 text-xs font-medium text-ink-secondary">{tr('Your workspace')}</p>}
-      <nav className="flex-1 space-y-1 overflow-y-auto p-2">{globalLinks.map(link => <button key={link.view} aria-current={currentView === link.view ? 'page' : undefined} title={tr(link.label)} onClick={() => handleNav(link.view)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] ${currentView === link.view ? 'bg-blue-500/10 text-ink-link font-semibold' : 'text-ink-secondary hover:bg-navy-700'} ${!showLabels ? 'justify-center' : ''}`}><span className="shrink-0">{link.icon}</span>{showLabels && <span className="truncate">{tr(link.label)}</span>}</button>)}</nav>
+      <nav className="flex-1 space-y-1 overflow-y-auto p-2">{globalLinks.map(link => <button key={link.view} aria-current={currentView === link.view ? 'page' : undefined} title={tr(link.label)} onClick={() => handleNav(link.view)} className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] ${currentView === link.view ? 'bg-blue-500/10 text-ink-link font-semibold' : 'text-ink-secondary hover:bg-navy-700'} ${!showLabels ? 'justify-center' : ''}`}><span className="shrink-0">{link.icon}</span>{showLabels && <span className="truncate">{tr(link.label)}</span>}</button>)}
+        {user?.systemRole !== 'Client' && activeOrganizations(orgs).length > 0 && <div className="mt-4 space-y-1 border-t border-edge-subtle pt-3">
+          {showLabels && <p className="px-3 py-2 text-xs font-medium text-ink-muted">{tr('Active organizations')}</p>}
+          {activeOrganizations(orgs).map(org => <button key={org.id} aria-label={org.name} title={org.name}
+            onClick={() => { switchOrg(org.id); handleNav('dashboard', org.id) }}
+            className={'flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-[13px] text-ink-secondary hover:bg-navy-700 ' + (showLabels ? '' : 'justify-center')}>
+            <span className="grid size-7 shrink-0 place-items-center rounded-lg text-[11px] font-semibold text-white" style={{ backgroundColor: org.color }}>{org.initials}</span>
+            {showLabels && <span className="truncate">{org.name}</span>}
+          </button>)}
+        </div>}
+      </nav>
       {bottomLinks}
       <button onClick={onLogout} title={tr('Sign out')} className={`flex items-center gap-3 border-t border-edge-subtle px-5 py-4 text-sm text-ink-muted hover:text-red-400 ${!showLabels ? 'justify-center px-0' : ''}`}><LogOut size={16} />{showLabels && tr('Sign out')}</button>
       {!isMobile && <button onClick={onToggleCollapse} title={tr(collapsed ? 'Expand' : 'Collapse')} aria-label={tr(collapsed ? 'Expand' : 'Collapse')} className="flex justify-center border-t border-edge-subtle p-3 text-ink-muted hover:text-ink-primary">{collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}</button>}

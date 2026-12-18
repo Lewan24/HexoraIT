@@ -1,3 +1,4 @@
+import WorkspaceOverview from './WorkspaceOverview'
 import { contextItem } from './ui/contextItems'
 import { useState } from 'react'
 import { Archive, ArrowRight, BriefcaseBusiness, Building2, LayoutGrid, Loader2, Plus, Search, Settings2 } from 'lucide-react'
@@ -28,25 +29,27 @@ export default function OrganizationHub({ navigate }: { navigate: NavigateWorksp
   const query = search.trim().toLocaleLowerCase()
   const visible = source.filter(org => `${org.name} ${org.description}`.toLocaleLowerCase().includes(query))
     .sort((a, b) => a.name.localeCompare(b.name, locale()))
-  const open = (org: OrgMembership, view: View = 'dashboard') => {
+  const open = (org: OrgMembership, view: View = 'dashboard', id?: string) => {
     switchOrg(org.id)
-    navigate(view, undefined, { organizationId: org.id })
+    navigate(view, id, { organizationId: org.id })
   }
   const selectFilter = (next: Filter) => { setFilter(next); setLimit(12) }
   return <div className="space-y-7">
     <header className="flex flex-wrap items-end justify-between gap-4">
-      <div><p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-blue-400">{tr('Your workspace')}</p><h1 className="workspace-title text-ink-primary">{tr('Organizations')}</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">{tr('Choose a company, continue an assignment, or return to an archived engagement.')}</p>{user?.displayName && <p className="mt-2 text-xs text-ink-muted">{user.displayName}</p>}</div>
+      <div><p className="mb-2 text-xs font-medium uppercase tracking-[0.18em] text-blue-400">{tr('Your workspace')}</p><h1 className="workspace-title text-ink-primary">{tr('Workspace overview')}</h1><p className="mt-2 max-w-xl text-sm leading-relaxed text-ink-muted">{tr('Work and deadlines across your active organizations.')}</p>{user?.displayName && <p className="mt-2 text-xs text-ink-muted">{user.displayName}</p>}</div>
       <button onClick={() => setCreateOpen(true)} className="flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-blue-500/10 hover:bg-blue-400"><Plus size={16} />{tr('New Organization')}</button>
     </header>
     {orgsError && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-500/25 bg-red-500/5 p-4 text-sm text-red-400"><span>{orgsError}</span><button onClick={() => void refreshOrgs()} className="rounded-lg border border-red-500/25 px-3 py-1.5">{tr('Retry')}</button></div>}
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    {!orgsLoading && !orgsError && active.length > 0 && user?.systemRole !== 'Client' &&
+      <WorkspaceOverview key={JSON.stringify([user?.id, ...active.map(org => org.id)])} organizations={active} open={open} />}
+    <div className="flex flex-wrap gap-2 border-t border-edge-subtle pt-5">
       {([
         ['active', 'Active organizations', active.length, LayoutGrid],
         ['permanent', 'Permanent organizations', permanent.length, Building2],
         ['temporary', 'Temporary engagements', temporary.length, BriefcaseBusiness],
         ['archived', 'Organization archive', archived.length, Archive],
-      ] as const).map(([id, label, count, Icon]) => <button key={id} aria-pressed={filter === id} onClick={() => selectFilter(id)} className={`rounded-2xl border p-4 text-left transition-colors sm:p-5 ${filter === id ? 'border-blue-500/40 bg-blue-500/10' : 'border-edge-subtle bg-navy-800 hover:border-edge-default'}`}>
-        <div className="flex items-center justify-between"><Icon size={18} className={filter === id ? 'text-blue-400' : 'text-ink-muted'} /><span className="text-2xl font-semibold tabular-nums text-ink-primary">{count}</span></div><p className="mt-3 text-xs text-ink-secondary">{tr(label)}</p>
+      ] as const).map(([id, label, count, Icon]) => <button key={id} aria-pressed={filter === id} onClick={() => selectFilter(id)} className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-xs text-ink-secondary transition-colors ${filter === id ? 'border-blue-500/40 bg-blue-500/10' : 'border-edge-subtle bg-navy-800 hover:border-edge-default'}`}>
+        <Icon size={15} className={filter === id ? 'text-blue-400' : 'text-ink-muted'} />{tr(label)}<span className="font-semibold tabular-nums text-ink-primary">{count}</span>
       </button>)}
     </div>
     <section className="space-y-4" aria-label={tr(filter === 'archived' ? 'Organization archive' : 'Active organizations')}>

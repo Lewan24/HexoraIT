@@ -27,7 +27,17 @@ export const adminApi = {
   resetPassword: (id: string, newPassword: string) => http.post<void>(`/admin/users/${id}/reset-password`, { newPassword }),
 }
 
+export interface WorkspaceEntry {
+  organizationId: string
+  id: string
+  view: 'tasks' | 'incidents' | 'plans' | 'audits' | 'licenses' | 'warranty' | 'contracts'
+  title: string
+  date: string | null
+  status: string | null
+}
+
 export const dashboardApi = {
+  overview: () => http.get<WorkspaceEntry[]>('/workspace-overview'),
   get: async (organizationId: string) =>
     await http.get<DashboardLayout | null | undefined>(`/dashboard-layout${qs({ organizationId })}`) ?? null,
   save: (organizationId: string, layout: DashboardLayout) =>

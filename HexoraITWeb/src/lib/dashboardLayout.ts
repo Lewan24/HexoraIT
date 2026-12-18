@@ -33,7 +33,17 @@ export function normalizeDashboardLayout(layout?: DashboardLayout | null) {
   }
 }
 
-export function moveDashboardSection(order: DashboardSection[], from: DashboardSection, to: DashboardSection) {
+export function dashboardPositions(heights: number[], columns: number, gap: number) {
+  const bottoms = Array<number>(columns).fill(0)
+  return heights.map(height => {
+    const top = Math.min(...bottoms)
+    const column = bottoms.indexOf(top)
+    bottoms[column] = top + height + gap
+    return { column, top }
+  })
+}
+
+export function moveDashboardSection<T extends DashboardSection>(order: T[], from: T, to: T) {
   if (from === 'statistics' || to === 'statistics') return order
   const source = order.indexOf(from)
   const target = order.indexOf(to)

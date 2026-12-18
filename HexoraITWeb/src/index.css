@@ -269,6 +269,15 @@ button:disabled { cursor: not-allowed; }
 .audit-dialog::backdrop { background: rgb(2 6 23 / .65); backdrop-filter: blur(6px); }
 html[data-theme="light"] { color-scheme: light; }
 html:not([data-theme="light"]) { color-scheme: dark; }
+[data-dashboard-tile][data-dragging] {
+  outline: 2px dashed var(--color-blue-500);
+  outline-offset: 3px;
+  background-color: color-mix(in srgb, var(--color-blue-500) 15%, transparent);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-blue-500) 12%, transparent);
+}
+[data-dashboard-tile][data-dragging] > * { opacity: .63; }
+[data-dashboard-grid]:has([data-dragging]) { cursor: grabbing; user-select: none; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

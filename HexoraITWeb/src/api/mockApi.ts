@@ -1408,6 +1408,45 @@ async function request<T>(
     }
   }
 
+  if (route === "/workspace-overview" && method === "GET") {
+    if (user.systemRole === 'Client') return [] as T
+    const entries = []
+    for (const org of state.organizations) {
+      if (org.isArchived || !demoPermission(state, user, org.id, 'dashboard')) continue
+      const visible = (resource: string, item: { id: string; organizationId?: string }) =>
+        item.organizationId === org.id && !(org.hiddenModules as string[] | undefined)?.includes(resource) &&
+        demoPermission(state, user, org.id, resource, false, item.id)
+      for (const view of ['tasks', 'incidents', 'plans', 'licenses', 'warranty'] as const) {
+        for (const item of state.resources[view === 'warranty' ? 'warranties' : view]) {
+          if (!visible(view, item)) continue
+          if (view === 'tasks' && item.status === 'done' ||
+              view === 'incidents' && !['open', 'investigating'].includes(String(item.status)) ||
+              view === 'plans' && !['planned', 'in-progress'].includes(String(item.status)) ||
+              view === 'licenses' && item.status === 'inactive') continue
+          entries.push({ organizationId: org.id, id: item.id, view, title: item.title ?? item.name,
+            date: item.dueDate ?? item.targetDate ?? item.expiryDate ?? item.warrantyEndDate ?? null,
+            status: view === 'incidents' ? item.severity : item.status })
+        }
+      }
+      for (const item of state.resources.contracts) {
+        if (!visible('contracts', item) || item.status === 'draft') continue
+        const service = item.service as { noticeDate?: string; renewalDate?: string; scheduled?: boolean } | undefined
+        for (const [status, date] of [['Cancellation deadline', service?.noticeDate], ['Renewal date', service?.renewalDate],
+          ['Expiry', service?.scheduled ? null : item.endDate]]) {
+          if (date) entries.push({ organizationId: org.id, id: item.id, view: 'contracts', title: item.name, date, status })
+        }
+      }
+      if (demoPermission(state, user, org.id, 'audit-history')) {
+        for (const audit of state.organizationAudits ?? []) {
+          if (visible('audit-history', audit) && ['planned', 'in-progress'].includes(audit.status))
+            entries.push({ organizationId: org.id, id: audit.id, view: 'audits', title: audit.title,
+              date: audit.plannedCompletionOn ?? audit.auditDate, status: audit.status })
+        }
+      }
+    }
+    return entries as T
+  }
+
   if (route === "/dashboard-layout") {
     const orgId = organizationId(url)
     if (!demoPermission(state, user, orgId, 'dashboard')) throw new ApiError(403, 'Access forbidden.')

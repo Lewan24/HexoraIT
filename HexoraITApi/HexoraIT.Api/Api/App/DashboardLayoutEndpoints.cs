@@ -8,6 +8,7 @@ public static class DashboardLayoutEndpoints
 {
     public static IEndpointRouteBuilder MapDashboardLayoutEndpoints(this IEndpointRouteBuilder endpoints)
     {
+        endpoints.MapGet("/api/workspace-overview", WorkspaceOverview.GetAsync).RequireAuthorization();
         var group = endpoints.MapGroup("/api/dashboard-layout").WithTags("Dashboard Layout").RequireAuthorization();
         group.MapGet("", GetAsync).Produces<DashboardLayoutDto>().Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status403Forbidden);
         group.MapPut("", SaveAsync).AddEndpointFilter<DataAnnotationsValidationFilter<DashboardLayoutDto>>().Produces(StatusCodes.Status204NoContent).ProducesValidationProblem().Produces(StatusCodes.Status403Forbidden);
