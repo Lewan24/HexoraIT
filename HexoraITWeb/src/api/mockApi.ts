@@ -5,7 +5,7 @@ import { ApiError } from "./errors"
 import { formatIpAddress, parseIpRange, rangeOffset, subnetAddressKind } from "../lib/ipRange"
 import { MODULE_ID, RESOURCES } from "../lib/permissions"
 import type { AuditDetails, AuditInput, AuditUpdate, OrganizationAudit } from "./organizationAudits"
-import type { OrganizationActivityItem } from "./resources"
+import type { NetworkSyncResult, OrganizationActivityItem } from "./resources"
 import { DEMO_ACCOUNTS, DEMO_STORAGE_KEY } from "../demo"
 
 const TOKEN_KEY = "auth_token"
@@ -1545,7 +1545,7 @@ async function request<T>(
     if (!demoPermission(state, user, orgId, 'assets') || !demoPermission(state, user, orgId, 'networks')) throw new ApiError(403, 'Access forbidden.')
     const subnets = state.resources.subnets.filter(x => x.organizationId === orgId && demoPermission(state, user, orgId, 'networks', false, x.id))
     if (!subnets.some(x => demoPermission(state, user, orgId, 'networks', true, x.id))) throw new ApiError(403, 'Access forbidden.')
-    const result = { added: 0, updated: 0, unchanged: 0, skipped: 0, issueCount: 0, issues: [] as { assetId: string | null; name: string; ip: string; reason: string }[] }
+    const result: NetworkSyncResult = { added: 0, updated: 0, unchanged: 0, skipped: 0, issueCount: 0, issues: [], reservations: [] }
     const issue = (entity: Entity, reason: string, subnet = false) => { result.issueCount++; if (result.issues.length < 50) result.issues.push({ assetId: subnet ? null : entity.id, name: String(entity.name ?? ''), ip: String(subnet ? entity.cidr : entity.ip ?? ''), reason }) }
     const ranges = subnets.flatMap(subnet => {
       const [ip, mask, extra] = String(subnet.cidr ?? '').split('/'), address = demoAddress(ip ?? ''), prefix = Number(mask)
@@ -1555,24 +1555,51 @@ async function request<T>(
     const entries = subnets.flatMap(subnet => ((subnet.ips ?? []) as Entity[]).map(entry => ({ subnet, entry })))
     const addressKey = (value: unknown) => { const address = demoAddress(String(value ?? '')); return address ? address.bits + ':' + address.value : '' }
     const plans = state.resources.assets.filter(x => x.organizationId === orgId && demoPermission(state, user, orgId, 'assets', false, x.id)).flatMap(asset => {
-      if (entries.some(x => x.entry.assetId === asset.id && !x.entry.isAutoManaged)) { result.unchanged++; return [] }
+      const manual = entries.filter(x => x.entry.assetId === asset.id && !x.entry.isAutoManaged)
+      if (manual.some(x => x.entry.status !== 'reserved' || addressKey(x.entry.ip) !== addressKey(asset.ip))) { result.unchanged++; return [] }
       const address = demoAddress(String(asset.ip ?? ''))
       if (!address) { result.skipped++; issue(asset, 'invalid-address'); return [] }
       const matches = ranges.filter(range => range.address.bits === address.bits && range.address.value >> BigInt(address.bits - range.prefix) === address.value >> BigInt(address.bits - range.prefix)).sort((a, b) => b.prefix - a.prefix)
       const reason = !matches.length ? 'no-subnet' : matches.length > 1 && matches[0]!.prefix === matches[1]!.prefix ? 'ambiguous-subnet' : null
       if (reason) { result.skipped++; issue(asset, reason); return [] }
       const target = matches[0]!.subnet, existing = entries.find(x => x.entry.assetId === asset.id && x.entry.isAutoManaged)
+      if (manual.some(x => x.subnet.id !== target.id)) { result.unchanged++; return [] }
       if (!demoPermission(state, user, orgId, 'networks', true, target.id) || (existing && !demoPermission(state, user, orgId, 'networks', true, existing.subnet.id))) { result.skipped++; issue(asset, 'write-denied'); return [] }
       return [{ asset, target, existing, key: addressKey(asset.ip) }]
     })
     const rejected = new Map<string, string>()
     for (const plan of plans) if (plans.filter(x => x.target.id === plan.target.id && x.key === plan.key).length > 1) rejected.set(plan.asset.id, 'duplicate-asset-address')
+    const pending = new Set(Array.isArray(body.confirmations) ? body.confirmations : [])
+    const replacements = new Map<string, Entity>()
+    for (const { asset, target, key, existing } of plans) {
+      if (rejected.has(asset.id)) continue
+      const rows = entries.filter(x => x.subnet.id === target.id && addressKey(x.entry.ip) === key)
+      if (rows.length !== 1) continue
+      const entry = rows[0]!.entry
+      if (entry.isAutoManaged || (entry.assetId && entry.assetId !== asset.id)) continue
+      if (entry.status === 'reserved') {
+        const pair = {
+          entryId: entry.id, subnetId: target.id, subnetName: String(target.name), cidr: String(target.cidr), ip: String(asset.ip),
+          label: String(entry.label ?? ''), plainText: String(entry.plainText ?? ''), notes: String(entry.notes ?? ''),
+          assignedAssetId: String(entry.assetId ?? ''), assetId: asset.id, assetName: String(asset.name),
+          assetType: String(asset.type ?? ''), location: String(asset.location ?? ''), serial: String(asset.serial ?? ''),
+          previousIp: String(existing?.entry.ip ?? ''),
+        }
+        const confirmation = JSON.stringify(pair)
+        if (!pending.delete(confirmation)) {
+          result.reservations.push({ ...pair, confirmation })
+          continue
+        }
+      } else if (entry.status !== 'free' || entry.assetId || [entry.label, entry.notes, entry.plainText].some(value => String(value ?? '').trim())) continue
+      replacements.set(asset.id, entry)
+    }
+    if (pending.size) throw new ApiError(409, 'Reservation or asset changed. Run synchronization again.')
     let changed: boolean
     do {
       changed = false
       for (const plan of plans.filter(x => !rejected.has(x.asset.id))) {
         const conflict = entries.find(x => {
-          if (x.subnet.id !== plan.target.id || addressKey(x.entry.ip) !== plan.key || x.entry.id === plan.existing?.entry.id) return false
+          if (x.entry === replacements.get(plan.asset.id) || x.subnet.id !== plan.target.id || addressKey(x.entry.ip) !== plan.key || x.entry.id === plan.existing?.entry.id) return false
           const move = x.entry.isAutoManaged && plans.find(other => other.asset.id === x.entry.assetId && !rejected.has(other.asset.id) && (other.target.id !== x.subnet.id || other.key !== addressKey(x.entry.ip)))
           return !move
         })
@@ -1582,6 +1609,13 @@ async function request<T>(
     for (const plan of plans) {
       const reason = rejected.get(plan.asset.id)
       if (reason) { result.skipped++; issue(plan.asset, reason); continue }
+      const replacement = replacements.get(plan.asset.id)
+      if (replacement && !plan.existing) {
+        Object.assign(replacement, { ip: plan.asset.ip, label: plan.asset.name, assetId: plan.asset.id, status: 'used', isAutoManaged: true, notes: '', plainText: '' })
+        result.updated++
+        continue
+      }
+      if (replacement) plan.target.ips = (plan.target.ips as Entity[]).filter(x => x !== replacement)
       if (plan.existing) {
         const { entry, subnet } = plan.existing
         if (subnet.id === plan.target.id && addressKey(entry.ip) === plan.key && entry.label === plan.asset.name && entry.status === 'used') { result.unchanged++; continue }

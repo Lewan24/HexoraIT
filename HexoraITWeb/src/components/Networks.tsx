@@ -1,7 +1,7 @@
 import LinkedAsset from './LinkedAsset'
 import RecordIndex from './RecordIndex'
 import { tr, useLocale } from '../i18n'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Search, Network, Globe, Wifi, Server, Shield, Lock, Edit2, Trash2, X, ChevronDown, Dot, Loader2, RefreshCw } from 'lucide-react'
 import RecordOrderButton from './RecordOrderButton'
 import { compareIpEntries, dhcpOffsets, parseIpRange, rangeOffset, subnetAddressKind, subnetAddresses } from '../lib/ipRange'
@@ -564,6 +564,65 @@ function SubnetRow({ subnet, assets, onEdit, onDelete, onAddIP, onEditIP, onDele
 
 // ─── Networks ─────────────────────────────────────────────────────────────────
 
+function ReservationReview({ reservations, busy, onKeep, onConfirm }: {
+  reservations: NetworkSyncResult['reservations']
+  busy: boolean
+  onKeep: () => void
+  onConfirm: (keys: string[]) => void
+}) {
+  const [selected, setSelected] = useState<string[]>([])
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = dialog.current!
+    element.showModal()
+    return () => element.close()
+  }, [])
+
+  return (
+    <dialog ref={dialog} aria-labelledby="sync-reservation-title"
+      onCancel={event => { event.preventDefault(); if (!busy) onKeep() }}
+      className="m-auto w-[min(42rem,94vw)] rounded-xl border border-edge-default bg-navy-800 text-ink-primary shadow-xl backdrop:bg-black/60">
+      <div className="flex max-h-[88dvh] flex-col text-sm">
+        <header className="border-b border-edge-default p-5">
+          <h2 id="sync-reservation-title" className="font-semibold">{tr('Replace IP reservations with assets?')}</h2>
+          <p className="mt-2 text-xs text-ink-secondary">{tr('Only selected reservations will be replaced. Their descriptions will be removed and the new entries will follow asset updates.')}</p>
+        </header>
+        <div className="space-y-3 overflow-y-auto p-5">
+          {reservations.map(item => (
+            <label key={item.entryId} className="block cursor-pointer rounded-lg border border-edge-default p-3 break-words has-checked:border-blue-400">
+              <span className="font-mono font-semibold">{item.ip}</span>
+              <span className="ml-2 text-xs text-ink-muted">{item.subnetName} · {item.cidr}</span>
+              <span className="my-3 grid gap-3 text-xs sm:grid-cols-2">
+                <span className="min-w-0">
+                  <span className="block font-medium text-yellow-400">{tr('Reservation')}</span>
+                  <span className="whitespace-pre-wrap">{[item.label, item.plainText, item.notes].filter(Boolean).join('\n') || tr('No description.')}</span>
+                </span>
+                <span className="min-w-0">
+                  <span className="block font-medium text-blue-400">{tr('Asset')}</span>
+                  <strong>{item.assetName}</strong> · {tr(item.assetType)}
+                  {item.location && <span className="block">{tr('Location')} · {item.location}</span>}
+                  {item.serial && <span className="block">{tr('Serial')} · {item.serial}</span>}
+                  {item.previousIp && <span className="block">{tr('Previous IP')} · {item.previousIp}</span>}
+                </span>
+              </span>
+              <span className="flex items-center gap-2 text-xs">
+                <input type="checkbox" disabled={busy} checked={selected.includes(item.confirmation)}
+                  onChange={event => setSelected(event.target.checked ? [...selected, item.confirmation] : selected.filter(key => key !== item.confirmation))} />
+                {tr('Replace this reservation')}
+              </span>
+            </label>
+          ))}
+        </div>
+        <footer className="flex flex-wrap justify-end gap-3 border-t border-edge-default p-4">
+          <button disabled={busy} onClick={onKeep} className="rounded-lg px-3 py-2 hover:bg-navy-700">{tr('Keep all reservations')}</button>
+          <button disabled={busy || !selected.length} onClick={() => onConfirm(selected)}
+            className="rounded-lg bg-blue-500 px-3 py-2 text-white disabled:opacity-40">{tr('Replace selected ({{count}})', { count: selected.length })}</button>
+        </footer>
+      </div>
+    </dialog>
+  )
+}
+
 export default function Networks() {
   useLocale()
   const { assets, subnets, isLoading, addSubnet, updateSubnet, deleteSubnet, addIPEntry, updateIPEntry, deleteIPEntry, currentOrg, syncNetworkAssets, access, canRead, canWrite, toast } = useApp()
@@ -590,12 +649,28 @@ export default function Networks() {
     count: subnets.filter(s => s.type === type).length,
   })).filter(t => t.count > 0)
 
-  const syncAssets = async () => {
+  const closeReview = () => setSyncState(state => state && ({
+    ...state, result: { ...state.result, reservations: [] },
+  }))
+  const syncAssets = async (confirmations?: string[]) => {
     if (syncing) return
     setSyncing(true)
     const organizationId = currentOrg?.id
-    try { const result = await syncNetworkAssets(); if (organizationId) setSyncState({ organizationId, result }); toast(tr('Network assets synchronized')) }
-    catch { /* The provider reports the server error. */ }
+    try {
+      const result = await syncNetworkAssets(confirmations)
+      if (confirmations && syncResult) {
+        // The confirmation pass sees the first pass's completed changes as unchanged.
+        result.unchanged = Math.max(0, result.unchanged - syncResult.added - syncResult.updated)
+        result.added += syncResult.added
+        result.updated += syncResult.updated
+        result.reservations = []
+      }
+      if (organizationId) setSyncState({ organizationId, result })
+      if (!result.reservations?.length) toast(tr('Network assets synchronized'))
+    } catch {
+      if (confirmations) closeReview()
+      // The provider reports the server error.
+    }
     finally { setSyncing(false) }
   }
   const canAddSubnet = canWrite('networks')
@@ -635,9 +710,12 @@ export default function Networks() {
           <Plus size={14} />  {tr("Add Subnet")} </button>}
         </div>
       </div>
+      {canSync && !!syncResult?.reservations?.length && (
+        <ReservationReview reservations={syncResult.reservations} busy={syncing} onKeep={closeReview} onConfirm={keys => void syncAssets(keys)} />
+      )}
       {syncResult && <section className="mb-5 space-y-2 rounded-xl border border-edge-default bg-navy-800 p-4 text-xs text-ink-secondary" aria-live="polite">
         <p>{tr('Added: {{added}}, updated: {{updated}}, unchanged: {{unchanged}}, skipped: {{skipped}}.', { added: syncResult.added, updated: syncResult.updated, unchanged: syncResult.unchanged, skipped: syncResult.skipped })}</p>
-        <p className="text-ink-muted">{tr('Manual entries are preserved. Only automatically managed entries are updated; no entries are deleted.')}</p>
+        <p className="text-ink-muted">{tr('Reservations are replaced only with your confirmation. Other manual entries with content are preserved.')}</p>
         {syncResult.issueCount > 0 && <details><summary className="cursor-pointer text-amber-400">{tr('Review {{count}} synchronization issues', { count: syncResult.issueCount })}</summary><ul className="mt-2 max-h-52 space-y-1 overflow-y-auto">{syncResult.issues.map((issue, index) => <li key={index} className="break-words">{issue.name} · {issue.ip || '—'} · {tr(`network-sync-${issue.reason}`)}</li>)}</ul>{syncResult.issueCount > syncResult.issues.length && <p className="mt-2 text-ink-muted">{tr('Showing the first {{count}} issues.', { count: syncResult.issues.length })}</p>}</details>}
       </section>}
 

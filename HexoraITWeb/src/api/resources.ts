@@ -132,13 +132,21 @@ export const passwordsApi = {
   toggleStar: (id: string) => http.patch<{ starred: boolean }>(`/passwords/${id}/star`),
 }
 
+export interface NetworkReservation {
+  entryId: string; subnetId: string; subnetName: string; cidr: string; ip: string
+  label: string; plainText?: string | null; notes: string; assignedAssetId?: string | null
+  assetId: string; assetName: string; assetType: string; location: string; serial?: string | null
+  previousIp?: string | null; confirmation: string
+}
+
 export interface NetworkSyncResult {
+  reservations: NetworkReservation[]
   added: number; updated: number; unchanged: number; skipped: number; issueCount: number
   issues: { assetId: string | null; name: string; ip: string; reason: string }[]
 }
 
 export const subnetsApi = {
-  syncAssets: (organizationId: string) => http.post<NetworkSyncResult>(`/subnets/sync-assets${qs({ organizationId })}`),
+  syncAssets: (organizationId: string, confirmations?: string[]) => http.post<NetworkSyncResult>(`/subnets/sync-assets${qs({ organizationId })}`, { confirmations }),
   getAll: (organizationId: string) => http.getAllPages<Subnet>(`/subnets${qs({ organizationId })}`),
   create: (organizationId: string, data: Omit<Subnet, 'id' | 'ips'>) =>
     http.post<Subnet>(`/subnets${qs({ organizationId })}`, data),

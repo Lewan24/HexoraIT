@@ -52,7 +52,7 @@ export interface AppContextValue {
   toggleStarPassword: (id: string) => Promise<void>
   revealPassword: (id: string) => Promise<string>
 
-  syncNetworkAssets: () => Promise<import('../api/resources').NetworkSyncResult>
+  syncNetworkAssets: (confirmations?: string[]) => Promise<import('../api/resources').NetworkSyncResult>
   addSubnet: (s: Omit<Subnet, 'id' | 'ips'>) => Promise<void>
   updateSubnet: (s: Subnet) => Promise<void>
   deleteSubnet: (id: string) => Promise<void>

@@ -511,3 +511,28 @@ test('client incidents stay in the portal and lock on staff review even when reo
   assert.equal((await portal()).canEdit, false)
   await assert.rejects(mockApi.request('PUT', incidents + '/' + id, JSON.stringify(report)), { status: 409 })
 })
+
+test('network sync fills empty IPs and requires current consent for a reservation', async () => {
+  localStorage.clear()
+  const auth = await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = auth.organizations[0].id
+  const path = '/subnets/sync-assets?organizationId=' + org
+  const state = JSON.parse(localStorage.getItem('hexorait_demo_state_v1'))
+  state.resources.assets = [
+    { id: 'a', organizationId: org, name: 'Server', ip: '10.0.0.8' },
+    { id: 'b', organizationId: org, name: 'Printer', ip: '10.0.0.9' },
+  ]
+  state.resources.subnets = [{ id: 'lan', organizationId: org, name: 'LAN', cidr: '10.0.0.0/24', ips: [
+    { id: 'reserved', ip: '10.0.0.8', status: 'reserved', notes: 'New office' },
+  ] }]
+  localStorage.setItem('hexorait_demo_state_v1', JSON.stringify(state))
+  const first = await mockApi.request('POST', path)
+  assert.equal(first.added, 1)
+  assert.equal(first.reservations[0].notes, 'New office')
+  assert.equal(first.reservations[0].assetName, 'Server')
+  await assert.rejects(mockApi.request('POST', path, { confirmations: ['stale'] }), error => error.status === 409)
+  const result = await mockApi.request('POST', path, { confirmations: [first.reservations[0].confirmation] })
+  assert.equal(result.updated, 1)
+  assert.equal(result.reservations.length, 0)
+  assert.equal((await mockApi.request('POST', path)).unchanged, 2)
+})

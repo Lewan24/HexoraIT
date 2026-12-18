@@ -86,7 +86,7 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
     try {
       return await fn()
     } catch (err) {
-      const message = err instanceof ApiError ? (err.message === 'Asset is still in use.' ? tr(err.message) : err.message) : tr(failMessage)
+      const message = err instanceof ApiError ? (['Asset is still in use.', 'Reservation or asset changed. Run synchronization again.'].includes(err.message) ? tr(err.message) : err.message) : tr(failMessage)
       toast(message, 'error')
       throw err
     }
@@ -298,8 +298,8 @@ export function AppProvider({ children, loadOrganizationData = true }: { childre
     toast(tr(archived ? 'Organization archived' : 'Organization reactivated'))
   }, [guarded, toast])
 
-  const syncNetworkAssets = useCallback(async () => {
-    const result = await guarded(() => subnetsApi.syncAssets(currentOrgId), 'Failed to synchronize network assets')
+  const syncNetworkAssets = useCallback(async (confirmations?: string[]) => {
+    const result = await guarded(() => subnetsApi.syncAssets(currentOrgId, confirmations), 'Failed to synchronize network assets')
     const subnets = await guarded(() => subnetsApi.getAll(currentOrgId), 'Failed to load networks')
     if (currentOrgRef.current === currentOrgId) setData(previous => ({ ...previous, subnets }))
     return result

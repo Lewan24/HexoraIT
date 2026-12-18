@@ -83,6 +83,71 @@ public sealed class NetworkAssetSyncTests : IDisposable
     }
 
     [Fact]
+    public async Task OnlySelectedReservationsAreReplacedAndFreeAddressesSyncImmediately()
+    {
+        var (_, org) = fixture.SeedUserWithOrg();
+        var subnet = Network(org.Id, "10.0.1.0/24");
+        var server = Asset(org.Id, "10.0.1.8");
+        var printer = Asset(org.Id, "10.0.1.9", "Printer");
+        var selected = new IPEntry { SubnetId = subnet.Id, Ip = server.Ip, Status = IPEntryStatus.Reserved, Notes = "Future host", Label = "Rack A" };
+        var kept = new IPEntry { SubnetId = subnet.Id, Ip = printer.Ip, Status = IPEntryStatus.Reserved, Notes = "Keep" };
+        var free = new IPEntry { SubnetId = subnet.Id, Ip = "10.0.1.10", Status = IPEntryStatus.Free };
+        fixture.Db.AddRange(subnet, selected, kept, server, printer, free, Asset(org.Id, free.Ip), Asset(org.Id, "10.0.1.11"));
+        await fixture.Db.SaveChangesAsync();
+
+        var first = (NetworkSyncResultDto)(await Service().SyncAsync(org.Id)).Value!;
+        first.Added.Should().Be(1);
+        first.Updated.Should().Be(1);
+        first.Reservations.Should().HaveCount(2);
+        var choice = first.Reservations.Single(item => item.EntryId == selected.Id);
+        choice.Notes.Should().Be("Future host");
+        choice.AssetName.Should().Be(server.Name);
+        selected.Status.Should().Be(IPEntryStatus.Reserved);
+        free.IsAutoManaged.Should().BeTrue();
+
+        var result = (NetworkSyncResultDto)(await Service().SyncAsync(org.Id, request: new([choice.Confirmation]))).Value!;
+        result.Updated.Should().Be(1);
+        result.Reservations.Should().ContainSingle(item => item.EntryId == kept.Id);
+        kept.Notes.Should().Be("Keep");
+        kept.Status.Should().Be(IPEntryStatus.Reserved);
+        selected.IsAutoManaged.Should().BeTrue();
+        selected.Status.Should().Be(IPEntryStatus.Used);
+        selected.AssetId.Should().Be(server.Id);
+        selected.Notes.Should().BeEmpty();
+        (await fixture.Db.IPEntries.CountAsync()).Should().Be(4);
+    }
+
+    [Fact]
+    public async Task MovingAssetRequiresFreshConfirmationAndKeepsItsAutomaticEntry()
+    {
+        var (_, org) = fixture.SeedUserWithOrg();
+        var subnet = Network(org.Id, "2001:db8::/64");
+        var server = Asset(org.Id, "2001:db8::1");
+        var reserved = new IPEntry { SubnetId = subnet.Id, Ip = "2001:db8::2", Status = IPEntryStatus.Reserved };
+        fixture.Db.AddRange(subnet, server, reserved);
+        await fixture.Db.SaveChangesAsync();
+        await Service().SyncAsync(org.Id);
+        var original = await fixture.Db.IPEntries.SingleAsync(row => row.AssetId == server.Id);
+        server.Ip = "2001:DB8:0:0::2";
+        await fixture.Db.SaveChangesAsync();
+        async Task<string> Preview() => ((NetworkSyncResultDto)(await Service().SyncAsync(org.Id)).Value!).Reservations.Single().Confirmation;
+        var key = await Preview();
+        reserved.Notes = "New description";
+        await fixture.Db.SaveChangesAsync();
+        (await Service().SyncAsync(org.Id, request: new([key]))).StatusCode.Should().Be(409);
+        key = await Preview();
+        server.Name = "New name";
+        await fixture.Db.SaveChangesAsync();
+        (await Service().SyncAsync(org.Id, request: new([key]))).StatusCode.Should().Be(409);
+        original.Ip.Should().Be("2001:db8::1");
+        (await Service().SyncAsync(org.Id, request: new([await Preview()]))).StatusCode.Should().Be(200);
+        var moved = await fixture.Db.IPEntries.SingleAsync();
+        moved.Id.Should().Be(original.Id);
+        moved.Ip.Should().Be(reserved.Ip);
+        moved.Label.Should().Be(server.Name);
+    }
+
+    [Fact]
     public async Task EditingAutomaticEntryTransfersItToManualManagement()
     {
         var (_, org) = fixture.SeedUserWithOrg(); var subnet = Network(org.Id, "10.0.1.0/24"); var asset = Asset(org.Id, "10.0.1.8");
