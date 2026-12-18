@@ -8,13 +8,16 @@ namespace HexoraITApi.Api.Administrator;
 
 public static class AuditEndpoints
 {
-    internal static IQueryable<AuditEvent> Visible(AppDbContext db, IpAccess access, bool includeTrusted)
+    internal static IQueryable<AuditEvent> Visible(AppDbContext db, IpAccess access, bool includeTrusted, bool hideBlocked = false)
     {
         var events = db.AuditEvents.AsNoTracking().Where(a => a.ClientIp == null ||
             (a.ClientIp != "::1" && !a.ClientIp.StartsWith("127.")));
-        if (includeTrusted) return events;
         var configured = access.Trusted;
         var now = DateTime.UtcNow;
+        if (hideBlocked)
+            events = events.Where(a => a.ClientIp == null || configured.Contains(a.ClientIp) ||
+                !db.IpRules.Any(r => r.Address == a.ClientIp && !r.Trusted && (r.Until == null || r.Until > now)));
+        if (includeTrusted) return events;
         return events.Where(a => a.ClientIp == null || (!configured.Contains(a.ClientIp) &&
             !db.IpRules.Any(r => r.Address == a.ClientIp && r.Trusted && (r.Until == null || r.Until > now))));
     }
@@ -40,13 +43,13 @@ public static class AuditEndpoints
         group.MapGet("", async (AppDbContext db, string? ip, Guid? userId, string? account, string? eventType,
             string? severity, string? path, string? traceId, string? sessionId, int? statusCode,
             DateTimeOffset? from, DateTimeOffset? to, int? page, int? pageSize, IpAccess access,
-            bool? includeTrusted, string? category, CancellationToken ct) =>
+            bool? includeTrusted, bool? hideBlocked, string? category, CancellationToken ct) =>
         {
             var number = page ?? 1;
             var size = pageSize ?? 50;
             if (number < 1 || number > 10000 || size < 1 || size > 100 || from > to ||
                 (statusCode.HasValue && (statusCode < 100 || statusCode > 599))) return Results.BadRequest();
-            var query = Visible(db, access, includeTrusted == true);
+            var query = Visible(db, access, includeTrusted == true, hideBlocked == true);
             if (!string.IsNullOrEmpty(category))
             {
                 if (!from.HasValue)
@@ -92,10 +95,10 @@ public static class AuditEndpoints
                 .Skip((number - 1) * size).Take(size).ToListAsync(ct);
             return Results.Ok(new { items, total, page = number, pageSize = size });
         });
-        group.MapGet("/summary", async (AppDbContext db, IpAccess access, bool? includeTrusted, CancellationToken ct) =>
+        group.MapGet("/summary", async (AppDbContext db, IpAccess access, bool? includeTrusted, bool? hideBlocked, CancellationToken ct) =>
         {
             var since = DateTime.UtcNow.AddHours(-24);
-            var query = Visible(db, access, includeTrusted == true).Where(a => a.OccurredAt >= since);
+            var query = Visible(db, access, includeTrusted == true, hideBlocked == true).Where(a => a.OccurredAt >= since);
             var counts = await query.GroupBy(a => 1).Select(g => new
             {
                 Total = g.Count(),

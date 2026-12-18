@@ -71,6 +71,7 @@ public class IpAccessTests
         using var visitor = Client(target);
         using var trusted = Client("192.0.2.9");
         Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await admin.GetAsync(url + "/status?ip=" + target)).StatusCode);
         admin.DefaultRequestHeaders.Authorization = new("Bearer", scope.ServiceProvider.GetRequiredService<IJwtTokenService>()
             .CreateToken(user.Id, user.Email, user.SystemRole, user.SecurityStamp));
         async Task Change(string action, string ip = target, int? minutes = null, HttpStatusCode expected = HttpStatusCode.NoContent)
@@ -95,13 +96,31 @@ public class IpAccessTests
         var details = await admin.GetStringAsync(url + "/requests?ip=" + target);
         Assert.Contains("/api/.env", details);
         Assert.DoesNotContain("hidden", details);
+        async Task<JsonElement> Status(string ip) => await admin.GetFromJsonAsync<JsonElement>(url + "/status?ip=" + ip);
+        const string hidden = "/api/admin/audit?hideBlocked=true&ip=" + target;
+        Assert.True((await Status(target)).GetProperty("blocked").GetBoolean());
+        Assert.True((await Status("192.0.2.2")).GetProperty("self").GetBoolean());
+        Assert.True((await Status("192.0.2.9")).GetProperty("trusted").GetBoolean());
+        Assert.True((await Status("192.0.2.1")).GetProperty("locked").GetBoolean());
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync(url + "/status?ip=invalid")).StatusCode);
+        Assert.Equal(0, (await admin.GetFromJsonAsync<JsonElement>(hidden)).GetProperty("total").GetInt32());
+        Assert.Equal(0, (await admin.GetFromJsonAsync<JsonElement>("/api/admin/audit/summary?hideBlocked=true")).GetProperty("blocked").GetInt32());
         await Change("unban");
+        Assert.False((await Status(target)).GetProperty("blocked").GetBoolean());
+        Assert.Contains(target, await admin.GetStringAsync(hidden));
         await Change("ban", minutes: 5);
+        Assert.True((await Status(target)).GetProperty("blocked").GetBoolean());
+        Assert.DoesNotContain(target, await admin.GetStringAsync(hidden + "&includeTrusted=true"));
         Assert.Equal(HttpStatusCode.Forbidden, (await visitor.GetAsync("/normal")).StatusCode);
         await db.IpRules.ExecuteUpdateAsync(s => s.SetProperty(r => r.Until, DateTime.UtcNow.AddSeconds(-1)));
+        Assert.False((await Status(target)).GetProperty("blocked").GetBoolean());
+        Assert.Contains(target, await admin.GetStringAsync(hidden));
         Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync("/normal")).StatusCode);
         await Change("ban");
         await Change("trust", "::ffff:" + target);
+        Assert.True((await Status(target)).GetProperty("trusted").GetBoolean());
+        Assert.DoesNotContain(target, await admin.GetStringAsync(hidden));
+        Assert.Contains(target, await admin.GetStringAsync(hidden + "&includeTrusted=true"));
         await Change("ban", expected: HttpStatusCode.Conflict);
         Assert.Contains(target, await admin.GetStringAsync(url + "?status=trusted"));
         visitor.DefaultRequestHeaders.Add("X-Original-Path", "/.env");

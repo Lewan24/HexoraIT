@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { tr } from '../../i18n'
 import { config } from '../../../config'
 import { useApp } from '../../context/useApp'
-import { ContextActions, ContextSelectionActions, type SelectionCommands } from './useContextActions'
+import { ContextActions, ContextSelectionActions, type MenuActions, type SelectionCommands } from './useContextActions'
 import type { ContextAction, ContextResource } from './contextItems'
 
 const itemSelector = '[data-context-item]'
@@ -34,6 +34,7 @@ function itemActions(item: HTMLElement): ContextAction[] {
 }
 
 interface Menu {
+  heading?: ReactNode
   x: number
   y: number
   actions: ContextAction[]
@@ -80,7 +81,8 @@ export default function ItemContextMenu({ children, onCreate }: { children: Reac
     const rect = node.getBoundingClientRect()
     node.style.left = `${Math.max(8, Math.min(menu.x, window.innerWidth - rect.width - 8))}px`
     node.style.top = `${Math.max(8, Math.min(menu.y, window.innerHeight - rect.height - 8))}px`
-    node.querySelector('button')?.focus()
+    const first = node.querySelector('button') ?? node
+    first.focus({ preventScroll: true })
   }, [menu])
 
   useEffect(() => {
@@ -152,15 +154,24 @@ export default function ItemContextMenu({ children, onCreate }: { children: Reac
     return true
   }
 
-  const openCustom = (event: React.MouseEvent, actions: ContextAction[], resources: ContextResource[] = []) => {
-    const commands = [...actions, ...documentAction(resources)]
-    if (!commands.length) return
+  const openCustom = (event: React.MouseEvent, actions: MenuActions, resources: ContextResource[] = []) => {
+    const related = documentAction(resources)
+    if (Array.isArray(actions) && !actions.length && !related.length) return
     event.preventDefault()
     event.stopPropagation()
     const origin = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
     const anchor = event.detail === 0 && event.type === 'click' ? origin?.getBoundingClientRect() : undefined
-    setMenu({ x: anchor?.left ?? event.clientX, y: anchor?.bottom ?? event.clientY, actions: commands,
-      origin, count: resources.length })
+    const initial = { x: anchor?.left ?? event.clientX, y: anchor?.bottom ?? event.clientY,
+      actions: Array.isArray(actions) ? [...actions, ...related] : [], origin, count: resources.length }
+    setMenu(initial)
+    if (!Array.isArray(actions)) {
+      // Discard a delayed result if the user closed the menu or opened another row.
+      actions.then(({ actions: commands, heading }) => setMenu(current => {
+        if (current !== initial) return current
+        if (!origin?.isConnected || !commands.length) return null
+        return { ...initial, heading, actions: [...commands, ...related] }
+      })).catch(() => setMenu(current => current === initial ? null : current))
+    }
   }
 
   return (
@@ -197,7 +208,7 @@ export default function ItemContextMenu({ children, onCreate }: { children: Reac
         {children}
       </div>
       {menu && createPortal(
-        <div role="menu" aria-label={tr('Item actions')} ref={popup}
+        <div role="menu" tabIndex={-1} aria-label={tr('Item actions')} ref={popup}
           className="fixed z-[120] min-w-48 max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-auto rounded-lg border border-edge-strong bg-navy-800 py-1 shadow-xl"
           style={{ left: menu.x, top: menu.y }}
           onContextMenu={event => event.preventDefault()}
@@ -217,6 +228,8 @@ export default function ItemContextMenu({ children, onCreate }: { children: Reac
             event.preventDefault()
             buttons[next]?.focus()
           }}>
+          {!menu.actions.length && <div role="status" className="px-3 py-2 text-xs text-ink-muted">{tr('Loading')}</div>}
+          {menu.heading && <div className="mb-1 border-b border-edge-subtle px-3 py-2 text-xs">{menu.heading}</div>}
           {menu.count > 1 && <div className="border-b border-edge-subtle px-3 py-1.5 text-xs text-ink-muted">{tr('{{count}} selected items', { count: menu.count })}</div>}
           {menu.actions.map((action, index) => <button key={index} type="button" role="menuitem"
             onClick={() => { setMenu(null); menu.origin?.focus({ preventScroll: true }); action.run() }}

@@ -1,7 +1,7 @@
 import RetentionControl from './RetentionControl'
 import { useEffect, useState } from 'react'
 import { Ban, ChevronLeft, ChevronRight, Fingerprint, Globe, RefreshCw, Search, ShieldCheck, Unlock } from 'lucide-react'
-import { ipApi, type IpAction, type IpPage, type IpRow, type RequestPage } from '../api/audit'
+import { ipApi, type IpAction, type IpPage, type IpStatus, type RequestPage } from '../api/audit'
 import { locale, tr, useLocale } from '../i18n'
 import AdminDialog from './AdminDialog'
 import { config } from '../../config'
@@ -9,7 +9,7 @@ import { config } from '../../config'
 const labels = { ban: 'Block IP', unban: 'Unblock IP', trust: 'Trust IP', untrust: 'Remove trust', details: 'Request statistics' }
 const field = 'rounded-xl border border-edge-default bg-navy-900 px-3 py-2.5 text-sm text-ink-primary min-w-0 focus:border-blue-400'
 const time = (value?: string) => value ? new Date(value).toLocaleString(locale()) : '—'
-type Selection = { action: IpAction | 'details'; row?: IpRow }
+type Selection = { action: IpAction | 'details'; row?: IpStatus }
 
 function Pages({ page, more, move }: { page: number; more: boolean; move: (page: number) => void }) {
   if (!more && page === 1) return null
@@ -20,7 +20,7 @@ function Pages({ page, more, move }: { page: number; more: boolean; move: (page:
   </div>
 }
 
-function IpDialog({ selection: { action, row }, close, saved }: { selection: Selection; close: () => void; saved: () => void }) {
+export function IpDialog({ selection: { action, row }, close, saved }: { selection: Selection; close: () => void; saved: () => void }) {
   const [ip, setIp] = useState(row?.ip ?? '')
   const [minutes, setMinutes] = useState('')
   const [page, setPage] = useState(1)
@@ -71,21 +71,25 @@ function IpDialog({ selection: { action, row }, close, saved }: { selection: Sel
   </AdminDialog>
 }
 
-function ScanPatterns({ close }: { close: () => void }) {
+export function ScanPatterns({ close, path, saved }: { close: () => void; path?: string; saved?: () => void }) {
   const [text, setText] = useState<string>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   useEffect(() => {
-    ipApi.patterns().then(values => setText(values.join('\n'))).catch(() => setError(tr('Failed to load settings')))
-  }, [])
+    ipApi.patterns().then(values => {
+      if (path && !values.some(value => value.toLowerCase() === path.toLowerCase())) values.unshift(path)
+      setText(values.join('\n'))
+    }).catch(() => setError(tr('Failed to load settings')))
+  }, [path])
   const patterns = (text ?? '').split('\n').map(line => line.trim()).filter(Boolean)
   async function save() {
     if (busy || text === undefined) return
     setBusy(true)
-    try { await ipApi.savePatterns(patterns); close() }
+    try { await ipApi.savePatterns(patterns); close(); saved?.() }
     catch { setError(tr('Could not save scan rules. Check the entries and try again.')); setBusy(false) }
   }
   return <AdminDialog title={tr('Automatic IP bans')} close={close} busy={busy} error={error}>
+    {path && <p className="rounded-lg bg-blue-500/10 p-3 text-xs text-ink-secondary">{tr('Review the request path before saving.')} <code className="block break-all pt-1">{path}</code></p>}
     <p className="text-ink-secondary">{tr('Matching a rule permanently blocks the IP for everyone using it. Built-in protection stays active.')}</p>
     <label className="grid gap-2">{tr('Path fragments or URLs')}
       <textarea className={field + ' w-full font-mono'} rows={7} spellCheck={false} value={text ?? ''}

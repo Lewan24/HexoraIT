@@ -96,6 +96,19 @@ public static class IpEndpoints
             return Results.Ok(new { items, total, configured = showTrusted ? configured : Array.Empty<string>(), current });
         });
 
+        audit.MapGet("/ips/status", async (AppDbContext db, IpAccess access, HttpContext context, string ip, CancellationToken ct) =>
+        {
+            if (IpAccess.Normalize(ip) is not string address) return Results.BadRequest();
+            var now = DateTime.UtcNow;
+            var rule = await db.IpRules.AsNoTracking().SingleOrDefaultAsync(r =>
+                r.Address == address && (r.Until == null || r.Until > now), ct);
+            var locked = access.Trusted.Contains(address) || access.IsProxy(address) ||
+                System.Net.IPAddress.IsLoopback(System.Net.IPAddress.Parse(address));
+            return Results.Ok(new { ip = address, locked, self = address == AuditCapture.Address(context.Connection.RemoteIpAddress),
+                trusted = locked || rule?.Trusted == true, blocked = !locked && rule?.Trusted == false,
+                rule?.Automatic, rule?.Until, rule?.ChangedAt });
+        });
+
         audit.MapGet("/ips/requests", async (AppDbContext db, IConfiguration config, IpAccess access, string ip, int? page, bool? includeTrusted, CancellationToken ct) =>
         {
             if (IpAccess.Normalize(ip) is not string address || page is < 1 or > 100000) return Results.BadRequest();

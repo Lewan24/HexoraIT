@@ -1,4 +1,8 @@
 {
+  "Review the request path before saving.": "Review the request path before saving.",
+  "IP status unavailable": "IP status unavailable",
+  "Add path to automatic IP bans": "Add path to automatic IP bans",
+  "Hide blocked IP addresses": "Hide blocked IP addresses",
   "Your IP address is blocked. Contact your administrator.": "Your IP address is blocked. Contact your administrator.",
   "Path fragments or URLs": "Path fragments or URLs",
   "Matching a rule permanently blocks the IP for everyone using it. Built-in protection stays active.": "Matching a rule permanently blocks the IP for everyone using it. Built-in protection stays active.",

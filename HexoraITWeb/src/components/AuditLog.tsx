@@ -1,7 +1,10 @@
 import RetentionControl from './RetentionControl'
+import { IpDialog, ScanPatterns } from './IpInventory'
+import { useContextActions } from './ui/useContextActions'
+import type { ContextAction } from './ui/contextItems'
 import { useEffect, useRef, useState } from 'react'
-import { Activity, ArrowDownLeft, ArrowUpRight, Ban, ChevronLeft, ChevronRight, Fingerprint, Globe, Loader2, Search, ShieldAlert, ShieldCheck, SlidersHorizontal, TriangleAlert, X } from 'lucide-react'
-import { auditApi, type AuditEvent, type AuditPage, type AuditSummary } from '../api/audit'
+import { Activity, ArrowDownLeft, ArrowUpRight, Ban, ChevronLeft, ChevronRight, Ellipsis, Fingerprint, Globe, Loader2, Search, ShieldAlert, ShieldCheck, SlidersHorizontal, TriangleAlert, X } from 'lucide-react'
+import { auditApi, ipApi, type IpStatus, type AuditEvent, type AuditPage, type AuditSummary } from '../api/audit'
 import { tr, locale, useLocale } from '../i18n'
 import { config } from '../../config'
 
@@ -53,6 +56,10 @@ function AuditDetails({ event, close, search, openIp }: { openIp: (ip: string) =
 export default function AuditLog({ openIp, includeTrusted, setIncludeTrusted }: { includeTrusted: boolean; setIncludeTrusted: (value: boolean) => void; openIp: (ip: string) => void }) {
   useLocale()
   const results = useRef<HTMLDivElement>(null)
+  const menu = useContextActions()
+  const [hideBlocked, setHideBlocked] = useState(false)
+  const [ban, setBan] = useState<IpStatus>()
+  const [pattern, setPattern] = useState<string>()
   const [draft, setDraft] = useState(emptyFilters)
   const [filters, setFilters] = useState<Record<string, string>>({})
   const [page, setPage] = useState(1)
@@ -65,11 +72,11 @@ export default function AuditLog({ openIp, includeTrusted, setIncludeTrusted }: 
   const [selected, setSelected] = useState<AuditEvent | null>(null)
   useEffect(() => {
     let active = true
-    Promise.all([auditApi.list({ ...filters, includeTrusted: String(includeTrusted), page: String(page), pageSize: '50' }), auditApi.summary(includeTrusted)]).then(([result, totals]) => {
+    Promise.all([auditApi.list({ ...filters, includeTrusted: String(includeTrusted), hideBlocked: String(hideBlocked), page: String(page), pageSize: '50' }), auditApi.summary(includeTrusted, hideBlocked)]).then(([result, totals]) => {
       if (active) { setData(result); setSummary(totals); setLoading(false) }
     }).catch(e => { if (active) { setError(e instanceof Error ? e.message : tr('Unable to load audit logs')); setLoading(false) } })
     return () => { active = false }
-  }, [filters, page, revision, includeTrusted])
+  }, [filters, page, revision, includeTrusted, hideBlocked])
   const reload = () => { setLoading(true); setError(''); setRevision(v => v + 1) }
   const apply = (values: typeof emptyFilters) => {
     if (values.from && values.to && values.from > values.to) { setError(tr('Start date must be before end date')); return }
@@ -80,14 +87,44 @@ export default function AuditLog({ openIp, includeTrusted, setIncludeTrusted }: 
   const pivot = (key: string, value: string) => {
     const next = { ...emptyFilters, [key]: value }; setDraft(next); apply(next); setSelected(null); setAdvanced(true)
   }
+  async function actions(item: AuditEvent) {
+    const commands: ContextAction[] = [{ label: tr('Event details'), run: () => setSelected(item) }]
+    let heading
+    const ip = item.clientIp
+    if (ip) {
+      const row = await ipApi.status(ip).catch(() => null)
+      const status = !row ? 'IP status unavailable' : row.blocked ? 'Blocked' : row.trusted ? 'Trusted' : 'Allowed'
+      const tone = !row ? 'text-ink-muted' : row.blocked ? 'text-red-400' : row.trusted ? 'text-blue-400' : 'text-emerald-400'
+      heading = <div className="flex flex-col gap-1">
+        <code className="break-all font-medium text-ink-primary">{ip}</code>
+        <span className={'flex items-center gap-1.5 font-medium ' + tone}>
+          <span className="size-2 rounded-full bg-current"/>{tr(status)}{row?.self && ' · ' + tr('Your IP')}
+        </span>
+      </div>
+      commands.push({ label: tr('Activity from this IP'), run: () => pivot('ip', ip) })
+      commands.push({ label: tr('IP inventory'), run: () => openIp(ip) })
+      if (row && !row.self && !row.trusted && !row.locked && !row.blocked)
+        commands.push({ label: tr('Block IP'), danger: true, run: () => setBan(row) })
+    }
+    const path = item.path.split(/[?#]/)[0]?.trim()
+    if (path && path !== '/' && !/[\r\n]/.test(path))
+      commands.push({ label: tr('Add path to automatic IP bans'), run: () => setPattern(path) })
+    return { heading, actions: commands }
+  }
   const input = (key: keyof typeof emptyFilters, label: string, type = 'text') => <label className="block text-[11px] text-ink-muted">{tr(label)}<input type={type} value={draft[key]} onChange={e => setDraft(v => ({ ...v, [key]: e.target.value }))} className={`${field} mt-1.5`} maxLength={2048} /></label>
   return <section className="space-y-5">
     <div className="audit-hero rounded-2xl border border-blue-500/20 p-6">
       <div className="flex flex-wrap items-center justify-between gap-5"><div className="flex items-center gap-4"><div className="rounded-2xl border border-blue-500/20 bg-blue-500/10 p-3 text-blue-400"><ShieldCheck size={26} /></div><div><h2 className="text-lg font-semibold tracking-tight">{tr('Security audit')}</h2><p className="mt-1 text-xs text-ink-secondary">{tr('Last 24 hours · investigate account and request activity')}</p></div></div><RetentionControl/><button className="audit-button" onClick={reload} disabled={loading}><Activity size={14} className={loading ? 'animate-pulse' : ''} />{tr('Refresh')}</button></div>
-      <label className="mt-4 flex items-center gap-2 text-xs text-ink-secondary">
+      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-3 text-xs text-ink-secondary">
+      <label className="flex items-center gap-2">
         <input type="checkbox" checked={includeTrusted} onChange={e => { setIncludeTrusted(e.target.checked); setPage(1); reload() }}/>
         {tr('Include trusted IP addresses')}
       </label>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={hideBlocked} onChange={e => { setHideBlocked(e.target.checked); setPage(1); reload() }}/>
+        {tr('Hide blocked IP addresses')}
+      </label>
+      </div>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 2xl:grid-cols-8">
         {cards.map(({ key, label, icon: Icon, cls }) => <button key={key} type="button" aria-pressed={filters.category === key}
           onClick={() => {
@@ -116,8 +153,14 @@ export default function AuditLog({ openIp, includeTrusted, setIncludeTrusted }: 
         {filters.category && <button className="audit-button" onClick={() => {
           const values = { ...draft, category: '' }; setDraft(values); apply(values)
         }}>{tr(cards.find(card => card.key === filters.category)!.label)}{!filters.from && ' · 24 h'} <X size={14}/></button>}<span className="text-xs text-ink-muted">{data && !loading ? `${data.total.toLocaleString(locale())} ${tr('events')}` : '—'}</span></div>
-      {error ? <div role="alert" className="p-8 text-sm text-red-400">{error}<button className="audit-button mt-4" onClick={reload}>{tr('Retry')}</button></div> : loading ? <div role="status" className="flex justify-center p-16"><Loader2 className="animate-spin text-blue-400" aria-label={tr('Loading')} /></div> : !data?.items.length ? <div className="p-16 text-center"><Search className="mx-auto mb-4 text-ink-muted" size={28} /><p className="text-sm font-medium">{tr('No events found')}</p><p className="mt-2 text-xs text-ink-muted">{tr('Try a wider date range or clear your filters.')}</p></div> : <div className="overflow-x-auto"><table className="w-full text-xs text-left"><thead className="bg-navy-900/50 text-ink-muted"><tr>{['Event', 'Account / IP', 'Request', 'Time'].map(label => <th key={label} className="px-5 py-3 font-medium">{tr(label)}</th>)}</tr></thead><tbody className="divide-y divide-edge-subtle">{data.items.map(item => <tr key={item.id} className="hover:bg-navy-700/40 transition-colors">
-        <td className="px-5 py-4"><button onClick={() => setSelected(item)} className="text-left group"><span className={`inline-flex rounded-md px-2 py-1 text-[10px] uppercase tracking-wide mb-1.5 ${tones[item.severity] ?? tones.info}`}>{tr(item.severity)}</span><span className="block font-medium text-ink-primary group-hover:text-blue-400 whitespace-nowrap">{eventName(item.eventType)}</span></button></td>
+      {error ? <div role="alert" className="p-8 text-sm text-red-400">{error}<button className="audit-button mt-4" onClick={reload}>{tr('Retry')}</button></div> : loading ? <div role="status" className="flex justify-center p-16"><Loader2 className="animate-spin text-blue-400" aria-label={tr('Loading')} /></div> : !data?.items.length ? <div className="p-16 text-center"><Search className="mx-auto mb-4 text-ink-muted" size={28} /><p className="text-sm font-medium">{tr('No events found')}</p><p className="mt-2 text-xs text-ink-muted">{tr('Try a wider date range or clear your filters.')}</p></div> : <div className="overflow-x-auto"><table className="w-full text-xs text-left"><thead className="bg-navy-900/50 text-ink-muted"><tr>{['Event', 'Account / IP', 'Request', 'Time'].map(label => <th key={label} className="px-5 py-3 font-medium">{tr(label)}</th>)}</tr></thead><tbody className="divide-y divide-edge-subtle">{data.items.map(item => <tr key={item.id} onContextMenu={event => menu(event, actions(item))} className="hover:bg-navy-700/40 transition-colors">
+        <td className="px-3 py-4"><div className="flex items-center gap-2">
+          <button type="button" aria-label={tr('Actions for {{name}}', { name: item.clientIp || item.path })} aria-haspopup="menu"
+            onClick={event => menu(event, actions(item))}
+            className="grid size-10 shrink-0 place-items-center rounded-lg border border-edge-subtle text-ink-secondary hover:bg-navy-700 hover:text-ink-primary">
+            <Ellipsis size={17}/>
+          </button>
+          <button onClick={() => setSelected(item)} className="text-left group"><span className={`inline-flex rounded-md px-2 py-1 text-[10px] uppercase tracking-wide mb-1.5 ${tones[item.severity] ?? tones.info}`}>{tr(item.severity)}</span><span className="block font-medium text-ink-primary group-hover:text-blue-400 whitespace-nowrap">{eventName(item.eventType)}</span></button></div></td>
         <td className="px-5 py-4"><button onClick={() => item.clientIp && pivot('ip', item.clientIp)} className="font-mono text-blue-400 whitespace-nowrap">{item.clientIp || '—'}</button><p className="text-ink-muted mt-1.5 max-w-48 truncate" title={item.account || item.userId}>{item.account || item.userId || tr('Anonymous')}</p></td>
         <td className="px-5 py-4"><div className="flex items-center gap-2"><span className={item.statusCode >= 400 ? 'text-orange-400' : 'text-ink-secondary'}>{item.statusCode}</span><span className="text-[10px] font-mono text-ink-muted">{item.method}</span>{item.statusCode >= 300 && item.statusCode < 400 ? <ArrowUpRight size={12} /> : <ArrowDownLeft size={12} className="text-ink-muted" />}</div><p className="font-mono mt-1.5 max-w-64 truncate" title={item.path}>{item.path}</p></td>
         <td className="px-5 py-4 whitespace-nowrap text-ink-secondary"><p>{new Date(item.occurredAt).toLocaleDateString(locale())}</p><p className="font-mono text-ink-muted mt-1.5">{new Date(item.occurredAt).toLocaleTimeString(locale())}</p></td>
@@ -125,5 +168,8 @@ export default function AuditLog({ openIp, includeTrusted, setIncludeTrusted }: 
       <div className="flex justify-between items-center border-t border-edge-subtle p-4"><p className="text-xs text-ink-muted">{tr('Page')} {page} / {Math.max(1, Math.ceil((data?.total ?? 0) / 50))}</p><div className="flex gap-2"><button aria-label={tr('Previous page')} disabled={loading || page === 1} className="audit-button" onClick={() => { setLoading(true); setPage(v => v - 1) }}><ChevronLeft size={15} /></button><button aria-label={tr('Next page')} disabled={loading || page * 50 >= (data?.total ?? 0)} className="audit-button" onClick={() => { setLoading(true); setPage(v => v + 1) }}><ChevronRight size={15} /></button></div></div>
     </div>
     {selected && <AuditDetails event={selected} close={() => setSelected(null)} search={pivot} openIp={openIp} />}
+    {ban && <IpDialog selection={{ action: 'ban', row: ban }} close={() => setBan(undefined)}
+      saved={() => { setBan(undefined); setPage(1); reload() }}/>}
+    {pattern && <ScanPatterns path={pattern} close={() => setPattern(undefined)} saved={reload}/>}
   </section>
 }

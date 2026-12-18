@@ -1,4 +1,8 @@
 {
+  "Review the request path before saving.": "Przed zapisem sprawdź ścieżkę żądania. Reguła zadziała również dla innych adresów IP.",
+  "IP status unavailable": "Status IP niedostępny",
+  "Add path to automatic IP bans": "Dodaj ścieżkę do reguł blokowania IP",
+  "Hide blocked IP addresses": "Ukryj zablokowane adresy IP",
   "Your IP address is blocked. Contact your administrator.": "Adres IP jest zablokowany. Skontaktuj się z administratorem.",
   "Path fragments or URLs": "Słowa kluczowe, fragmenty ścieżek lub adresy URL",
   "Matching a rule permanently blocks the IP for everyone using it. Built-in protection stays active.": "Dopasowanie reguły blokuje adres IP na stałe dla wszystkich korzystających z niego osób. Wbudowana ochrona pozostaje aktywna.",
