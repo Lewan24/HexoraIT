@@ -301,6 +301,7 @@ export interface GlobalEmailSettings {
 
 export type MailTemplate = { subject: string; body: string }
 export interface NotificationPolicy {
+  administrators?: {id:string; displayName:string; email:string}[]
   clientReminderDays: number
   rules: Record<string, string>; expiryWarningDays: number
   templates: Record<string, MailTemplate>; presets: Record<string, MailTemplate>

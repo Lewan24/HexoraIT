@@ -1,3 +1,4 @@
+import { MentionField, DiscussionButton } from './Discussion'
 import { contextItem } from './ui/contextItems'
 import { ContextDelete } from './ui/ContextCommand'
 import LinkedAsset from './LinkedAsset'
@@ -129,7 +130,7 @@ function PlanModal({ initial, onClose, onSave, onDelete }: {
           </div>
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Description")}</label>
-            <textarea value={form.description} onChange={e => set('description', e.target.value)} rows={3}
+            <MentionField resource="plans" recordId={initial?.id} value={form.description} onChange={e => set('description', e.target.value)} rows={3}
               placeholder={tr("Goals, scope, and key deliverables…")} className={inp() + ' resize-none'} disabled={busy} />
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -210,6 +211,7 @@ function PlanModal({ initial, onClose, onSave, onDelete }: {
             <input value={form.tags} onChange={e => set('tags', e.target.value)} placeholder={tr("network, infrastructure, q3")} maxLength={10099} className={inp()} disabled={busy} />
           </div>
         </fieldset>
+        {initial && <DiscussionButton resource="plans" recordId={initial.id}/>}
         <div className="flex items-center justify-between px-6 py-4 border-t border-edge-subtle bg-navy-900/40">
           {initial && onDelete && editable ? (
             confirmDelete ? (

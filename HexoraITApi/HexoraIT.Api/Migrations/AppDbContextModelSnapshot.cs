@@ -1017,6 +1017,19 @@ namespace HexoraITApi.Migrations
                     b.ToTable("ClientPermissions");
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.CommentReaction", b =>
+                {
+                    b.Property<Guid>("RecordCommentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("RecordCommentId", "UserId");
+
+                    b.ToTable("CommentReactions");
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.Contact", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1841,6 +1854,51 @@ namespace HexoraITApi.Migrations
                     b.HasIndex("OrganizationId");
 
                     b.ToTable("Licenses");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.MentionNotice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CommentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("MailPending")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Read")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Resource")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId");
+
+                    b.HasIndex("MailPending", "CreatedAt");
+
+                    b.HasIndex("RecipientId", "OrganizationId", "Read");
+
+                    b.ToTable("MentionNotices");
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.NotificationDelivery", b =>
@@ -2848,6 +2906,39 @@ namespace HexoraITApi.Migrations
                     b.ToTable("Projects");
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.RecordComment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Resource")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrganizationId", "Resource", "RecordId", "CreatedAt");
+
+                    b.ToTable("RecordComments");
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.RolePermission", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3461,6 +3552,15 @@ namespace HexoraITApi.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.CommentReaction", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.RecordComment", null)
+                        .WithMany("Reactions")
+                        .HasForeignKey("RecordCommentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.Contact", b =>
                 {
                     b.HasOne("HexoraITApi.Domain.Entities.Organization", "Organization")
@@ -3606,6 +3706,17 @@ namespace HexoraITApi.Migrations
                 {
                     b.HasOne("HexoraITApi.Domain.Entities.Organization", "Organization")
                         .WithMany("Licenses")
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.MentionNotice", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.Organization", "Organization")
+                        .WithMany()
                         .HasForeignKey("OrganizationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -3842,6 +3953,17 @@ namespace HexoraITApi.Migrations
                     b.Navigation("Organization");
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.RecordComment", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.Organization", "Organization")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Organization");
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.RolePermission", b =>
                 {
                     b.HasOne("HexoraITApi.Domain.Entities.OrganizationRole", "Role")
@@ -4020,6 +4142,11 @@ namespace HexoraITApi.Migrations
             modelBuilder.Entity("HexoraITApi.Domain.Entities.Project", b =>
                 {
                     b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.RecordComment", b =>
+                {
+                    b.Navigation("Reactions");
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.Subnet", b =>

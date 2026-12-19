@@ -1,3 +1,4 @@
+import { MentionField } from './Discussion'
 import { tr, useLocale } from '../i18n'
 import { useState, useEffect, useRef } from 'react'
 import { X, Star, Loader2 } from 'lucide-react'
@@ -244,7 +245,7 @@ export default function AssetForm({ initial, defaultLocation, onSave, onClose }:
           </Field>
 
           <Field label={tr("Notes")}>
-            <textarea value={form.notes} onChange={e => set('notes', e.target.value)}
+            <MentionField resource="assets" recordId={initial?.id} value={form.notes} onChange={e => set('notes', e.target.value)}
               placeholder={tr("Any relevant notes…")} rows={3}
               maxLength={100000} className={input() + ' resize-none leading-relaxed'} disabled={submitting} />
           </Field>

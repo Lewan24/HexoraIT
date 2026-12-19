@@ -1,3 +1,4 @@
+import { MentionField } from './Discussion'
 import { useId, useRef, useState } from "react"
 import {
   Bold,
@@ -16,12 +17,14 @@ export default function MarkdownEditor({
   value,
   onChange,
   disabled = false,
-  initialPreview = false,
+  initialPreview = false, mentions, recordId,
 }: {
   value: string
   onChange: (value: string) => void
   disabled?: boolean
   initialPreview?: boolean
+  mentions?: boolean
+  recordId?: string
 }) {
   useLocale()
   const id = useId()
@@ -114,7 +117,7 @@ export default function MarkdownEditor({
           )}
         </div>
       ) : (
-        <textarea
+        <MentionField resource={mentions ? "knowledge" : undefined} recordId={recordId}
           id={id}
           ref={textarea}
           value={value}

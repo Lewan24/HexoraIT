@@ -40,7 +40,7 @@ function workspace({ selectedId = null, writable = false, assetIds } = {}) {
     contextItem: () => ({}),
     ContextCommand: icon,
     ContextDelete: icon,
-    RecordIndex: icon, ReviewPanel: icon, ReviewLabel: icon, articleSettings: () => ({}), localDashboardDay: () => 0,
+    RecordIndex: icon, Discussion: icon, ReviewPanel: icon, ReviewLabel: icon, articleSettings: () => ({}), localDashboardDay: () => 0,
     LinkedAsset: ({ asset }) => asset.name,
     BookOpen: icon,
     Ellipsis: icon,

@@ -1,3 +1,4 @@
+import { MentionField, Discussion } from './Discussion'
 import LinkedAsset from './LinkedAsset'
 import RecordIndex from './RecordIndex'
 import { tr, useLocale } from '../i18n'
@@ -136,7 +137,7 @@ function SubnetModal({ initial, onClose, onSave }: {
           </fieldset>
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Description")}</label>
-            <textarea value={form.description} onChange={e => set('description', e.target.value)} rows={2} maxLength={100000} className={inp() + ' resize-none'} disabled={submitting} />
+            <MentionField resource="networks" recordId={initial?.id} value={form.description} onChange={e => set('description', e.target.value)} rows={2} maxLength={100000} className={inp() + ' resize-none'} disabled={submitting} />
           </div>
         </div>
         <div className="flex justify-end gap-2 px-6 py-4 border-t border-edge-subtle bg-navy-900/40">
@@ -458,6 +459,7 @@ function SubnetRow({ subnet, assets, onEdit, onDelete, onAddIP, onEditIP, onDele
       {/* IP Table */}
       {expanded && (
         <div className="border-t border-edge-subtle">
+          <Discussion resource="networks" recordId={subnet.id}/>
           {(subnet.gateway || subnet.dns || subnet.description) && (
             <div className="flex items-center gap-4 px-4 py-2.5 bg-navy-900/40 border-b border-edge-subtle flex-wrap">
               {subnet.gateway && <span className="text-[10px] text-ink-muted font-mono">{tr("GW:")} <span className="text-ink-secondary">{subnet.gateway}</span></span>}

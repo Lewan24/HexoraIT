@@ -1,3 +1,4 @@
+import { MentionField, Discussion } from './Discussion'
 import { dashboardDay, localDashboardDay } from '../lib/dashboardDates'
 import { nextServiceDate } from '../lib/serviceSchedule'
 import { billingLabel } from '../lib/serviceBillingLabel'
@@ -214,7 +215,7 @@ function ContractModal({ initial, external, renewing, onClose, onSave }: {
           </div>
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Notes")}</label>
-            <textarea value={form.notes} onChange={e => set('notes', e.target.value)} rows={2}
+            <MentionField resource="contracts" recordId={initial?.id} value={form.notes} onChange={e => set('notes', e.target.value)} rows={2}
               placeholder={tr("Key terms, contact persons, renewal conditions…")} className={inp() + ' resize-none'} disabled={submitting} />
           </div>
           <div>
@@ -318,7 +319,8 @@ function ContractDetail({ contract, onEdit, onDelete, onToggleStar, renew }: {
       </div>
 
       <ServiceSummary contract={contract} renew={renew} />
-      {contract.notes && (
+      <Discussion resource="contracts" recordId={contract.id}/>
+          {contract.notes && (
         <div className="px-5 py-4 border-t border-edge-subtle">
           <p className="text-[10px] font-semibold text-ink-muted uppercase tracking-wider mb-2">{tr("Notes")}</p>
           <p className="text-xs text-ink-secondary leading-relaxed">{contract.notes}</p>

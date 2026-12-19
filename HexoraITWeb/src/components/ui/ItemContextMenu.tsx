@@ -1,3 +1,4 @@
+import { DiscussionDialog } from '../Discussion'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { tr } from '../../i18n'
@@ -44,6 +45,7 @@ interface Menu {
 
 export default function ItemContextMenu({ children, onCreate }: { children: ReactNode; onCreate: (org: string, resources: ContextResource[]) => void }) {
   const { currentOrg, canWrite } = useApp()
+  const [discussion, discuss] = useState<ContextResource>()
   const [menu, setMenu] = useState<Menu | null>(null)
   const scope = useRef<HTMLDivElement>(null)
   const popup = useRef<HTMLDivElement>(null)
@@ -136,6 +138,8 @@ export default function ItemContextMenu({ children, onCreate }: { children: Reac
     const items = [...new Map(matches.map(candidate => [itemKey(candidate), candidate])).values()]
     const linked = items.filter(candidate => candidate.dataset.contextLink).map(asResource)
     const commands = items.length > 1 ? [] : itemActions(item)
+    if (items.length === 1 && config.appMode !== 'mock' && ['assets','tasks','incidents','projects','contacts','licenses','groups','contracts','inventory','knowledge','files','warranty','plans','networks'].includes(asResource(item).resource))
+      commands.push({label: tr('Comments'), run: () => discuss(asResource(item))})
     const selectionGroup = item.dataset.contextSelectionGroup
     if (selectionGroup && items.every(candidate => candidate.dataset.contextSelectionGroup === selectionGroup))
       commands.push(...(selectionCommands.current.get(selectionGroup)?.(items.map(asResource)) ?? []))
@@ -207,6 +211,7 @@ export default function ItemContextMenu({ children, onCreate }: { children: Reac
         }}>
         {children}
       </div>
+      {discussion && <DiscussionDialog item={{resource:discussion.resource,recordId:discussion.id}} close={() => discuss(undefined)}/>}
       {menu && createPortal(
         <div role="menu" tabIndex={-1} aria-label={tr('Item actions')} ref={popup}
           className="fixed z-[120] min-w-48 max-w-[calc(100vw-1rem)] max-h-[calc(100vh-1rem)] overflow-auto rounded-lg border border-edge-strong bg-navy-800 py-1 shadow-xl"

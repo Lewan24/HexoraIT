@@ -6,6 +6,7 @@ import AdminDialog from './AdminDialog'
 import { config } from '../../config'
 
 const labels: Record<string, string> = {
+  client_task_closed: 'Client task completed', client_incident_closed: 'Client incident closed',
   client_task_reminder: 'Unattended client tasks', client_incident_reminder: 'Unattended client incidents',
   client_task_created: 'Tasks created by clients', client_task_updated: 'Client report edited',
   task_created: 'New internal task', task_status_changed: 'Task status changed', task_due: 'Upcoming task deadline',
@@ -18,7 +19,7 @@ const labels: Record<string, string> = {
   authentication_failed: 'Failed login', ip_banned: 'Manual or automatic IP ban', security_probe_detected: 'Suspicious server request',
 }
 const audiences: Record<string, string> = {
-  off: 'Disabled', admins: 'System administrators', managers: 'Owners and administrators',
+  selected: 'Selected administrators', reporter: 'Reporting client', off: 'Disabled', admins: 'System administrators', managers: 'Owners and administrators',
   owners: 'Owners', caretakers: 'All caretakers', team: 'Staff with access',
 }
 const security = ['authentication_failed', 'ip_banned', 'security_probe_detected', 'archive_reauthentication_failed']
@@ -34,11 +35,12 @@ function TemplateEditor({ event, policy, close, apply }: {
   const reminder = event === 'client_task_reminder' || event === 'client_incident_reminder'
   const title = event === 'client_task_reminder' ? 'Konfiguracja drukarki' : 'Brak połączenia z VPN'
   const days = Number.isInteger(policy.clientReminderDays) && policy.clientReminderDays >= 1 && policy.clientReminderDays <= 365 ? policy.clientReminderDays : 2
-  const created = new Date(Date.now() - days * 86400000).toISOString().slice(0, 16).replace('T', ' ')
+  const [previewTime] = useState(Date.now)
+  const created = new Date(previewTime - days * 86400000).toISOString().slice(0, 16).replace('T', ' ')
   const samples: Record<string, string> = {
     subject: reminder ? title : tr(labels[event]!), organization: 'HexoraIT',
     message: reminder ? `Zgłoszenie „${title}” nadal czeka na podjęcie.\n\nZgłaszający: Anna Nowak\nData zgłoszenia: ${created} UTC\nCzas oczekiwania: ${days} ${days === 1 ? 'dzień' : 'dni'}.` : tr('Sample event details'),
-    time: new Date().toISOString().slice(0, 19).replace('T', ' '), ...(security.includes(event) ? { ip: '192.0.2.14', account: 'user@example.test' } : {}),
+    time: new Date(previewTime).toISOString().slice(0, 19).replace('T', ' '), ...(security.includes(event) ? { ip: '192.0.2.14', account: 'user@example.test' } : {}),
   }
   const preview = (value: string) => value.replace(/\{(\w+)\}/g, (original, key) => samples[key] ?? original)
   const valid = draft.subject.trim() && draft.body.trim() && !/[{}]/.test(preview(draft.subject + draft.body))
@@ -112,16 +114,17 @@ export default function NotificationSettings({ organizationId }: { organizationI
     } catch { setStatus(tr('Failed to save notification settings')) } finally { setBusy(false) }
   }
   const renderRule = (key: string) => {
-    const options = security.includes(key) ? ['off', 'admins'] : key === 'role_membership_changed'
+    const selected = prefs.rules[key]?.startsWith('selected:') ? prefs.rules[key].slice(9).split(',').filter(Boolean) : null
+    const options = key.endsWith('_closed') ? ['off','reporter'] : security.includes(key) ? ['off', 'admins', 'selected'] : key === 'role_membership_changed'
       ? ['off', 'owners', 'managers'] : ['off', 'owners', 'managers', 'caretakers', 'team']
     return <div key={key} className={`grid items-center gap-3 p-4 text-sm hover:bg-navy-700/40 ${local ? 'sm:grid-cols-[minmax(0,1fr)_minmax(180px,45%)]' : 'xl:grid-cols-[minmax(0,1fr)_minmax(190px,38%)_auto] sm:grid-cols-[1fr_auto]'}`}>
       <label className={global ? 'sm:col-span-2 xl:col-span-1' : ''} htmlFor={'rule-' + key}>{tr(labels[key]!)}
         {local && !local.rules[key] && <small className="block text-ink-muted">{tr('Global setting')} · {tr(audiences[local.defaults[key]!]!)}</small>}
         {global?.templates[key] && <small className="block text-blue-400">{tr('Custom template')}</small>}
       </label>
-      <select id={'rule-' + key} className={input} value={prefs.rules[key] ?? ''} onChange={e => {
+      <select id={'rule-' + key} className={input} value={selected ? 'selected' : prefs.rules[key] ?? ''} onChange={e => {
         const rules = { ...prefs.rules }
-        if (e.target.value) rules[key] = e.target.value
+        if (e.target.value) rules[key] = e.target.value === 'selected' ? 'selected:' : e.target.value
         else delete rules[key]
         update({ ...prefs, rules })
       }}>
@@ -129,6 +132,18 @@ export default function NotificationSettings({ organizationId }: { organizationI
         {options.map(o => <option key={o} value={o}>{tr(audiences[o]!)}</option>)}
       </select>
       {global && <button className="audit-button" aria-label={tr('Edit template') + ' · ' + tr(labels[key]!)} onClick={() => edit(key)}><FilePenLine size={14}/>{tr('Edit template')}</button>}
+      {global && selected && <fieldset className="col-span-full grid gap-2 sm:grid-cols-2 motion-safe:animate-[fadeSlideIn_180ms_ease-out]">
+        <legend className="mb-2 text-xs text-ink-secondary">{tr('Selected administrators')} · {selected.length}</legend>
+        {Array.from(new Set([...(global.administrators ?? []).map(a => a.id), ...selected])).map(id => {
+          const admin = global.administrators?.find(a => a.id === id)
+          return <label key={id} className="flex items-center gap-3 rounded-xl border border-edge-default p-3 has-checked:border-blue-500 cursor-pointer">
+            <input type="checkbox" className="size-4 accent-blue-500" checked={selected.includes(id)} onChange={e =>
+              update({...global,rules:{...global.rules,[key]:'selected:'+(e.target.checked ? [...selected,id] : selected.filter(v => v !== id)).join(',')}})}/>
+            <span className="min-w-0 wrap-anywhere">{admin?.displayName ?? tr('Unavailable')}<small className="block text-ink-muted">{admin?.email ?? id}</small></span>
+          </label>
+        })}
+        {!selected.length && <p className="text-xs text-amber-400">{tr('Select at least one administrator.')}</p>}
+      </fieldset>}
     </div>
   }
   return <section className="space-y-4">
@@ -170,8 +185,8 @@ export default function NotificationSettings({ organizationId }: { organizationI
           </div>
         </section>
         {[
-          { title: 'Tasks and projects', keys: ['client_task_created','client_task_updated','task_created','task_status_changed','task_due','project_created'] },
-          { title: 'Incidents and equipment', keys: ['incident_created','incident_status_changed','asset_unavailable'] },
+          { title: 'Tasks and projects', keys: ['client_task_created','client_task_updated','client_task_closed','task_created','task_status_changed','task_due','project_created'] },
+          { title: 'Incidents and equipment', keys: ['incident_created','client_incident_closed','incident_status_changed','asset_unavailable'] },
           { title: 'Deadlines and renewals', keys: ['license_expiring','contract_expiring','warranty_expiring','plan_due','article_review'] },
           { title: 'Access and membership', keys: ['role_membership_changed'] },
         ].map(group => <section key={group.title} className="divide-y divide-edge-subtle">
@@ -191,7 +206,7 @@ export default function NotificationSettings({ organizationId }: { organizationI
     </fieldset>
     <div className="sticky bottom-2 z-10 rounded-xl bg-navy-800 border border-edge-default p-3 flex flex-wrap gap-3 justify-between items-center shadow-lg">
       <span role="status" className="text-xs text-ink-secondary">{status || (changed ? tr('Unsaved changes') : '')}</span>
-      <button className={primary} onClick={save} disabled={!changed || busy || !validInterval || !Number.isInteger(prefs.expiryWarningDays) || prefs.expiryWarningDays < 1 || prefs.expiryWarningDays > 365}>{busy ? tr('Saving...') : tr('Save')}</button>
+      <button className={primary} onClick={save} disabled={!changed || Object.values(prefs.rules).includes("selected:") || busy || !validInterval || !Number.isInteger(prefs.expiryWarningDays) || prefs.expiryWarningDays < 1 || prefs.expiryWarningDays > 365}>{busy ? tr('Saving...') : tr('Save')}</button>
     </div>
     {global && editing && <TemplateEditor event={editing} policy={global} close={() => edit('')} apply={template => {
       const templates = { ...global.templates }

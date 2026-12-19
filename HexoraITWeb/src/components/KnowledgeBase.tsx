@@ -1,3 +1,4 @@
+import { Discussion } from './Discussion'
 import { ReviewEditor, ReviewLabel, ReviewPanel } from './ArticleReview'
 import { articleSettings, reviewStatus } from '../lib/articleReviews'
 import { localDashboardDay } from '../lib/dashboardDates'
@@ -162,7 +163,7 @@ export function ArticleDialog({ seed, initialAssetId, article, startEditing, wri
           <fieldset disabled={busy}>
             <ReviewEditor value={settings} change={setSettings} fixedDraft={!!seed || article?.state === 'draft' || article?.state === 'pending'} />
           </fieldset>
-          <MarkdownEditor disabled={busy} value={draft.content} onChange={content => setDraft(previous => ({ ...previous, content }))} />
+          <MarkdownEditor mentions recordId={article?.id} disabled={busy} value={draft.content} onChange={content => setDraft(previous => ({ ...previous, content }))} />
           <label className="block space-y-1 text-xs text-ink-muted">
             <span>{tr('Tags (comma-separated)')}</span>
             <input disabled={busy} value={draft.tags} maxLength={10099} className={inputClass}
@@ -170,6 +171,7 @@ export function ArticleDialog({ seed, initialAssetId, article, startEditing, wri
           </label>
           <AssetPicker assetIds={assetIds} setAssetIds={setAssetIds} busy={busy} />
         </form> : article && <div className="space-y-4 break-words">
+          <Discussion resource="knowledge" recordId={article.id}/>
           <ReviewPanel article={article} writable={writable} busy={busy} run={run} />
           {linked.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label={tr('Linked Assets')}>
             {linked.map(asset => <LinkedAsset key={asset.id} asset={asset} />)}

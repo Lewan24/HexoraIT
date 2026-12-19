@@ -1,3 +1,4 @@
+import { Discussion } from './Discussion'
 import { useState, type FormEvent } from 'react'
 import { BookOpenText, History, Plus, Search, X } from 'lucide-react'
 import { inventoryApi } from '../api/resources'
@@ -135,6 +136,7 @@ function LedgerDialog({ entry, close, saved }: { entry?: InventoryEntry; close: 
           <dl className="grid grid-cols-2 gap-3 text-sm">{[...values(entry, names)].filter(([k]) => k !== tr('Linked Assets')).map(([k, v]) =>
             <div key={k} className="min-w-0 wrap-anywhere"><dt className="text-xs text-ink-muted">{k}</dt><dd className="mt-1">{v || '—'}</dd></div>)}</dl>
           <div className="flex flex-wrap gap-2">{linked.map(a => <LinkedAsset key={a.id} asset={a} newTab={false} />)}</div>
+          <Discussion resource="inventory" recordId={entry.id}/>
           <button className={button} disabled={busy} aria-expanded={!!history} onClick={() => history ? setHistory(undefined) : void loadHistory()}><History size={15} />{tr('History')} · {entry.version}</button>
           {history?.map((row, i) => {
             const previous = history[i + 1]

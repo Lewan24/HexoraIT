@@ -1,3 +1,4 @@
+import { MentionField, Discussion } from './Discussion'
 import { contextItem } from './ui/contextItems'
 import ContextCommand from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
@@ -130,7 +131,7 @@ function ContactModal({ initial, onClose, onSave }: {
           </div>
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Description / Notes")}</label>
-            <textarea value={form.description} onChange={e => set('description', e.target.value)} rows={3}
+            <MentionField resource="contacts" recordId={initial?.id} value={form.description} onChange={e => set('description', e.target.value)} rows={3}
               placeholder={tr("Context, relationship notes…")} maxLength={100000} className={inp() + ' resize-none'} disabled={submitting} />
           </div>
           <div>
@@ -299,7 +300,8 @@ function ContactDetail({ contact, onEdit, onDelete, onToggleStar }: {
         </div>
       )}
 
-      {contact.description && (
+      <Discussion resource="contacts" recordId={contact.id}/>
+          {contact.description && (
         <div className="px-5 py-4 border-t border-edge-subtle">
           <p className="text-[10px] font-semibold text-ink-muted uppercase tracking-wider mb-2">{tr("Notes")}</p>
           <p className="text-xs text-ink-secondary leading-relaxed">{contact.description}</p>

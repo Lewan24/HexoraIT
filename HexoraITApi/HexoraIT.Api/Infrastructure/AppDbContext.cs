@@ -91,8 +91,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         var activity = CaptureOrganizationActivity();
-        try { return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken) - activity.Count; }
-        catch { DetachActivity(activity); throw; }
+        var existing = ChangeTracker.Entries<MentionNotice>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToHashSet();
+        try
+        {
+            if (CurrentUserId is Guid actor) await Discussions.Capture(this, actor, cancellationToken);
+            var captured = ChangeTracker.Entries<MentionNotice>().Count(e => e.State == EntityState.Added) - existing.Count;
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken) - activity.Count - captured;
+        }
+        catch
+        {
+            DetachActivity(activity);
+            foreach (var entry in ChangeTracker.Entries<MentionNotice>().Where(e =>
+                e.State == EntityState.Added && !existing.Contains(e.Entity)).ToList())
+                entry.State = EntityState.Detached;
+            throw;
+        }
     }
 
     private List<OrganizationActivity> CaptureOrganizationActivity()
@@ -120,6 +133,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
         foreach (var item in activity) Entry(item).State = EntityState.Detached;
     }
 
+    public DbSet<RecordComment> RecordComments => Set<RecordComment>();
+    public DbSet<CommentReaction> CommentReactions => Set<CommentReaction>();
+    public DbSet<MentionNotice> MentionNotices => Set<MentionNotice>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<IpRule> IpRules => Set<IpRule>();
     public DbSet<OrganizationActivity> OrganizationActivities => Set<OrganizationActivity>();

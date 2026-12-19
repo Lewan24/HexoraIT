@@ -1,3 +1,4 @@
+import { MentionField, Discussion } from './Discussion'
 import { contextItem } from './ui/contextItems'
 import ContextCommand, { ContextDelete } from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
@@ -227,7 +228,7 @@ function LicenseModal({ initial, onClose, onSave }: {
           </div>
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Notes")}</label>
-            <textarea value={form.notes} onChange={e => set('notes', e.target.value)} rows={2} className={inp() + ' resize-none'} disabled={submitting} />
+            <MentionField resource="licenses" recordId={initial?.id} value={form.notes} onChange={e => set('notes', e.target.value)} rows={2} className={inp() + ' resize-none'} disabled={submitting} />
           </div>
         </div>
         <div className="flex items-center justify-between px-6 py-4 border-t border-edge-subtle bg-navy-900/40">
@@ -361,7 +362,8 @@ function LicenseDetail({ license, onEdit, onDelete, onToggleStar }: {
           </div>
         )}
 
-        {license.notes && (
+        <Discussion resource="licenses" recordId={license.id}/>
+          {license.notes && (
           <div className="pt-1">
             <p className="text-[10px] font-semibold text-ink-muted uppercase tracking-wider mb-1.5">{tr("Notes")}</p>
             <p className="text-xs text-ink-secondary leading-relaxed">{license.notes}</p>

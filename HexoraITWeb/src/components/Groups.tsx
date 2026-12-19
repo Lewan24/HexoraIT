@@ -1,3 +1,4 @@
+import { MentionField, Discussion } from './Discussion'
 import { contextItem } from './ui/contextItems'
 import ContextCommand, { ContextDelete } from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
@@ -122,14 +123,14 @@ function GroupForm({ initial, onSave, onClose }: GroupFormProps) {
 
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Purpose")}</label>
-            <textarea value={form.purpose} onChange={e => set('purpose', e.target.value)} rows={3} maxLength={100000}
+            <MentionField resource="groups" recordId={initial?.id} value={form.purpose} onChange={e => set('purpose', e.target.value)} rows={3} maxLength={100000}
               placeholder={tr("What is this group used for? Who should be a member?")}
               className={inp() + ' resize-none leading-relaxed'} disabled={submitting} />
           </div>
 
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Description")}</label>
-            <textarea value={form.description} onChange={e => set('description', e.target.value)} rows={2} maxLength={100000}
+            <MentionField resource="groups" recordId={initial?.id} value={form.description} onChange={e => set('description', e.target.value)} rows={2} maxLength={100000}
               placeholder={tr("Short description…")}
               className={inp() + ' resize-none leading-relaxed'} disabled={submitting} />
           </div>
@@ -277,7 +278,8 @@ function GroupDetail({ group, onBack, onEdit, onDelete }: {
         </div>
       )}
 
-      {group.description && (
+      <Discussion resource="groups" recordId={group.id}/>
+          {group.description && (
         <div className="bg-navy-800 border border-edge-subtle rounded-xl p-4 sm:p-5 mb-4">
           <h3 className="text-xs font-semibold text-ink-primary mb-2">{tr("Description")}</h3>
           <p className="text-xs text-ink-secondary leading-relaxed">{group.description}</p>

@@ -1,3 +1,4 @@
+import { MentionField, Discussion } from './Discussion'
 import { localTime } from '../lib/localTime'
 import TaskPhotos from './TaskPhotos'
 import { photoIds } from '../lib/photoIds'
@@ -151,7 +152,7 @@ export function IncidentModal({ initial, assetId, onClose, onSave, onDelete }: {
           </div>
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Description")}</label>
-            <textarea value={form.description} onChange={e => set('description', e.target.value)} rows={3}
+            <MentionField resource="incidents" recordId={initial?.id} value={form.description} onChange={e => set('description', e.target.value)} rows={3}
               placeholder={tr("Describe the incident, impact, and initial observations…")} className={inp() + ' resize-none'} disabled={busy} />
           </div>
           <TaskPhotos resource="incidents" taskId={initial?.id} ids={initial?.photoIds} changes={photoChanges}
@@ -246,6 +247,7 @@ function IncidentDetailModal({ incident, onClose, onEdit }: {
         <div className="px-6 py-5 space-y-4 max-h-[70vh] overflow-y-auto">
           {incident.createdByName && <p className="text-xs text-ink-secondary">{tr('Reported by')} · {incident.createdByName}</p>}
           <TaskPhotos resource="incidents" taskId={incident.id} ids={incident.photoIds}/>
+          <Discussion resource="incidents" recordId={incident.id}/>
           {linked.length > 0 && (
             <div className="flex flex-wrap gap-2">
               {linked.map(asset => <LinkedAsset key={asset.id} asset={asset} />)}

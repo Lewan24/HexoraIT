@@ -22,6 +22,7 @@ namespace HexoraIT.Tests.Integration;
 public sealed class SecurityPipelineTests
 {
     [Theory]
+    [InlineData("/api/discussions", 7)]
     [InlineData("/api/incidents", 6)]
     [InlineData("/api/inventory", 5)]
     [InlineData("/api/knowledge", 8)]
@@ -211,7 +212,8 @@ public sealed class SecurityPipelineTests
         var endpoints = factory.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>()
             .Endpoints.OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
             .Where(endpoint => endpoint.RoutePattern.RawText?.StartsWith("/api/admin", StringComparison.Ordinal) == true).ToList();
-        endpoints.Should().HaveCount(19);
+        endpoints.Should().HaveCount(22);
+        endpoints.Count(e => e.RoutePattern.RawText == "/api/admin/email-settings/policy").Should().Be(2);
         endpoints.Should().ContainSingle(endpoint => endpoint.RoutePattern.RawText == "/api/admin/users/{id:guid}");
         endpoints.Should().AllSatisfy(endpoint =>
             endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Should().Contain(item => item.Policy == "AdminOnly"));
@@ -503,6 +505,89 @@ public sealed class SecurityPipelineTests
         using var verificationScope = factory.Services.CreateScope();
         (await verificationScope.ServiceProvider.GetRequiredService<AppDbContext>().Assets.CountAsync())
             .Should().Be(0);
+    }
+
+    [Fact]
+    public async Task AccountInboxCombinesActiveOrganizationsAndFiltersRecords()
+    {
+        using var factory = new SecurityWebApplicationFactory();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.EnsureCreatedAsync();
+        var user = new User { Email = "reader@test.local", DisplayName = "Reader" };
+        var actor = new User { Email = "actor@test.local", DisplayName = "Actor" };
+        db.AddRange(user, actor);
+        foreach (var name in new[] { "A", "B", "Archived", "Foreign", "Hidden" })
+        {
+            var org = new Organization { Name = name, IsArchived = name == "Archived" };
+            var asset = new Asset { Name = name, OrganizationId = org.Id };
+            db.AddRange(org, asset, new HexoraITApi.Domain.Entities.License { OrganizationId = org.Id, Type = LicenseType.Subscription,
+                Status = LicenseStatus.Expiring });
+            if (name != "Foreign")
+                db.UserOrganizations.Add(new() { User = user, Organization = org,
+                    CustomRole = name == "Hidden" ? new OrganizationRole { Organization = org, Name = "Restricted" } : null });
+            db.MentionNotices.Add(new() { OrganizationId = org.Id, Resource = "assets", RecordId = asset.Id,
+                ActorId = actor.Id, RecipientId = user.Id, MailPending = false });
+        }
+        await db.SaveChangesAsync();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        var token = scope.ServiceProvider.GetRequiredService<IJwtTokenService>()
+            .CreateToken(user.Id, user.Email, user.SystemRole, user.SecurityStamp);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var result = await client.GetFromJsonAsync<JsonElement>("/api/discussions/inbox");
+        foreach (var key in new[] { "items", "licenses" })
+            Assert.Equal(new[] { "A", "B" }, result.GetProperty(key).EnumerateArray()
+                .Select(x => x.GetProperty("organizationName").GetString()).Order());
+    }
+
+    [Fact]
+    public async Task DiscussionFollowsReportAccessAndKeepsReadStatePerRecipient()
+    {
+        using var factory = new SecurityWebApplicationFactory();
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.EnsureCreatedAsync();
+        var org = new Organization { Name = "Support" };
+        var staff = new User { Email = "staff@test.local", DisplayName = "Staff" };
+        var reporter = new User { Email = "client@test.local", DisplayName = "Client", SystemRole = SystemRole.Client };
+        var outsider = new User { Email = "other@test.local", DisplayName = "Other", SystemRole = SystemRole.Client };
+        var task = new WorkTask { OrganizationId = org.Id, CreatedByUserId = reporter.Id, Title = "Printer" };
+        db.AddRange(org, task);
+        foreach (var u in new[] { staff, reporter, outsider })
+            db.UserOrganizations.Add(new() { User = u, OrganizationId = org.Id, Role = OrgRole.ReadOnly });
+        await db.SaveChangesAsync();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        void Act(User u) => client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            scope.ServiceProvider.GetRequiredService<IJwtTokenService>().CreateToken(u.Id, u.Email, u.SystemRole, u.SecurityStamp));
+        var root = $"/api/discussions/{org.Id}";
+        var url = $"{root}/tasks/{task.Id}";
+        Act(staff);
+        var thread = await client.GetFromJsonAsync<JsonElement>(url);
+        var people = thread.GetProperty("people").EnumerateArray().ToList();
+        var tag = Assert.Single(people).GetProperty("handle").GetString();
+        var post = await client.PostAsJsonAsync(url, new { body = $"@{tag} check?" });
+        post.EnsureSuccessStatusCode();
+        var comment = await post.Content.ReadFromJsonAsync<Guid>();
+        var like = $"{url}/{comment}/like?liked=true";
+        Act(outsider);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(url, new { body = "no" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsync(like, null)).StatusCode);
+        Act(reporter);
+        var inbox = await client.GetFromJsonAsync<JsonElement[]>(root + "/inbox");
+        var notice = Assert.Single(inbox!).GetProperty("notices")[0].GetProperty("id").GetGuid();
+        var account = await client.GetFromJsonAsync<JsonElement>("/api/discussions/inbox");
+        Assert.Equal(org.Id, account.GetProperty("items")[0].GetProperty("organizationId").GetGuid());
+        (await client.PutAsync(like, null)).EnsureSuccessStatusCode();
+        (await client.PutAsync(like, null)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync(url, new { body = "yes" })).EnsureSuccessStatusCode();
+        thread = await client.GetFromJsonAsync<JsonElement>(url);
+        Assert.Equal(2, thread.GetProperty("comments").GetArrayLength());
+        Assert.Equal(1, thread.GetProperty("comments")[0].GetProperty("likes").GetArrayLength());
+        (await client.PutAsJsonAsync(url + "/read", new[] { notice })).EnsureSuccessStatusCode();
+        Assert.Empty((await client.GetFromJsonAsync<JsonElement[]>(root + "/inbox"))!);
+        Assert.Equal(0, (await client.GetFromJsonAsync<JsonElement>("/api/discussions/inbox")).GetProperty("items").GetArrayLength());
+        Assert.Empty((await db.Tasks.IgnoreQueryFilters().SingleAsync()).Description);
     }
 
     [Fact]

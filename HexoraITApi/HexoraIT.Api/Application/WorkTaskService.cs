@@ -99,10 +99,18 @@ public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentU
             item.ClientEditLocked = true;
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return new(409); }
-        if (notifications is not null && item.Status != before)
-            await notifications.NotifyAsync(item.OrganizationId, "task_status_changed", "Zmiana statusu zadania",
-                $"„{item.Title}”: {before} → {item.Status}.", cancellationToken, item.Id);
+        await NotifyStatusAsync(item, before, cancellationToken);
         return new(StatusCodes.Status204NoContent);
+    }
+
+    private async Task NotifyStatusAsync(WorkTask item, WorkTaskStatus before, CancellationToken cancellationToken)
+    {
+        if (notifications is null || item.Status == before) return;
+        if (item.CreatedByUserId.HasValue && item.CreatedByUserId != userContext.UserId && item.Status == WorkTaskStatus.Done)
+            await notifications.NotifyAsync(item.OrganizationId, "client_task_closed", "Zadanie zostało zakończone",
+                $"Zadanie „{item.Title}” zostało zakończone. Szczegóły znajdziesz w swoich zgłoszeniach.", cancellationToken, item.Id);
+        await notifications.NotifyAsync(item.OrganizationId, "task_status_changed", "Zmiana statusu zadania",
+            $"„{item.Title}”: {before} → {item.Status}.", cancellationToken, item.Id);
     }
 
     public async Task<ApiOperationResult> UpdateStatusAsync(Guid id, UpdateTaskStatusDto dto, CancellationToken cancellationToken = default)
@@ -115,9 +123,7 @@ public sealed class WorkTaskService(AppDbContext db, AppMapper mapper, ICurrentU
         item.Status = dto.Status.Value;
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return new(StatusCodes.Status409Conflict, "Task changed while saving. Refresh and try again."); }
-        if (notifications is not null && item.Status != before)
-            await notifications.NotifyAsync(item.OrganizationId, "task_status_changed", "Zmiana statusu zadania",
-                $"„{item.Title}”: {before} → {item.Status}.", cancellationToken, item.Id);
+        await NotifyStatusAsync(item, before, cancellationToken);
         return new(StatusCodes.Status200OK, new UpdateTaskStatusDto(item.Status));
     }
 

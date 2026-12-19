@@ -1,3 +1,4 @@
+import { DiscussionButton } from './Discussion'
 import { downloadStoredFile } from '../lib/downloadStoredFile'
 import { buildSpreadsheetPreview, MAX_PREVIEW_CELLS, type SpreadsheetPreview } from '../lib/spreadsheetPreview'
 import { tr, useLocale, locale } from '../i18n'
@@ -292,6 +293,7 @@ export default function FilePreviewModal({ file, onClose, canEdit, onSaved }: Pr
                     {openingEditor ? <Loader2 size={14} className="animate-spin" /> : <Edit2 size={14} />} {tr('Edit')}
                   </button>
                 )}
+                <DiscussionButton resource="files" recordId={file.id}/>
                 <button onClick={download} className="p-1.5 rounded-md text-ink-muted hover:text-blue-400 hover:bg-navy-700 transition-colors" title={tr('Download')}>
                   <Download size={14} />
                 </button>

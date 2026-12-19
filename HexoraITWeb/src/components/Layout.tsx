@@ -1,10 +1,11 @@
+import NotificationBell from './NotificationBell'
 import ClientContact from './ClientContact'
 import { tr, useLocale } from '../i18n'
 import { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import {
   Star, SlidersHorizontal, LayoutDashboard, Server, KeyRound, BookOpen,
   Network, CreditCard, Settings, ChevronLeft, ChevronRight,
-  Search, Bell, LogOut, ChevronDown, X, Plus, Check, Building2, Menu,
+  Search, LogOut, ChevronDown, X, Plus, Check, Building2, Menu,
   Users, FileSignature, Lightbulb, AlertTriangle, CheckSquare,
   ShieldCheck, Layers, FileCode, Sun, Moon,
   FolderOpen, BookOpenText, FileText, ClipboardCheck, ClipboardList,
@@ -372,7 +373,6 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
-  const [notifOpen, setNotifOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const theme = useSyncExternalStore(subscribeTheme, getTheme)
@@ -389,8 +389,6 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
     updateAvailable,
     closeUpdateDialog
   } = useVersionCheck();
-
-  const expiring = hiddenModules.includes('licenses') ? 0 : licenses.filter(l => l.status === 'expiring' || l.status === 'expired').length
 
   const results = buildSearchResults(
     { assets, inventory, passwords, contacts, licenses, contracts, plans, incidents, knowledgeArticles, tasks, groups, warrantyItems, subnets },
@@ -512,36 +510,8 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
 
           <div className="ml-auto" />
 
-          {/* Bell */}
-          {currentView !== 'home' && <div className="relative">
-            <button onClick={() => setNotifOpen(v => !v)}
-              className="relative w-8 h-8 rounded-lg flex items-center justify-center text-ink-secondary hover:text-ink-primary hover:bg-navy-700 transition-colors">
-              <Bell size={16} />
-              {expiring > 0 && <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-orange-500" />}
-            </button>
-            {notifOpen && (
-              <div className="absolute right-0 top-10 w-72 bg-navy-750 border border-edge-default rounded-xl shadow-2xl z-50 overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-3 border-b border-edge-subtle">
-                  <span className="text-xs font-semibold text-ink-primary">{tr("Notifications")}</span>
-                  <button onClick={() => setNotifOpen(false)}><X size={13} className="text-ink-muted" /></button>
-                </div>
-                {expiring > 0 ? (
-                  <div className="px-4 py-3 hover:bg-navy-700 cursor-pointer border-b border-edge-subtle" onClick={() => { navigate('licenses'); setNotifOpen(false) }}>
-                    <div className="flex items-start gap-2.5">
-                      <div className="w-1.5 h-1.5 rounded-full mt-1.5 bg-orange-500 flex-shrink-0" />
-                      <div>
-                        <p className="text-xs text-ink-primary">{expiring}  {tr("license")}{expiring > 1 ? tr("s") : ''}  {tr("expiring or expired")}</p>
-                        <p className="text-[10px] text-ink-muted mt-0.5 font-mono">{currentOrg?.name ?? ''}  {tr("· click to view")}</p>
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
-                <div className="px-4 py-4 text-center">
-                  <p className="text-[10px] text-ink-muted">{tr("No other notifications")}</p>
-                </div>
-              </div>
-            )}
-          </div>}
+          <NotificationBell key={(user?.id ?? '') + (currentView === 'home' ? 'home' : currentOrg?.id)}
+            home={currentView === 'home'} navigate={navigate} userId={user?.id ?? ''}/>
 
           <div className="order-last flex w-full items-center gap-2 lg:order-none lg:w-auto lg:shrink-0">
             <button type="button" onClick={() => navigate('help')} aria-current={currentView === 'help' ? 'page' : undefined}
@@ -550,7 +520,7 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
             </button>
             {organizationActions && <button type="button" aria-haspopup="menu"
               className="flex min-h-9 flex-1 items-center justify-center gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-2 py-1 text-xs font-medium text-ink-link hover:bg-blue-500/20 lg:flex-none"
-              onClick={event => { setNotifOpen(false); openActions(event, settingsActions) }}>
+              onClick={event => { openActions(event, settingsActions) }}>
               <Building2 size={17} className="shrink-0"/>{tr('Organization settings')}<ChevronDown size={14} className="shrink-0"/>
             </button>}
           </div>
@@ -631,7 +601,6 @@ export default function Layout({ currentView, navigate, onLogout, children }: Pr
         </div>
       )}
 
-      {notifOpen && <div className="fixed inset-0 z-40" onClick={() => setNotifOpen(false)} />}
     </div>
   )
 }

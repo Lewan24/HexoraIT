@@ -1,3 +1,4 @@
+import { MentionField, Discussion } from './Discussion'
 import { SwitchPorts } from './DevicePorts'
 import LabelButton from './LabelButton'
 import AssetStatusBadge from './AssetStatusBadge'
@@ -214,7 +215,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
                 )}
               </div>
               {editNotes ? (
-                <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={4} disabled={savingNotes}
+                <MentionField resource="assets" recordId={asset.id} value={notes} onChange={e => setNotes(e.target.value)} rows={4} disabled={savingNotes}
                   className="w-full px-3 py-2.5 rounded-lg bg-navy-700 border border-edge-default text-ink-secondary text-xs leading-relaxed focus:border-blue-500 focus:outline-none resize-none transition-colors disabled:opacity-60" />
               ) : (
                 <p className="text-xs text-ink-secondary leading-relaxed">
@@ -222,6 +223,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
                 </p>
               )}
             </div>
+            <Discussion resource="assets" recordId={asset.id}/>
           </div>
           {/* Right sidebar */}
           <div className="space-y-4">

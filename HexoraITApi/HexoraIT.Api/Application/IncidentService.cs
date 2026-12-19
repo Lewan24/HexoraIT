@@ -87,6 +87,10 @@ public sealed class IncidentService(AppDbContext db, AppMapper mapper, ICurrentU
         if (item.CreatedByUserId.HasValue) item.ClientEditLocked = true;
         try { await db.SaveChangesAsync(cancellationToken); }
         catch (DbUpdateConcurrencyException) { return new(409); }
+        if (notifications is not null && item.CreatedByUserId.HasValue && item.CreatedByUserId != userContext.UserId &&
+            before != item.Status && item.Status == IncidentStatus.Closed)
+            await notifications.NotifyAsync(item.OrganizationId, "client_incident_closed", "Incydent został zamknięty",
+                $"Zgłoszenie „{item.Title}” zostało zamknięte. Szczegóły znajdziesz w swoich zgłoszeniach.", cancellationToken, item.Id);
         if (notifications is not null && before != item.Status)
             await notifications.NotifyAsync(item.OrganizationId, "incident_status_changed", "Zmiana statusu incydentu",
                 $"„{item.Title}”: {before} → {item.Status}.", cancellationToken, item.Id);

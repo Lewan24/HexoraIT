@@ -1,3 +1,4 @@
+using HexoraITApi.Domain.Entities;
 using System.Text.Json;
 using HexoraITApi.Application;
 using HexoraITApi.Infrastructure;
@@ -7,6 +8,9 @@ namespace HexoraITApi.Api.Administrator;
 
 public static class NotificationPolicyEndpoints
 {
+    private static IQueryable<User> Administrators(AppDbContext db) =>
+        db.Users.Where(u => u.SystemRole == SystemRole.Admin && u.IsActive && !u.IsBlocked && u.EmailConfirmed);
+
     public static void MapNotificationPolicy(this RouteGroupBuilder group)
     {
         group.MapGet("/policy", async (AppDbContext db, CancellationToken ct) =>
@@ -14,6 +18,8 @@ public static class NotificationPolicyEndpoints
             var policy = await NotificationRules.ReadAsync(db, ct);
             return Results.Ok(new
             {
+                Administrators = await Administrators(db).OrderBy(u => u.DisplayName)
+                    .Select(u => new { u.Id, u.DisplayName, u.Email }).ToListAsync(ct),
                 policy.ExpiryWarningDays,
                 policy.ClientReminderDays,
                 Rules = NotificationRules.Global(policy, true),
@@ -29,6 +35,9 @@ public static class NotificationPolicyEndpoints
                 input.Rules.Any(r => !NotificationRules.ValidRule(r.Key, r.Value, true)) ||
                 input.Templates.Any(t => !NotificationRules.ValidTemplate(t.Key, t.Value)))
                 return Results.BadRequest("Invalid notification policy or template.");
+            var ids = input.Rules.Values.SelectMany(NotificationRules.Selected).Distinct().ToArray();
+            if (ids.Length > 0 && await Administrators(db).CountAsync(u => ids.Contains(u.Id), ct) != ids.Length)
+                return Results.BadRequest("Invalid administrator selection.");
             var policy = await db.NotificationPolicies.SingleOrDefaultAsync(x => x.Id == 1, ct);
             if (policy is null) db.NotificationPolicies.Add(policy = new());
             policy.ExpiryWarningDays = input.ExpiryWarningDays;

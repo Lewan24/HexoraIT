@@ -71,10 +71,13 @@ public sealed class SecurityAlerts(IServiceScopeFactory scopes, ILogger<Security
     {
         if (!await db.GlobalEmailSettings.AnyAsync(x => x.Id == 1 && x.Enabled, ct)) return;
         var policy = await NotificationRules.ReadAsync(db, ct);
-        if (NotificationRules.Global(policy, true).GetValueOrDefault(alert.Key) != "admins") return;
+        var rule = NotificationRules.Global(policy, true).GetValueOrDefault(alert.Key);
+        var selected = NotificationRules.Selected(rule);
+        if (rule != "admins" && selected.Length == 0) return;
         var mail = NotificationRules.Render(policy, alert.Key, alert.Subject, alert.Message,
             ip: alert.Ip, account: alert.Account, time: alert.Time);
         var admins = await db.Users.Where(u => u.SystemRole == SystemRole.Admin && u.IsActive && !u.IsBlocked && u.EmailConfirmed)
+            .Where(u => rule == "admins" || selected.Contains(u.Id))
             .Select(u => u.Email).Distinct().ToListAsync(ct);
         foreach (var admin in admins) await sender.SendAsync(admin, mail.Subject, mail.Body, ct, new(EmailKind.Security));
     }

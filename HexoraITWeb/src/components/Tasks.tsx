@@ -1,3 +1,4 @@
+import { MentionField, Discussion, DiscussionButton } from './Discussion'
 import TaskPhotos from './TaskPhotos'
 import { photoIds } from '../lib/photoIds'
 import { contextItem } from './ui/contextItems'
@@ -99,7 +100,7 @@ function ProjectModal({ initial, onClose, onSave, onDelete }: {
           </div>
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Description")}</label>
-            <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} placeholder={tr("Optional")} className={inp() + ' resize-none'} disabled={busy} />
+            <MentionField resource="projects" recordId={initial?.id} value={description} onChange={e => setDescription(e.target.value)} rows={2} placeholder={tr("Optional")} className={inp() + ' resize-none'} disabled={busy} />
           </div>
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-2">{tr("Color")}</label>
@@ -255,7 +256,7 @@ export function TaskModal({ initial, projects, defaultProjectId, assetId, onClos
               </div>
             ) : (
               <>
-                <textarea value={form.description} onChange={e => set('description', e.target.value)} rows={4}
+                <MentionField resource="tasks" recordId={initial?.id} value={form.description} onChange={e => set('description', e.target.value)} rows={4}
                   placeholder={tr("Optional details about this task…\n\n- [ ] Checklist item\n- Bullet point\n**bold** and `code`")}
                   className={inp() + ' resize-none font-mono leading-relaxed'} disabled={busy} />
                 <p className="text-[10px] text-ink-muted mt-1">{tr("Supports **bold**, `code`, # headers, - lists, - [ ] checkboxes")}</p>
@@ -446,6 +447,7 @@ function TaskPreviewModal({
                         <div className="py-10 text-center text-sm italic text-ink-muted">
                              {tr("No description.")} </div>
                     )}
+                    <Discussion resource="tasks" recordId={task.id}/>
                 </div>
 
                 <div className="flex justify-end gap-2 border-t border-edge-subtle bg-navy-900/40 px-6 py-4">
@@ -505,6 +507,7 @@ function ProjectSwitcher({ projects, activeId, onSelect, onNew, onEdit }: {
                   <span className="text-[10px] text-ink-muted flex-shrink-0">{p.taskCount}</span>
                   {activeId === p.id && <Check size={11} className="ml-auto flex-shrink-0" />}
                 </button>
+                <DiscussionButton resource="projects" recordId={p.id}/>
                 <button data-context-action={tr("Edit")} hidden={!canWrite('projects', p.id)} onClick={() => { onEdit(p); setOpen(false) }} className="p-2 text-ink-muted hover:text-ink-primary flex-shrink-0"><Edit2 size={11} /></button>
               </div>
             ))}

@@ -194,6 +194,20 @@ public sealed class NotificationService(AppDbContext db, IEmailSender sender) : 
             "role_membership_changed" => "settings", _ => "tasks"
         };
         var members = db.UserOrganizations.Where(m => m.OrganizationId == organizationId);
+        if (audience == "reporter" && resourceId.HasValue)
+        {
+            var reporter = eventType == "client_task_closed"
+                ? await db.Tasks.Where(t => t.OrganizationId == organizationId && t.Id == resourceId && t.Status == WorkTaskStatus.Done)
+                    .Select(t => t.CreatedByUserId).SingleOrDefaultAsync(token)
+                : await db.Incidents.Where(i => i.OrganizationId == organizationId && i.Id == resourceId && i.Status == IncidentStatus.Closed)
+                    .Select(i => i.CreatedByUserId).SingleOrDefaultAsync(token);
+            if (reporter is null) return false;
+            var email = await members.Where(m => m.UserId == reporter && m.User.SystemRole == SystemRole.Client &&
+                m.User.IsActive && !m.User.IsBlocked && m.User.EmailConfirmed).Select(m => m.User.Email).SingleOrDefaultAsync(token);
+            var notice = NotificationRules.Render(policy, eventType, subject, message, org);
+            return email != null && await sender.SendAsync(email, notice.Subject, notice.Body, token);
+        }
+        if (NotificationRules.Defaults[eventType] == "reporter") return false;
         var staff = await members.Where(m => m.User.SystemRole != SystemRole.Client &&
                 m.User.IsActive && !m.User.IsBlocked && m.User.EmailConfirmed)
             .Where(m => m.CustomRoleId == null || db.RolePermissions

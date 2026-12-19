@@ -1,3 +1,4 @@
+import { MentionField, Discussion } from './Discussion'
 import { contextItem } from './ui/contextItems'
 import ContextCommand, { ContextDelete } from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
@@ -165,7 +166,7 @@ function WarrantyForm({ initial, onSave, onClose }: FormProps) {
           </div>
           <div>
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Notes")}</label>
-            <textarea value={form.notes} onChange={e => set('notes', e.target.value)} rows={3} placeholder={tr("Any notes…")}
+            <MentionField resource="warranty" recordId={initial?.id} value={form.notes} onChange={e => set('notes', e.target.value)} rows={3} placeholder={tr("Any notes…")}
               className={inp() + ' resize-none leading-relaxed'} disabled={submitting} />
           </div>
           <div>
@@ -337,7 +338,8 @@ function WarrantyDetail({ item, onBack, onEdit, onDelete }: {
         </div>
       )}
 
-      {item.notes && (
+      <Discussion resource="warranty" recordId={item.id}/>
+          {item.notes && (
         <div className="bg-navy-800 border border-edge-subtle rounded-xl p-4 sm:p-5 mb-4">
           <h3 className="text-xs font-semibold text-ink-primary mb-2">{tr("Notes")}</h3>
           <p className="text-xs text-ink-secondary leading-relaxed">{item.notes}</p>

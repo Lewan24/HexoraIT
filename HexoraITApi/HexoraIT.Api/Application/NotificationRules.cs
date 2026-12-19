@@ -18,6 +18,7 @@ public static class NotificationRules
 
     internal static readonly Dictionary<string, string> Defaults = new()
     {
+        ["client_task_closed"] = "reporter", ["client_incident_closed"] = "reporter",
         ["client_task_created"] = "caretakers", ["client_task_updated"] = "off",
         [TaskReminder] = "caretakers", [IncidentReminder] = "caretakers",
         ["task_created"] = "off", ["task_status_changed"] = "off", ["task_due"] = "off",
@@ -34,9 +35,17 @@ public static class NotificationRules
 
     internal static bool ValidRule(string key, string? value, bool global) =>
         Defaults.ContainsKey(key) && (Security(key)
-            ? global && value is "off" or "admins"
+            ? global && (value is "off" or "admins" || Selected(value).Length > 0)
+            : Defaults[key] == "reporter" ? value is "off" or "reporter"
             : value is "off" or "owners" or "managers" ||
               key != "role_membership_changed" && value is "team" or "caretakers");
+
+    internal static Guid[] Selected(string? rule)
+    {
+        if (rule?.StartsWith("selected:", StringComparison.Ordinal) != true) return [];
+        var ids = rule[9..].Split(',');
+        return ids.All(id => Guid.TryParseExact(id, "D", out _)) ? ids.Select(Guid.Parse).Distinct().ToArray() : [];
+    }
 
     internal static async Task<NotificationPolicy> ReadAsync(AppDbContext db, CancellationToken ct) =>
         await db.NotificationPolicies.AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct) ?? new();

@@ -1,3 +1,4 @@
+import { MentionField, Discussion } from './Discussion'
 import { localTime } from '../lib/localTime'
 import TaskPhotos from './TaskPhotos'
 import { useEffect, useRef, useState } from 'react'
@@ -35,6 +36,7 @@ export default function ClientReports({ navigate }: Navigation) {
 
 function ClientPortal({ url, name, navigate }: Navigation & { url: string; name: string }) {
   const { canRead } = useApp()
+  const [expanded, setExpanded] = useState<string[]>([])
   const [kind, setKind] = useState<Kind>('tasks')
   const incident = kind === 'incidents'
   const dialog = useRef<HTMLDialogElement>(null)
@@ -150,7 +152,7 @@ function ClientPortal({ url, name, navigate }: Navigation & { url: string; name:
         {!failed && !visible.length && <div className="rounded-2xl border border-dashed border-edge-default px-5 py-12 text-center text-sm text-ink-secondary">
           {!data ? tr('Loading…') : tr('No records found.')}
         </div>}
-        {visible.map(r => <details key={r.id} className="group rounded-xl border border-edge-default bg-navy-800 open:border-blue-500/50">
+        {visible.map(r => <details key={r.id} onToggle={e => { const opened = e.currentTarget.open; setExpanded(ids => opened ? [...ids,r.id] : ids.filter(id => id !== r.id)) }} className="group rounded-xl border border-edge-default bg-navy-800 open:border-blue-500/50">
           <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 p-4">
             <span className="min-w-0 flex-1 basis-44 wrap-anywhere">
               <strong className="block text-sm">{r.title}</strong>
@@ -167,6 +169,7 @@ function ClientPortal({ url, name, navigate }: Navigation & { url: string; name:
               {!!r.affectedSystems.length && <p>{tr('Affected Systems')} · {r.affectedSystems.join(', ')}</p>}
             </div>}
             <TaskPhotos resource={kind} taskId={r.id} ids={r.photoIds}/>
+            {expanded.includes(r.id) && <Discussion resource={kind} recordId={r.id}/>}
             {r.canEdit ? <button className={secondary} onClick={() => open(kind, r)}><Pencil size={14}/>{tr('Edit report')}</button> :
               <p className="flex items-center gap-2 text-xs text-ink-muted"><LockKeyhole size={14}/>{tr('Your support team has taken over this report. Editing is locked.')}</p>}
           </div>
@@ -179,7 +182,7 @@ function ClientPortal({ url, name, navigate }: Navigation & { url: string; name:
           <div className="flex items-center justify-between gap-3"><h2 id="report-title" className="text-lg font-semibold">{tr(editing ? 'Edit report' : incident ? 'Report an incident' : 'Report a task')}</h2>
             <button type="button" className={secondary} aria-label={tr('Close')} onClick={() => dialog.current?.close()}><X size={15}/></button></div>
           <label className="block">{tr('Title')}<input required maxLength={200} className={field} value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })}/></label>
-          <label className="block">{tr('Description')}<textarea required maxLength={100000} rows={6} className={field} value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label>
+          <label className="block">{tr('Description')}<MentionField resource={kind} recordId={editing} required maxLength={100000} rows={6} className={field} value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label>
           <TaskPhotos resource={kind} taskId={editing} ids={current?.photoIds} changes={photoChanges}
             disabled={preparing || busy || locked} onBusy={setPreparing} onChange={setPhotos}/>
           {incident ? <>
