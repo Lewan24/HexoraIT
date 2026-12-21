@@ -1,3 +1,5 @@
+import { useAuth } from '../context/useAuth'
+import { CommentCount } from './Discussion'
 import { LayoutGrid, List, ClipboardCheck } from 'lucide-react'
 import LabelButton from './LabelButton'
 import AssetStatusBadge from './AssetStatusBadge'
@@ -84,7 +86,16 @@ interface Props { navigate: (v: View, id?: string) => void }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
-export default function AssetInventory({ navigate }: Props) {
+const pageSizes = [8, 16, 24, 48, 96]
+
+export default function AssetInventory(props: Props) {
+  const { currentOrg } = useApp()
+  const { user } = useAuth()
+  const storageKey = 'hexorait:assets:' + user?.id + ':' + currentOrg?.id
+  return <AssetList key={storageKey} storageKey={storageKey} {...props} />
+}
+
+function AssetList({ navigate, storageKey }: Props & { storageKey: string }) {
   useLocale()
   const { currentOrg, assets, inventory = [], isLoading, addAsset, updateAsset, deleteAsset, toggleStarAsset, canWrite } = useApp()
 
@@ -98,12 +109,19 @@ export default function AssetInventory({ navigate }: Props) {
   const [sortKey, setSortKey] = useState<SortKey | 'manual'>('manual')
   const [sortDir, setSortDir] = useState<SortDir>('asc')
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [page, setPage] = useState(1)
+  const [[page, pageSize], paginate] = useState<[number, number]>(() => {
+    try {
+      const [savedPage, size] = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+      if (Number.isSafeInteger(savedPage) && savedPage > 0 && pageSizes.includes(size)) return [savedPage, size]
+    } catch { /* Storage may be disabled or invalid. */ }
+    return [1, 24]
+  })
+  const setPage = (next: number) => paginate([next, pageSize])
   const { createOpen, openCreate, closeCreate } = useWorkspaceCreate()
   const [editAsset, setEditAsset] = useState<Asset | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Asset | null>(null)
   const [bulkDeleting, setBulkDeleting] = useState(false)
-  const PER_PAGE = 8
+
 
   const numbers = new Map(inventory.flatMap(e => e.assetIds.map(id => [id, e.number] as const)))
   const filtered = assets
@@ -121,9 +139,14 @@ export default function AssetInventory({ navigate }: Props) {
       return sortDir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av)
     })
 
-  const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE))
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize))
   const safePage = Math.min(page, pages)
-  const paged = filtered.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE)
+  useEffect(() => {
+    if (isLoading || !assets.length) return
+    try { localStorage.setItem(storageKey, JSON.stringify([safePage, pageSize])) }
+    catch { /* Keep pagination available without storage. */ }
+  }, [storageKey, safePage, pageSize, isLoading, assets.length])
+  const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
 
   const sort = (key: SortKey) => {
     if (key === sortKey) {
@@ -282,7 +305,7 @@ export default function AssetInventory({ navigate }: Props) {
               {canWrite('assets', asset.id) && <input type="checkbox" className="float-left mr-2 mt-1" aria-label={asset.name} checked={selected.has(asset.id)} data-context-toggle-native="" onChange={() => toggleSelect(asset.id)} />}
               <div className="flex flex-wrap items-center gap-2 mb-2">
                 <span className="rounded-lg bg-blue-500/10 p-2 text-ink-link"><AssetIcon type={asset.type} size={20}/></span>
-                <button data-context-action={tr("View")} onClick={() => navigate('asset-detail', asset.id)} className="min-w-0 flex-1 text-left text-ink-link font-semibold text-sm hover:underline"><RecordIndex index={asset.sortIndex} />{asset.name}</button>
+                <button data-context-action={tr("View")} onClick={() => navigate('asset-detail', asset.id)} className="min-w-0 flex-1 text-left text-ink-link font-semibold text-sm hover:underline"><CommentCount resource="assets" recordId={asset.id} /><RecordIndex index={asset.sortIndex} />{asset.name}</button>
                 {numbers.has(asset.id) && <span className="block text-xs text-ink-muted wrap-anywhere">{numbers.get(asset.id)}</span>}
                 <AssetStatusBadge status={asset.status} />
               </div>
@@ -302,17 +325,6 @@ export default function AssetInventory({ navigate }: Props) {
           </div>
         ))}
         </div>
-        {pages > 1 && (
-          <div className="flex items-center justify-between pt-2">
-            <span className="text-[11px] font-mono text-ink-muted">
-              {(safePage - 1) * PER_PAGE + 1}–{Math.min(safePage * PER_PAGE, filtered.length)}  {tr("of")} {filtered.length}
-            </span>
-            <div className="flex gap-1">
-              <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={safePage === 1} className="p-1.5 rounded-md text-ink-muted hover:text-ink-primary disabled:opacity-30"><ChevronLeft size={14} /></button>
-              <button onClick={() => setPage(p => Math.min(pages, p + 1))} disabled={safePage >= pages} className="p-1.5 rounded-md text-ink-muted hover:text-ink-primary disabled:opacity-30"><ChevronRight size={14} /></button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Desktop table */}
@@ -358,7 +370,7 @@ export default function AssetInventory({ navigate }: Props) {
                       onChange={() => toggleSelect(asset.id)} />
                   </td>
                   <td className="px-3 py-3">
-                    <button data-context-action={tr("View")} onClick={() => navigate('asset-detail', asset.id)} className="font-mono text-ink-link hover:text-blue-300 font-medium transition-colors"><RecordIndex index={asset.sortIndex} />{asset.name}</button>
+                    <button data-context-action={tr("View")} onClick={() => navigate('asset-detail', asset.id)} className="font-mono text-ink-link hover:text-blue-300 font-medium transition-colors"><CommentCount resource="assets" recordId={asset.id} /><RecordIndex index={asset.sortIndex} />{asset.name}</button>
                 {numbers.has(asset.id) && <span className="block text-xs text-ink-muted wrap-anywhere">{numbers.get(asset.id)}</span>}
                     <p className="text-ink-muted font-mono mt-0.5 text-[10px]">{asset.ip}</p>
                   </td>
@@ -389,19 +401,25 @@ export default function AssetInventory({ navigate }: Props) {
           </table>
         </div>
 
-        {/* Pagination */}
-        <div className="flex items-center justify-between px-4 py-3 border-t border-edge-subtle">
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 py-3">
+          <label className="inline-flex items-center gap-2 text-xs text-ink-secondary">
+            {tr('Per page')}
+            <select className="rounded-lg border border-edge-default bg-navy-800 px-2 py-1.5 text-ink-primary"
+              value={pageSize} onChange={event => paginate([1, Number(event.target.value)])}>
+              {pageSizes.map(size => <option key={size}>{size}</option>)}
+            </select>
+          </label>
           <span className="text-[11px] font-mono text-ink-muted">
-            {filtered.length === 0 ? tr("No results") : tr("{{value1}}–{{value2}} of {{value3}}", { value1: (safePage - 1) * PER_PAGE + 1, value2: Math.min(safePage * PER_PAGE, filtered.length), value3: filtered.length })}
+            {filtered.length === 0 ? tr("No results") : tr("{{value1}}–{{value2}} of {{value3}}", { value1: (safePage - 1) * pageSize + 1, value2: Math.min(safePage * pageSize, filtered.length), value3: filtered.length })}
           </span>
           <div className="flex items-center gap-1">
-            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={safePage === 1} className="p-1.5 rounded-md text-ink-muted hover:text-ink-primary hover:bg-navy-700 disabled:opacity-30 transition-colors"><ChevronLeft size={14} /></button>
-            {Array.from({ length: Math.min(pages, 5) }, (_, i) => i + 1).map(p => (
-              <button key={p} onClick={() => setPage(p)} className={`w-7 h-7 rounded-md text-[11px] font-mono transition-colors ${p === safePage ? 'bg-blue-500 text-white' : 'text-ink-muted hover:text-ink-primary hover:bg-navy-700'}`}>{p}</button>
+            <button onClick={() => setPage(safePage - 1)} aria-label={tr('Previous page')} disabled={safePage === 1} className="p-1.5 rounded-md text-ink-muted hover:text-ink-primary hover:bg-navy-700 disabled:opacity-30 transition-colors"><ChevronLeft size={14} /></button>
+            {Array.from({ length: Math.min(pages, 5) }, (_, i) => i + Math.max(1, Math.min(safePage - 2, pages - 4))).map(p => (
+              <button key={p} aria-current={p === safePage ? 'page' : undefined} onClick={() => setPage(p)} className={`w-7 h-7 rounded-md text-[11px] font-mono transition-colors ${p === safePage ? 'bg-blue-500 text-white' : 'text-ink-muted hover:text-ink-primary hover:bg-navy-700'}`}>{p}</button>
             ))}
-            <button onClick={() => setPage(p => Math.min(pages, p + 1))} disabled={safePage >= pages} className="p-1.5 rounded-md text-ink-muted hover:text-ink-primary hover:bg-navy-700 disabled:opacity-30 transition-colors"><ChevronRight size={14} /></button>
+            <button onClick={() => setPage(safePage + 1)} aria-label={tr('Next page')} disabled={safePage >= pages} className="p-1.5 rounded-md text-ink-muted hover:text-ink-primary hover:bg-navy-700 disabled:opacity-30 transition-colors"><ChevronRight size={14} /></button>
           </div>
-        </div>
       </div>
 
         </section>

@@ -26,7 +26,7 @@ public sealed class PlanService(AppDbContext db, AppMapper mapper, ICurrentUserC
         var query = db.Plans.AsQueryable();
         if (organizationId is { } id) query = query.Where(item => item.OrganizationId == id);
         var totalCount = await query.CountAsync(cancellationToken);
-        var page = query.OrderBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id)
+        var page = query.OrderBy(item => item.TargetDate).ThenBy(item => item.SortIndex ?? int.MaxValue).ThenBy(item => item.Id)
             .Skip(window.Offset).Take(window.PageSize);
         var items = await mapper.Project(page).ToListAsync(cancellationToken);
         await AssetLinks.FilterAsync(db, items.Select(p => p.AssetIds), cancellationToken);

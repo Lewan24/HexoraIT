@@ -16,7 +16,8 @@ public record PlanDto(
     decimal EstimatedCost,
     DateTime CreatedAt,
     int? SortIndex = null,
-    List<Guid>? SubnetIds = null);
+    List<Guid>? SubnetIds = null,
+    decimal? EstimatedHours = null);
 
 public record CreatePlanDto(
     [Required, StringLength(200)] string Title,
@@ -27,7 +28,8 @@ public record CreatePlanDto(
     [Required, StringCollection(100, 100)] List<string> Tags,
     [Required, CollectionCount(1000)] List<Guid> AssetIds,
     [Range(typeof(decimal), "-9999999999999999.99", "9999999999999999.99", ParseLimitsInInvariantCulture = true)] decimal EstimatedCost,
-    [CollectionCount(1000)] List<Guid>? SubnetIds = null
+    [CollectionCount(1000)] List<Guid>? SubnetIds = null,
+    [Range(typeof(decimal), "0", "1000000", ParseLimitsInInvariantCulture = true)] decimal? EstimatedHours = null
 );
 
 public record UpdatePlanDto(
@@ -39,5 +41,6 @@ public record UpdatePlanDto(
     [Required, StringCollection(100, 100)] List<string> Tags,
     [Required, CollectionCount(1000)] List<Guid> AssetIds,
     [Range(typeof(decimal), "-9999999999999999.99", "9999999999999999.99", ParseLimitsInInvariantCulture = true)] decimal EstimatedCost,
-    [CollectionCount(1000)] List<Guid>? SubnetIds = null
+    [CollectionCount(1000)] List<Guid>? SubnetIds = null,
+    [Range(typeof(decimal), "0", "1000000", ParseLimitsInInvariantCulture = true)] decimal? EstimatedHours = null
 );

@@ -1,4 +1,4 @@
-import { MentionField, Discussion } from './Discussion'
+import { CommentCount, MentionField, Discussion } from './Discussion'
 import { localTime } from '../lib/localTime'
 import TaskPhotos from './TaskPhotos'
 import { photoIds } from '../lib/photoIds'
@@ -437,7 +437,7 @@ export default function IncidentLog() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-start justify-between gap-2">
-                      <p className="text-sm font-semibold text-ink-primary wrap-anywhere"><RecordIndex index={incident.sortIndex} />{incident.title}</p>
+                      <p className="text-sm font-semibold text-ink-primary wrap-anywhere"><CommentCount resource="incidents" recordId={incident.id} /><RecordIndex index={incident.sortIndex} />{incident.title}</p>
                       {incident.createdByName && <span className="text-xs text-ink-muted">{tr('Reported by')} · {incident.createdByName} </span>}
                       {!!incident.photoIds?.length && <span className="text-xs text-ink-link">{tr('Photos')} · {incident.photoIds.length}</span>}
                       <div className="flex flex-wrap items-center gap-1.5">

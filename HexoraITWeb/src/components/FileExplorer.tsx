@@ -1,3 +1,4 @@
+import { CommentCount } from './Discussion'
 import { FileAssetsDialog } from './FileAssetLinks'
 import { downloadStoredFile } from '../lib/downloadStoredFile'
 import { contextItem } from './ui/contextItems'
@@ -419,7 +420,7 @@ function FileExplorerContent({ networkProjects }: { networkProjects: boolean }) 
 
                   <div onClick={previewable ? () => openPreview(file) : undefined} className={`flex w-full flex-col items-center justify-center gap-2 ${previewable ? 'cursor-pointer' : ''}`}>
                     {networkProjects ? <FileCode size={18} className="text-blue-400" aria-hidden="true" /> : iconFor(file)}
-                    <p className="text-xs text-ink-primary truncate w-full text-center px-1"><RecordIndex index={file.sortIndex} />{file.name}</p>
+                    <p className="text-xs text-ink-primary truncate w-full text-center px-1"><CommentCount resource="files" recordId={file.id} /><RecordIndex index={file.sortIndex} />{file.name}</p>
                     <p className="text-xs tabular-nums text-ink-muted">{formatFileSize(file.size)}</p>
                   </div>
                 </div>

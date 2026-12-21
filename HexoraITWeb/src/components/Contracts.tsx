@@ -1,4 +1,4 @@
-import { MentionField, Discussion } from './Discussion'
+import { CommentCount, MentionField, Discussion } from './Discussion'
 import { dashboardDay, localDashboardDay } from '../lib/dashboardDates'
 import { nextServiceDate } from '../lib/serviceSchedule'
 import { billingLabel } from '../lib/serviceBillingLabel'
@@ -532,7 +532,7 @@ export default function Contracts() {
                         <div className="flex items-start gap-2">
                           {c.starred && <Star size={10} className="text-yellow-400 fill-yellow-400 mt-0.5 flex-shrink-0" />}
                           <div className="min-w-0">
-                            <p className="text-ink-primary font-medium truncate max-w-[160px]"><RecordIndex index={c.sortIndex} />{c.name}</p>
+                            <p className="text-ink-primary font-medium truncate max-w-[160px]"><CommentCount resource="contracts" recordId={c.id} /><RecordIndex index={c.sortIndex} />{c.name}</p>
                             <span className={`text-[9px] font-mono px-1 py-0.5 rounded border font-semibold ${CAT_COLORS[c.category]}`}>{tr(c.service?.kind ?? c.category)}</span>
                           </div>
                         </div>

@@ -1,4 +1,4 @@
-import { Discussion } from './Discussion'
+import { CommentCount, Discussion } from './Discussion'
 import { useState, type FormEvent } from 'react'
 import { BookOpenText, History, Plus, Search, X } from 'lucide-react'
 import { inventoryApi } from '../api/resources'
@@ -206,7 +206,7 @@ export default function InventoryLedger() {
         </div>
         <ul className="divide-y divide-edge-default">{rows.slice((current - 1) * 20, current * 20).map(e => <li key={e.id}>
           <button className="grid w-full grid-cols-2 items-center gap-3 p-4 text-left text-sm text-ink-primary tabular-nums hover:bg-navy-700 lg:grid-cols-[1fr_2fr_1fr_1fr_0.6fr_1fr]" onClick={() => openRecord(e.id)}>
-            <span className="font-mono text-ink-link wrap-anywhere"><RecordIndex index={e.sortIndex} />{e.number}</span>
+            <span className="font-mono text-ink-link wrap-anywhere"><CommentCount resource="inventory" recordId={e.id} /><RecordIndex index={e.sortIndex} />{e.number}</span>
             <span className="min-w-0 font-medium wrap-anywhere">{e.name}<span className="block truncate text-xs text-ink-muted">{e.assetIds.map(id => names.get(id)).filter(Boolean).join(', ')}</span></span>
             {[['Received on', date(e.receivedOn)], ['Unit value', money(e.unitValue)], ['Quantity', String(e.quantity)], ['Total value', money(total(e))]].map(([k, v]) =>
               <span className="min-w-0 wrap-anywhere" key={k}><span className="block text-xs text-ink-muted lg:hidden">{tr(k!)}</span>{v}</span>)}

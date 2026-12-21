@@ -1,4 +1,4 @@
-import { MentionField, Discussion, DiscussionButton } from './Discussion'
+import { CommentCount, MentionField, Discussion, DiscussionButton } from './Discussion'
 import TaskPhotos from './TaskPhotos'
 import { photoIds } from '../lib/photoIds'
 import { contextItem } from './ui/contextItems'
@@ -331,7 +331,7 @@ function TaskCard({ task, onEdit, onDelete, onStatus, onPreview, dragBindings, d
   return <article {...contextItem("tasks", task.id, task.title)} data-task-id={task.id} aria-busy={pending} className={`group rounded-xl border bg-navy-800 p-3 shadow-sm transition-colors ${dragging ? 'border-blue-500 opacity-40' : overdue ? 'border-red-500/25' : 'border-edge-subtle hover:border-edge-strong'}`}>
     <div className="flex items-start gap-2">
       {writable && <button {...dragBindings(task.id)} disabled={pending} type="button" aria-label={tr('Drag task {{name}}', { name: task.title })} title={tr('Drag to change status')} style={{ touchAction: 'none', cursor: pending ? 'not-allowed' : 'grab' }} className="-ml-1 cursor-grab rounded-md p-1 text-ink-muted hover:bg-navy-700 active:cursor-grabbing disabled:opacity-30"><GripVertical size={16} /></button>}
-      <button data-context-action={tr("Open details")} onClick={onPreview} className="min-w-0 flex-1 break-words text-left text-xs font-semibold leading-relaxed text-ink-primary hover:text-blue-400"><RecordIndex index={task.sortIndex} />{task.title}</button>
+      <button data-context-action={tr("Open details")} onClick={onPreview} className="min-w-0 flex-1 break-words text-left text-xs font-semibold leading-relaxed text-ink-primary hover:text-blue-400"><CommentCount resource="tasks" recordId={task.id} /><RecordIndex index={task.sortIndex} />{task.title}</button>
       {writable && <button data-context-action={tr("Edit")} onClick={onEdit} disabled={pending} aria-label={tr('Edit task {{name}}', { name: task.title })} className="rounded-md p-1 text-ink-muted hover:bg-navy-700 hover:text-ink-primary disabled:opacity-30"><Edit2 size={12} /></button>}
     </div>
     {writable && !pending && <ContextDelete name={task.title} run={onDelete} />}
@@ -503,7 +503,7 @@ function ProjectSwitcher({ projects, activeId, onSelect, onNew, onEdit }: {
               <div key={p.id} {...contextItem("projects", p.id, p.name)} className={`flex items-center hover:bg-navy-700 transition-colors ${activeId === p.id ? 'text-blue-400' : 'text-ink-secondary'}`}>
                 <button data-context-action={tr('Select project')} onClick={() => { onSelect(p.id); setOpen(false) }} className="flex-1 flex items-center gap-2.5 px-3 py-2.5 text-left text-xs min-w-0">
                   <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: p.color }} />
-                  <span className="truncate"><RecordIndex index={p.sortIndex} />{p.name}</span>
+                  <span className="truncate"><CommentCount resource="projects" recordId={p.id} /><RecordIndex index={p.sortIndex} />{p.name}</span>
                   <span className="text-[10px] text-ink-muted flex-shrink-0">{p.taskCount}</span>
                   {activeId === p.id && <Check size={11} className="ml-auto flex-shrink-0" />}
                 </button>

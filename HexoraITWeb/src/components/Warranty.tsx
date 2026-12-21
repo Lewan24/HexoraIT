@@ -1,4 +1,4 @@
-import { MentionField, Discussion } from './Discussion'
+import { CommentCount, MentionField, Discussion } from './Discussion'
 import { contextItem } from './ui/contextItems'
 import ContextCommand, { ContextDelete } from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
@@ -464,7 +464,7 @@ export default function Warranty() {
               <div key={w.id} {...contextItem('warranty', w.id, w.name, { open: tr('Open details') })} onClick={() => selectItem(w.id)}
                 className={`w-full px-4 py-3 text-left transition-all hover:bg-navy-800/80 cursor-pointer ${effectiveSelectedId === w.id ? 'bg-navy-800 @min-[44rem]/split:border-r-2 @min-[44rem]/split:border-blue-500' : ''}`}>
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-sm font-medium text-ink-primary truncate"><RecordIndex index={w.sortIndex} />{w.name}</span>
+                  <span className="text-sm font-medium text-ink-primary truncate"><CommentCount resource="warranty" recordId={w.id} /><RecordIndex index={w.sortIndex} />{w.name}</span>
                   <button data-context-action={tr(w.starred ? "Unstar" : "Star")} disabled={!canWrite("warranty", w.id)} onClick={e => { e.stopPropagation(); toggleStarWarranty(w.id) }}
                     className={`flex-shrink-0 transition-colors ${w.starred ? 'text-yellow-400' : 'text-ink-muted hover:text-yellow-400'}`}>
                     <Star size={10} fill={w.starred ? 'currentColor' : 'none'} />

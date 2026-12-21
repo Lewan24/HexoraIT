@@ -1,4 +1,4 @@
-import { Discussion } from './Discussion'
+import { CommentCount, Discussion } from './Discussion'
 import { ReviewEditor, ReviewLabel, ReviewPanel } from './ArticleReview'
 import { articleSettings, reviewStatus } from '../lib/articleReviews'
 import { localDashboardDay } from '../lib/dashboardDates'
@@ -294,7 +294,7 @@ export default function KnowledgeBase() {
             {article.starred && <Star size={13} aria-label={tr('Starred')} className="shrink-0 fill-yellow-400 text-yellow-400" />}
             <button type="button" onClick={() => open(article.id)} aria-haspopup="dialog" data-context-action={tr('Open details')}
               className="line-clamp-2 min-w-0 break-words text-left after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:outline-offset-[-2px] focus-visible:after:outline-blue-400">
-              <RecordIndex index={article.sortIndex} />{article.title}
+              <CommentCount resource="knowledge" recordId={article.id} /><RecordIndex index={article.sortIndex} />{article.title}
             </button>
           </h2>
           {article.category && <p className="mb-3 inline-block max-w-full truncate rounded-md border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 text-xs text-ink-secondary">{article.category}</p>}

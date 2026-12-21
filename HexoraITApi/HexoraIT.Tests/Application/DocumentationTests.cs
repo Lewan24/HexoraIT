@@ -306,12 +306,38 @@ public sealed class DocumentationTests : IDisposable
     public void Dispose() => fixture.Dispose();
 
     [Fact]
+    public async Task PasswordListKeepsMultipageNotesAndFollowingAccountsInOneTable()
+    {
+        var note = string.Join("\r\n", Enumerable.Repeat("Sprawdź stan kopii zapasowej.", 150)) + "\nEND_NOTE";
+        var snapshot = new DocumentationSnapshot("Demo", "", "Administrator", DateTime.UtcNow,
+            new([new("passwords")], IncludeNotes: true),
+            [new("passwords", [
+                new(Guid.NewGuid(), "FirstAccount", [new("Username", "demo")], [new("Notes", note)]),
+                new(Guid.NewGuid(), "NextAccount", [new("Username", "example")], [])
+            ])]);
+        var renderer = new DocumentationPdfRenderer();
+        var table = renderer.BuildDocument(snapshot).Sections[2].Elements
+            .OfType<MigraDoc.DocumentObjectModel.Tables.Table>().Single();
+        table.Rows.Count.Should().BeGreaterThan(3);
+        table.Rows[0].HeadingFormat.Should().BeTrue();
+        var contents = MigraDoc.DocumentObjectModel.IO.DdlWriter.WriteToString(table);
+        contents.Should().Match("*FirstAccount*END_NOTE*NextAccount*");
+        using var input = new MemoryStream(await renderer.RenderAsync(snapshot));
+        using var parsed = PdfReader.Open(input, PdfDocumentOpenMode.Import);
+        parsed.PageCount.Should().BeGreaterThan(4);
+    }
+
+    [Fact]
     public async Task ListsRenderLongValuesAndMultipageArticlesWithoutLosingData()
     {
         var accounts = Enumerable.Range(1, 5).Select(i => new DocumentationRecord(Guid.NewGuid(), $"Panel administracyjny {i}",
             [new("Username", $"administrator{i}@example.test"), new("Category", "Infrastruktura"),
              new("Password", $"Example-Only-{i}-#2026"), new("Updated", "2026-11-06")],
             [new("Notes", "Dostęp do panelu zarządzania usługą.")], i)).ToList();
+        accounts[0].Texts.Clear();
+        accounts[1].Texts[0] = new("Notes", "Pierwsza linia.\nDruga linia.");
+        accounts[2].Texts[0] = new("Notes", "Konto do zarządzania urządzeniami w oddziale. " +
+            "Przed zmianą ustawień sprawdź stan kopii zapasowej oraz uzgodnij termin z administratorem.");
         var article = new DocumentationRecord(Guid.NewGuid(), "Procedura utrzymania infrastruktury",
             [new("Category", "Procedury operacyjne"), new("Description", new string('x', 1800))],
             [new("Content", "## Kontrola usług\n**Sprawdź dostępność systemów.**\n- Zweryfikuj kopie zapasowe.\n" +

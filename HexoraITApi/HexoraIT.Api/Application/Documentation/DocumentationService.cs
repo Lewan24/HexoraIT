@@ -338,6 +338,7 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                     if (planNetworks is not null)
                         foreach (var id in x.SubnetIds)
                             if (planNetworks.TryGetValue(id, out var network)) record.Fields.Add(F("Linked network", $"{network.Name} ({network.Cidr})"));
+                    if (x.EstimatedHours is { } hours) record.Fields.Add(F("Estimated hours", hours));
                     if (options.IncludeFinancials) record.Fields.Add(F("Estimated cost", x.EstimatedCost));
                     records.Add(record);
                 }

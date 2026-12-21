@@ -2788,6 +2788,9 @@ namespace HexoraITApi.Migrations
                     b.Property<decimal>("EstimatedCost")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<decimal?>("EstimatedHours")
+                        .HasColumnType("numeric");
+
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid");
 

@@ -143,6 +143,7 @@ public class Plan : BaseEntity, IAssetLinks
     public List<string> Tags { get; set; } = [];
     public List<Guid> AssetIds { get; set; } = [];
     public List<Guid> SubnetIds { get; set; } = [];
+    public decimal? EstimatedHours { get; set; }
     public decimal EstimatedCost { get; set; }
     public DateTime CreatedAt { get; set; }
 }

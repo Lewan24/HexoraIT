@@ -160,26 +160,60 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
             _ => [("Name", 5.2), ("Details", 11.4)]
         };
         Table? table = null;
+        var alternate = false;
         foreach (var record in source.Records)
         {
-            if (!FitsRow(record))
+            if (source.Key != "passwords" && !FitsRow(record))
             {
                 table = null;
+                alternate = false;
                 AddExpandedRecord(section, record, pl);
                 continue;
             }
             table ??= DataTable(section, columns, pl);
-            var row = table.AddRow();
-            for (var i = 0; i < columns.Length; i++)
-            {
-                var cell = row[i];
-                cell.Shading.Color = row.Index % 2 == 0 ? CardBackground : Colors.White;
-                cell.Borders.Bottom.Width = Unit.FromPoint(.5);
-                cell.Borders.Bottom.Color = CardBorder;
-            }
+            var firstRow = table.Rows.Count;
+            var background = alternate ? CardBackground : Colors.White;
+            alternate = !alternate;
+            var offsets = new int[columns.Length];
+            var used = new int[columns.Length];
             void Line(int index, string value, string? label = null, bool bold = false)
             {
-                var p = row[index].AddParagraph();
+                value = Clean(value);
+                if (source.Key != "passwords")
+                {
+                    Write(index, value, label, bold);
+                    return;
+                }
+
+                // MigraDoc paginates between rows only. Bound each column independently so
+                // a long note never pushes the login or password out of the account's first row.
+                foreach (var part in AccountParts(value))
+                {
+                    var cost = part.Length + 24 * (1 + part.Count(c => c == '\n'));
+                    if (used[index] > 0 && used[index] + cost > 480)
+                    {
+                        offsets[index]++;
+                        used[index] = 0;
+                    }
+                    Write(index, part, label, bold);
+                    used[index] += cost;
+                    label = null;
+                }
+            }
+            void Write(int index, string value, string? label, bool bold)
+            {
+                var target = firstRow + offsets[index];
+                if (target == table.Rows.Count)
+                {
+                    var row = table.AddRow();
+                    for (var i = 0; i < columns.Length; i++)
+                    {
+                        row[i].Shading.Color = background;
+                        row[i].Borders.Bottom.Width = Unit.FromPoint(.5);
+                        row[i].Borders.Bottom.Color = CardBorder;
+                    }
+                }
+                var p = table.Rows[target][index].AddParagraph();
                 p.Format.Font.Size = 9;
                 p.Format.SpaceAfter = Unit.FromPoint(2);
                 p.Format.Font.Bold = bold;
@@ -189,7 +223,7 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
                     prefix.Font.Color = Color.FromRgb(80, 99, 126);
                     prefix.Font.Size = 8;
                 }
-                AddWrappedText(p, Clean(value), table.Columns[index].Width.Point - 13, bold, 9);
+                AddWrappedText(p, value, table.Columns[index].Width.Point - 13, bold, 9);
             }
             Line(0, record.Title, bold: true);
             foreach (var f in record.Fields)
@@ -217,6 +251,29 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
             foreach (var text in record.Texts)
                 Line(secrets ? 1 : columns.Length - 1, text.Content, text.Label);
         }
+    }
+
+    // Reserve room for the login and update date above the note. Treat an explicit
+    // newline like a full line of text in the narrow table columns.
+    private static IEnumerable<string> AccountParts(string value)
+    {
+        value = value.ReplaceLineEndings("\n");
+        var start = 0;
+        var cost = 0;
+        var space = -1;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (char.IsWhiteSpace(value[i])) space = i;
+            cost += value[i] == '\n' ? 24 : 1;
+            if (cost < 320 || i == value.Length - 1) continue;
+            var end = space > start + (i - start) / 2 ? space + 1 : i + 1;
+            if (char.IsHighSurrogate(value[end - 1])) end--;
+            yield return value[start..end];
+            start = end;
+            i = end - 1;
+            cost = 0;
+        }
+        yield return value[start..];
     }
 
     private static Table DataTable(Section section, (string Label, double Weight)[] columns, bool pl)

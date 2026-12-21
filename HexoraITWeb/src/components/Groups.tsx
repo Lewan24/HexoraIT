@@ -1,4 +1,4 @@
-import { MentionField, Discussion } from './Discussion'
+import { CommentCount, MentionField, Discussion } from './Discussion'
 import { contextItem } from './ui/contextItems'
 import ContextCommand, { ContextDelete } from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
@@ -447,7 +447,7 @@ export default function Groups() {
                 <ContextCommand label={tr("Edit")} run={() => setEditGroup(g)} />
                 <ContextDelete name={g.name} run={() => handleDelete(g.id)} />
               </>}
-              <p className="text-sm font-medium text-ink-primary truncate mb-0.5"><RecordIndex index={g.sortIndex} />{g.name}</p>
+              <p className="text-sm font-medium text-ink-primary truncate mb-0.5"><CommentCount resource="groups" recordId={g.id} /><RecordIndex index={g.sortIndex} />{g.name}</p>
               <div className="flex items-center justify-between gap-1">
                 <p className="text-[10px] text-ink-muted truncate">{g.description || g.purpose}</p>
                 <span className="text-[10px] text-ink-muted font-mono flex-shrink-0">{g.members.length}  {tr("members")}</span>

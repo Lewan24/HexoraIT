@@ -50,7 +50,7 @@ public static class ArchiveSchema
         Entity<KnowledgeRecord>("knowledge-records", "ArticleId Version Kind Actor At Reason Snapshot Confirmations CompletedSteps"),
         Entity<Project>("projects", "SortIndex Name Description Color CreatedAt"),
         Entity<WorkTask>("tasks", "SortIndex Title Description Priority Status Assignee DueDate Tags CreatedAt ProjectId AssetIds"),
-        Entity<Plan>("plans", "SortIndex Title Description Priority Status TargetDate Tags AssetIds SubnetIds EstimatedCost CreatedAt"),
+        Entity<Plan>("plans", "SortIndex Title Description Priority Status TargetDate Tags AssetIds SubnetIds EstimatedHours EstimatedCost CreatedAt"),
         Entity<Incident>("incidents", "SortIndex Title Severity Status Description Resolution AffectedSystems OccurredAt ResolvedAt Tags AssetIds"),
         Entity<Group>("groups", "SortIndex Name Type Description Purpose Members LinkedAssets Tags CreatedAt"),
         Entity<WarrantyItem>("warranty", "SortIndex Name Vendor SerialNumber PurchaseDate WarrantyEndDate WarrantyType ContactName ContactPhone ContactEmail Notes AssetId Starred Status DocumentName DocumentMimeType DocumentSize"),

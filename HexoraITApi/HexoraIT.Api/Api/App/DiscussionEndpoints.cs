@@ -26,6 +26,7 @@ public static class DiscussionEndpoints
             var people = await Discussions.Readers(db, org, resource, Guid.Empty, new("", "")).ToListAsync(ct);
             return Results.Ok(PublicNames(reporting ? people.Where(p => !p.Client).ToList() : people, user.UserId));
         });
+        group.MapPost("/{resource}/counts", Counts);
         var thread = group.MapGroup("/{resource}/{id:guid}");
         thread.MapGet("", async (Guid org, string resource, Guid id, AppDbContext db,
             ICurrentUserContext user, CancellationToken ct) =>
@@ -89,6 +90,51 @@ public static class DiscussionEndpoints
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
         });
+    }
+
+    private static async Task<IResult> Counts(Guid org, string resource, Guid[] ids, AppDbContext db,
+        ICurrentUserContext user, CancellationToken ct)
+    {
+        if (ids.Length is 0 or > 200) return Results.BadRequest();
+        var member = await db.UserOrganizations.Where(m => m.OrganizationId == org && m.UserId == user.UserId &&
+                m.User.IsActive && !m.User.IsBlocked && !m.Organization.IsArchived && !m.Organization.IsDeleted)
+            .Select(m => new { Client = m.User.SystemRole == SystemRole.Client }).FirstOrDefaultAsync(ct);
+        if (member == null) return Results.NotFound();
+
+        // Apply the same record and publication filters as the lists, including per-item overrides.
+        IQueryable<Guid> Visible<T>() where T : BaseEntity => db.Set<T>()
+            .Where(x => x.OrganizationId == org && ids.Contains(x.Id)).Select(x => x.Id);
+        var visible = resource switch
+        {
+            "tasks" => Visible<WorkTask>(),
+            "incidents" => Visible<Incident>(),
+            "assets" => Visible<Asset>(),
+            "projects" => Visible<Project>(),
+            "inventory" => Visible<InventoryEntry>(),
+            "networks" => Visible<Subnet>(),
+            "licenses" => Visible<License>(),
+            "contacts" => Visible<Contact>(),
+            "contracts" => Visible<Contract>(),
+            "plans" => Visible<Plan>(),
+            "groups" => Visible<HexoraITApi.Domain.Entities.Group>(),
+            "warranty" => Visible<WarrantyItem>(),
+            "files" => Visible<StoredFile>(),
+            "knowledge" => Visible<KnowledgeArticle>(),
+            _ => null
+        };
+        if (visible == null) return Results.NotFound();
+        var allowed = await visible.ToListAsync(ct);
+        // Clients can also read their own reports without board access.
+        if (member.Client && resource == "tasks")
+            allowed.AddRange(await db.Tasks.IgnoreQueryFilters().Where(t => t.OrganizationId == org &&
+                t.CreatedByUserId == user.UserId && ids.Contains(t.Id)).Select(t => t.Id).ToListAsync(ct));
+        if (member.Client && resource == "incidents")
+            allowed.AddRange(await db.Incidents.IgnoreQueryFilters().Where(t => t.OrganizationId == org &&
+                t.CreatedByUserId == user.UserId && ids.Contains(t.Id)).Select(t => t.Id).ToListAsync(ct));
+
+        return Results.Ok(await db.RecordComments.Where(c => c.OrganizationId == org && c.Resource == resource &&
+                allowed.Contains(c.RecordId)).GroupBy(c => c.RecordId)
+            .Select(g => new { Id = g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Id, x => x.Count, ct));
     }
 
     private static object PublicNames(List<Discussions.Reader> readers, Guid actor) =>

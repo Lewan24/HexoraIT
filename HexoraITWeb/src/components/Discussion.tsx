@@ -6,6 +6,58 @@ import { http } from '../api/http'
 import { tr } from '../i18n'
 import AdminDialog from './AdminDialog'
 
+// Collect the mounted rows into bounded requests. Drop subscriptions on navigation.
+type Listener = (count: number) => void
+const listeners = new Map<string, Set<Listener>>()
+const pending = new Map<string, Set<string>>()
+
+function subscribeCount(base: string, id: string, update: Listener) {
+  const path = base + '/' + id
+  const group = listeners.get(path) ?? new Set<Listener>()
+  listeners.set(path, group)
+  group.add(update)
+  let ids = pending.get(base)
+  if (!ids) {
+    ids = new Set()
+    pending.set(base, ids)
+    queueMicrotask(async () => {
+      const rows = [...pending.get(base)!].filter(key => listeners.has(base + '/' + key))
+      pending.delete(base)
+      for (let i = 0; i < rows.length; i += 200) {
+        const batch = rows.slice(i, i + 200)
+        const targets = batch.map(key => listeners.get(base + '/' + key))
+        try {
+          const counts = await http.post<Record<string, number>>(base + '/counts', batch)
+          batch.forEach((key, index) => targets[index]?.forEach(fn => fn(counts[key] ?? 0)))
+        } catch {
+          // A failed badge request must not block opening the record.
+        }
+      }
+    })
+  }
+  ids.add(id)
+  return () => {
+    group.delete(update)
+    if (!group.size) listeners.delete(path)
+  }
+}
+
+export function CommentCount({ resource, recordId }: RecordRef) {
+  const { currentOrg } = useApp()
+  const base = currentOrg && !currentOrg.isArchived && config.appMode !== 'mock'
+    ? '/discussions/' + currentOrg.id + '/' + resource : ''
+  const [result, setResult] = useState<{ path: string; count: number }>()
+  const path = base + '/' + recordId
+  useEffect(() => {
+    if (!base) return undefined
+    return subscribeCount(base, recordId, count => setResult({ path, count }))
+  }, [base, recordId, path])
+  if (result?.path !== path || !result.count) return null
+  return <span title={tr('Comments')} className="mr-1.5 inline-flex items-center gap-1 rounded-md bg-blue-500/10 px-1.5 py-0.5 align-middle text-[11px] font-medium tabular-nums text-ink-link">
+    <MessageCircle size={12} aria-hidden="true"/><span className="sr-only">{tr('Comments')} </span>{result.count}
+  </span>
+}
+
 type Person = { displayName: string; handle: string; client: boolean }
 type Comment = { id: string; body: string; author: string; createdAt: string; likes: string[]; liked: boolean }
 type Thread = { unread: { id: string; commentId?: string }[]; name: string; text: string; people: Person[]; comments: Comment[] }
@@ -94,6 +146,7 @@ function Conversation({ path, inbox }: { path: string; inbox?: InboxItem }) {
     http.get<Thread>(path).then(data => {
       if (!live) return
       setThread(data)
+      listeners.get(path)?.forEach(update => update(data.comments.length))
       fail(false)
     }).catch(() => { if (live) { fail(true); setThread(undefined) } })
     return () => { live = false }
@@ -142,6 +195,7 @@ function Conversation({ path, inbox }: { path: string; inbox?: InboxItem }) {
       return handle ? space + '@' + handle + alias.slice(name.length) : token
     })
     await http.post(path, {body})
+    listeners.get(path)?.forEach(update => update((thread?.comments.length ?? 0) + 1))
     aliases.current.clear()
     write('')
   })

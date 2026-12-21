@@ -22,7 +22,7 @@ namespace HexoraIT.Tests.Integration;
 public sealed class SecurityPipelineTests
 {
     [Theory]
-    [InlineData("/api/discussions", 7)]
+    [InlineData("/api/discussions", 8)]
     [InlineData("/api/incidents", 6)]
     [InlineData("/api/inventory", 5)]
     [InlineData("/api/knowledge", 8)]
@@ -568,8 +568,22 @@ public sealed class SecurityPipelineTests
         var post = await client.PostAsJsonAsync(url, new { body = $"@{tag} check?" });
         post.EnsureSuccessStatusCode();
         var comment = await post.Content.ReadFromJsonAsync<Guid>();
+        async Task<Dictionary<Guid, int>> Counts()
+        {
+            var response = await client.PostAsJsonAsync(root + "/tasks/counts", new[] { task.Id, task.Id, Guid.NewGuid() });
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<Dictionary<Guid, int>>())!;
+        }
+        Assert.Equal(1, (await Counts())[task.Id]);
+        var wrongOrg = await client.PostAsJsonAsync($"/api/discussions/{Guid.NewGuid()}/tasks/counts", new[] { task.Id });
+        Assert.Equal(HttpStatusCode.NotFound, wrongOrg.StatusCode);
+        var wrongType = await client.PostAsJsonAsync(root + "/assets/counts", new[] { task.Id });
+        wrongType.EnsureSuccessStatusCode();
+        Assert.Empty((await wrongType.Content.ReadFromJsonAsync<Dictionary<Guid, int>>())!);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(root + "/tasks/counts", new Guid[201])).StatusCode);
         var like = $"{url}/{comment}/like?liked=true";
         Act(outsider);
+        Assert.Empty(await Counts());
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(url, new { body = "no" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsync(like, null)).StatusCode);
@@ -582,6 +596,7 @@ public sealed class SecurityPipelineTests
         (await client.PutAsync(like, null)).EnsureSuccessStatusCode();
         (await client.PostAsJsonAsync(url, new { body = "yes" })).EnsureSuccessStatusCode();
         thread = await client.GetFromJsonAsync<JsonElement>(url);
+        Assert.Equal(2, Assert.Single(await Counts()).Value);
         Assert.Equal(2, thread.GetProperty("comments").GetArrayLength());
         Assert.Equal(1, thread.GetProperty("comments")[0].GetProperty("likes").GetArrayLength());
         (await client.PutAsJsonAsync(url + "/read", new[] { notice })).EnsureSuccessStatusCode();

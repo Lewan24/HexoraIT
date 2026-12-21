@@ -1,4 +1,4 @@
-import { MentionField, DiscussionButton } from './Discussion'
+import { CommentCount, MentionField, DiscussionButton } from './Discussion'
 import { contextItem } from './ui/contextItems'
 import { ContextDelete } from './ui/ContextCommand'
 import LinkedAsset from './LinkedAsset'
@@ -51,6 +51,7 @@ function PlanModal({ initial, onClose, onSave, onDelete }: {
     status: initial?.status ?? 'planned' as PlanStatus,
     targetDate: initial?.targetDate ?? '',
     tags: initial?.tags.join(', ') ?? '',
+    estimatedHours: initial?.estimatedHours?.toString() ?? '',
     estimatedCost: initial?.estimatedCost ?? 0,
     assetIds: initial?.assetIds ?? [],
     subnetIds: initial?.subnetIds ?? [],
@@ -69,6 +70,9 @@ function PlanModal({ initial, onClose, onSave, onDelete }: {
   const submit = async () => {
     const e: Record<string, string> = {}
     if (!form.title.trim()) e.title = tr("Required")
+    const hours = form.estimatedHours === '' ? null : Number(form.estimatedHours)
+    if (hours !== null && (!Number.isFinite(hours) || hours < 0 || hours > 1000000))
+      e.estimatedHours = tr('Enter between 0 and 1,000,000 hours')
     setErrors(e)
     if (Object.keys(e).length || submitting) return
     setSubmitting(true)
@@ -80,6 +84,7 @@ function PlanModal({ initial, onClose, onSave, onDelete }: {
         status: form.status as PlanStatus,
         targetDate: form.targetDate,
         tags: form.tags.split(',').map(t => t.trim()).filter(Boolean),
+        estimatedHours: hours,
         estimatedCost: Number(form.estimatedCost),
         assetIds: form.assetIds,
         subnetIds: form.subnetIds
@@ -151,16 +156,18 @@ function PlanModal({ initial, onClose, onSave, onDelete }: {
             <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">{tr("Target Date")}</label>
             <input type="date" value={form.targetDate} onChange={e => set('targetDate', e.target.value)} className={inp()} disabled={busy} />
           </div>
-          <div>
-            <label className="block text-[11px] font-medium text-ink-secondary mb-1.5">
-               {tr("Estimated Cost")} </label>
-
-            <input type="number" min="0" step="0.01" value={form.estimatedCost}
-              onChange={e =>
-                set('estimatedCost', e.target.value)
-              }
-              placeholder={"25000"} className={inp()} disabled={busy}
-            />
+          <div className="grid grid-cols-2 gap-4">
+            <label className="block text-[11px] font-medium text-ink-secondary">
+              {tr('Estimated hours')}
+              <input type="number" min="0" max="1000000" step="any" inputMode="decimal" value={form.estimatedHours}
+                onChange={e => set('estimatedHours', e.target.value)} placeholder="8" className={'mt-1.5 ' + inp(errors.estimatedHours)} />
+              {errors.estimatedHours && <span role="alert" className="text-red-400">{errors.estimatedHours}</span>}
+            </label>
+            <label className="block text-[11px] font-medium text-ink-secondary">
+              {tr("Estimated Cost")}
+              <input type="number" min="0" step="0.01" value={form.estimatedCost}
+                onChange={e => set('estimatedCost', e.target.value)} placeholder="25000" className={'mt-1.5 ' + inp()} />
+            </label>
           </div>
           <label className="block"><span className="sr-only">{tr('Search linked resources')}</span><input type="search" value={linkedSearch} onChange={event => setLinkedSearch(event.target.value)} placeholder={tr('Search linked resources')} maxLength={200} className={inp()} /></label>
           <div>
@@ -254,7 +261,7 @@ function PlanCard({ plan, onClick, onDelete }: { plan: Plan; onClick: () => void
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <p className="text-sm font-semibold text-ink-primary wrap-anywhere"><RecordIndex index={plan.sortIndex} />{plan.title}</p>
+            <p className="text-sm font-semibold text-ink-primary wrap-anywhere"><CommentCount resource="plans" recordId={plan.id} /><RecordIndex index={plan.sortIndex} />{plan.title}</p>
             {plan.estimatedCost > 0 && (
               <span className="flex flex-wrap items-center gap-1 text-xs text-orange-400">
                 {tr("Estimated cost:")}
@@ -284,6 +291,11 @@ function PlanCard({ plan, onClick, onDelete }: { plan: Plan; onClick: () => void
         <span className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded-md border ${sc.cls}`}>
           {sc.icon} {tr(sc.label)}
         </span>
+        {plan.estimatedHours != null && (
+          <span title={tr('Estimated hours')} className="inline-flex items-center gap-1 text-[11px] tabular-nums text-ink-secondary">
+            <Clock size={12} /> {plan.estimatedHours.toLocaleString(locale(), { maximumFractionDigits: 10 })} h
+          </span>
+        )}
         {plan.targetDate && (
           <span className="inline-flex items-center gap-1 text-[10px] text-ink-muted">
             <Calendar size={9} /> {plan.targetDate}
@@ -319,7 +331,7 @@ export default function Plans() {
   const filtered = plans.filter(p =>
     (statusFilter === 'all' || p.status === statusFilter) &&
     (priorityFilter === 'all' || p.priority === priorityFilter)
-  )
+  ).sort((a, b) => (a.targetDate || '9999-12-31').localeCompare(b.targetDate || '9999-12-31'))
 
   const counts: Record<PlanStatus | 'all', number> = {
     all: plans.length,

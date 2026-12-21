@@ -1,4 +1,4 @@
-import { MentionField, Discussion } from './Discussion'
+import { CommentCount, MentionField, Discussion } from './Discussion'
 import { contextItem } from './ui/contextItems'
 import ContextCommand, { ContextDelete } from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
@@ -547,7 +547,7 @@ export default function Licenses() {
                         <div className="flex items-start gap-2">
                           {lic.starred && <Star size={10} className="text-yellow-400 fill-yellow-400 mt-0.5 flex-shrink-0" />}
                           <div className="min-w-0">
-                            <p className="text-ink-primary font-medium truncate max-w-[180px]"><RecordIndex index={lic.sortIndex} />{lic.name}</p>
+                            <p className="text-ink-primary font-medium truncate max-w-[180px]"><CommentCount resource="licenses" recordId={lic.id} /><RecordIndex index={lic.sortIndex} />{lic.name}</p>
                             <div className="flex items-center gap-1.5 mt-0.5">
                               <span className={`text-[9px] font-mono px-1 py-0.5 rounded border font-semibold ${cc.bg} ${cc.text}`}>{tr(lic.category)}</span>
                               <span className="text-[10px] text-ink-muted">{tr(lic.type)}</span>

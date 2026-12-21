@@ -1,4 +1,4 @@
-import { MentionField, Discussion } from './Discussion'
+import { CommentCount, MentionField, Discussion } from './Discussion'
 import { localTime } from '../lib/localTime'
 import TaskPhotos from './TaskPhotos'
 import { useEffect, useRef, useState } from 'react'
@@ -155,7 +155,7 @@ function ClientPortal({ url, name, navigate }: Navigation & { url: string; name:
         {visible.map(r => <details key={r.id} onToggle={e => { const opened = e.currentTarget.open; setExpanded(ids => opened ? [...ids,r.id] : ids.filter(id => id !== r.id)) }} className="group rounded-xl border border-edge-default bg-navy-800 open:border-blue-500/50">
           <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 p-4">
             <span className="min-w-0 flex-1 basis-44 wrap-anywhere">
-              <strong className="block text-sm">{r.title}</strong>
+              <strong className="block text-sm"><CommentCount resource={kind} recordId={r.id} />{r.title}</strong>
               <span className="text-xs text-ink-muted">{new Date(r.createdAt).toLocaleString(locale())} · {tr('priority' in r ? 'Priority' : 'Severity')} · {tr('priority' in r ? r.priority : r.severity)}</span>
             </span>
             <span className={'rounded-lg px-2 py-1 text-xs font-medium ' + (['done','resolved','closed'].includes(r.status) ? 'bg-green-500/10 text-green-400' : 'bg-blue-500/10 text-ink-link')}>{tr('severity' in r ? statusLabels[r.status] : r.status)}</span>

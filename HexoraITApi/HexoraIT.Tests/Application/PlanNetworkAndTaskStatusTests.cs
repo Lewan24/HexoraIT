@@ -69,6 +69,23 @@ public sealed class PlanNetworkAndTaskStatusTests : IDisposable
     }
 
     [Fact]
+    public async Task PlansSortByDeadlineAndKeepOptionalFractionalHours()
+    {
+        var (_, org) = fixture.SeedUserWithOrg();
+        await Plans().CreateAsync(org.Id, Plan());
+        var early = Plan() with { TargetDate = new(2026, 11, 1), EstimatedHours = 2.5m };
+        var created = (PlanDto)(await Plans().CreateAsync(org.Id, early)).Value!;
+        created.EstimatedHours.Should().Be(2.5m);
+        var list = (List<PlanDto>)(await Plans().GetAllAsync(org.Id, null)).Value!;
+        list.Select(p => p.EstimatedHours).Should().Equal(2.5m, null);
+        var edit = new UpdatePlanDto("Changed", "", Priority.Low, PlanStatus.Planned, early.TargetDate, [], [], 0, EstimatedHours: 4);
+        await Plans().UpdateAsync(created.Id, edit);
+        ((PlanDto)(await Plans().GetByIdAsync(created.Id)).Value!).EstimatedHours.Should().Be(4);
+        await Plans().UpdateAsync(created.Id, edit with { EstimatedHours = null });
+        ((PlanDto)(await Plans().GetByIdAsync(created.Id)).Value!).EstimatedHours.Should().BeNull();
+    }
+
+    [Fact]
     public async Task PlanNetworksPersistInReadDtosLegacyEditsPreserveAndExplicitEmptyClearsThem()
     {
         var (_, org) = fixture.SeedUserWithOrg();

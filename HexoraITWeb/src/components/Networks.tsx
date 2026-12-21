@@ -1,4 +1,4 @@
-import { MentionField, Discussion } from './Discussion'
+import { CommentCount, MentionField, Discussion } from './Discussion'
 import LinkedAsset from './LinkedAsset'
 import RecordIndex from './RecordIndex'
 import { tr, useLocale } from '../i18n'
@@ -434,7 +434,7 @@ function SubnetRow({ subnet, assets, onEdit, onDelete, onAddIP, onEditIP, onDele
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-medium text-ink-primary"><RecordIndex index={subnet.sortIndex} />{subnet.name}</span>
+            <span className="text-sm font-medium text-ink-primary"><CommentCount resource="networks" recordId={subnet.id} /><RecordIndex index={subnet.sortIndex} />{subnet.name}</span>
             <span className={`text-[9px] font-mono px-1.5 py-0.5 rounded-md border font-semibold ${tc.bg} ${tc.color}`}>{subnet.type}</span>
             {subnet.vlan != null && <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-navy-700 text-ink-muted border border-edge-subtle">{tr("VLAN")} {subnet.vlan}</span>}
           </div>

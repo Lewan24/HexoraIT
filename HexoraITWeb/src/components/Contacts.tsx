@@ -1,4 +1,4 @@
-import { MentionField, Discussion } from './Discussion'
+import { CommentCount, MentionField, Discussion } from './Discussion'
 import { contextItem } from './ui/contextItems'
 import ContextCommand from './ui/ContextCommand'
 import RecordIndex from './RecordIndex'
@@ -200,7 +200,7 @@ function ContactItem({ contact, selected, onClick, commands }: { contact: Contac
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
           {contact.starred && <Star size={10} className="text-yellow-400 fill-yellow-400 flex-shrink-0" />}
-          <p className="text-xs font-semibold text-ink-primary truncate"><RecordIndex index={contact.sortIndex} />{contact.name}</p>
+          <p className="text-xs font-semibold text-ink-primary truncate"><CommentCount resource="contacts" recordId={contact.id} /><RecordIndex index={contact.sortIndex} />{contact.name}</p>
         </div>
         <p className="text-[11px] text-ink-muted truncate">{contact.company}{contact.role && contact.company ? ' · ' : ''}{contact.role}</p>
         {contact.phone && <p className="text-[10px] text-ink-muted font-mono truncate">{contact.phone}</p>}
