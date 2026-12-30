@@ -228,6 +228,10 @@ html, body, #root {
   margin-inline: auto;
   padding: clamp(1rem, 2.5vw, 2rem);
 }
+.workspace-page:has([data-cabinet] + [data-cabinet]) {
+  max-inline-size: none;
+  padding-inline: 1rem;
+}
 .workspace-page:has(> .workspace-panel) { block-size: 100%; }
 .workspace-page > :not(.workspace-panel) { flex-shrink: 0; }
 .workspace-page > .workspace-notice { padding: 0; }

@@ -10,6 +10,13 @@ namespace HexoraITApi.Application;
 public interface IAssetService
 {
     Task<ApiOperationResult> MoveMountAsync(Guid id, Guid mountId, MountPosition position, CancellationToken token);
+    Task<byte[]?> PhotoAsync(Guid id, Guid photoId, CancellationToken token);
+    Task<ApiOperationResult> PhotosAsync(Guid id, List<TaskPhotoChange> changes, CancellationToken token);
+    Task<ApiOperationResult> PatchCordAsync(Guid id, Guid mountId, PatchCord cord, bool disconnect, CancellationToken token);
+    Task<ApiOperationResult> DisconnectPortsAsync(Guid id, DisconnectPortsInput input, CancellationToken token);
+    Task<ApiOperationResult> WiringAsync(Guid id, CancellationToken token);
+    Task<ApiOperationResult> RouteCableAsync(Guid id, CableRoute input, CancellationToken token);
+    Task<ApiOperationResult> WireAsync(Guid id, NetworkCable input, CancellationToken token);
     Task<ApiOperationResult> HardwareAsync(Guid id, HardwareInput input, CancellationToken token);
     Task<ApiOperationResult> LocationsAsync(Guid organizationId, CancellationToken token);
     Task<ApiOperationResult> CreateLocationAsync(Guid organizationId, CreateAssetLocationDto dto, CancellationToken token);
@@ -61,6 +68,31 @@ public sealed partial class AssetService(
             Pagination: new PaginationMetadata(totalCount, window));
     }
 
+    public async Task<byte[]?> PhotoAsync(Guid id, Guid photoId, CancellationToken token)
+    {
+        var asset = await db.Assets.AsNoTracking().FirstOrDefaultAsync(a => a.Id == id, token);
+        if (asset == null || !asset.PhotoIds.Contains(photoId) ||
+            !await userContext.HasPermissionAsync(asset.OrganizationId, "assets", false, id)) return null;
+        return await db.AssetPhotos.Where(p => p.AssetId == id && p.Id == photoId)
+            .Select(p => p.Content).SingleOrDefaultAsync(token);
+    }
+
+    public async Task<ApiOperationResult> PhotosAsync(Guid id, List<TaskPhotoChange> changes, CancellationToken token)
+    {
+        var asset = await db.Assets.FirstOrDefaultAsync(a => a.Id == id, token);
+        if (asset == null) return new(404);
+        if (!await userContext.HasPermissionAsync(asset.OrganizationId, "assets", true, id)) return new(403);
+        await using var tx = await db.Database.BeginTransactionAsync(token);
+        await LockAssetAsync(id, token);
+        await db.Entry(asset).ReloadAsync(token);
+        if (db.Entry(asset).State == EntityState.Detached) return new(404);
+        if (changes is not { Count: > 0 } || !TaskPhotos.Apply(db, asset, changes)) return new(400);
+        asset.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(token);
+        await tx.CommitAsync(token);
+        return new(204);
+    }
+
     public async Task<ApiOperationResult> GetByIdAsync(
         Guid id,
         CancellationToken cancellationToken = default)
@@ -86,7 +118,12 @@ public sealed partial class AssetService(
         if (path is null || (dto.LocationId is null && !string.IsNullOrEmpty(dto.Location))) return new(400);
         if (dto.Type == AssetType.PatchPanel || dto.Ports != null && !DevicePort.Valid(dto.Ports)) return new(400);
         var asset = mapper.Create(dto);
-        asset.Ports = dto.Type == AssetType.Switch ? dto.Ports ?? Enumerable.Repeat(new DevicePort("", false), 24).ToList() : [];
+        asset.RackSet = dto.Type == AssetType.Rack && !string.IsNullOrWhiteSpace(dto.RackSet) ? dto.RackSet.Trim() : null;
+        asset.RackPosition = asset.RackSet == null ? null : dto.RackPosition;
+        asset.Ports = dto.Type == AssetType.Rack ? [] : dto.Ports ??
+            (dto.Type == AssetType.Switch ? Enumerable.Repeat(new DevicePort("", false), 24).ToList() : []);
+        asset.PortsPerSection = dto.Type == AssetType.Switch ? dto.PortsPerSection : null;
+        asset.PortsPerRow = dto.Type == AssetType.Switch ? dto.PortsPerRow : null;
         asset.ManagedSwitch = dto.Type == AssetType.Switch && dto.ManagedSwitch;
         asset.Specifications = dto.Specifications ?? [];
         asset.Location = path;
@@ -123,6 +160,10 @@ public sealed partial class AssetService(
         {
             await LockAssetAsync(id, cancellationToken);
             await db.Entry(asset).ReloadAsync(cancellationToken);
+            if (asset.Type != dto.Type && await NetworkCables(id).AnyAsync(cancellationToken)) return new(409);
+            if (asset.Type == AssetType.Switch && dto.Type != asset.Type &&
+                (await db.AssetRelations.IgnoreQueryFilters().Where(r => r.TargetId == id && r.Kind == "rackMount")
+                    .Select(r => r.PatchCords).SingleOrDefaultAsync(cancellationToken)) is { Count: > 0 }) return new(409);
             if (dto.Type is AssetType.VirtualMachine or AssetType.Rack &&
                 await db.AssetRelations.IgnoreQueryFilters().AnyAsync(r => r.TargetId == id && r.Kind == "rackMount", cancellationToken)) return new(409);
             var capacity = dto.Type == AssetType.Rack ? dto.RackUnits ?? 0 : 0;
@@ -150,6 +191,8 @@ public sealed partial class AssetService(
         asset.Specifications = dto.Specifications ?? asset.Specifications;
         var previousStatus = asset.Status;
         mapper.Update(dto with { Location = path }, asset);
+        asset.RackSet = dto.Type == AssetType.Rack && !string.IsNullOrWhiteSpace(dto.RackSet) ? dto.RackSet.Trim() : null;
+        asset.RackPosition = asset.RackSet == null ? null : dto.RackPosition;
         asset.LocationId = dto.LocationId;
         asset.TechnicalOwner = dto.TechnicalOwner?.Trim() ?? asset.TechnicalOwner;
         asset.Criticality = dto.Criticality ?? asset.Criticality;
@@ -173,6 +216,8 @@ public sealed partial class AssetService(
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await InventoryService.LockAsync(db, asset.OrganizationId, cancellationToken);
+        await LockAssetAsync(id, cancellationToken);
+        if (await NetworkCables(id).AnyAsync(cancellationToken)) return new(409);
         // Check the whole organization without exposing restricted records.
         async Task<bool> HasLinkAsync<T>(DbSet<T> records) where T : BaseEntity, IAssetLinks
         {
@@ -239,7 +284,7 @@ public sealed partial class AssetService(
         if (!await db.Assets.AnyAsync(a => a.Id == id, token)) return new(StatusCodes.Status404NotFound);
         var links = await db.AssetRelations.Where(r => r.SourceId == id || r.TargetId == id)
             .OrderBy(r => r.Kind).ThenBy(r => r.Id)
-            .Select(r => new AssetRelationDto(r.Id, r.SourceId, r.TargetId, r.Kind, r.FirstUnit, r.Height, r.Face)).ToListAsync(token);
+            .Select(r => new AssetRelationDto(r.Id, r.SourceId, r.TargetId, r.Kind, r.FirstUnit, r.Height, r.Face, r.Kind == "rackMount" ? r.PatchCords : null)).ToListAsync(token);
         return new(StatusCodes.Status200OK, links);
     }
 
@@ -289,9 +334,24 @@ public sealed partial class AssetService(
         if (link is null) return new(StatusCodes.Status404NotFound);
         if (!await userContext.HasPermissionAsync(link.OrganizationId, "assets", true, id))
             return new(StatusCodes.Status403Forbidden);
+        await using var tx = link.Kind == "rackMount" ? await db.Database.BeginTransactionAsync(token) : null;
+        if (tx != null)
+        {
+            foreach (var endpoint in new[] { id, link.TargetId }.Order()) await LockAssetAsync(endpoint, token);
+            await db.Entry(link).ReloadAsync(token);
+            if (db.Entry(link).State == EntityState.Detached) return new(404);
+            if (link.PatchCords.Count > 0)
+            {
+                var rack = await db.Assets.SingleOrDefaultAsync(a => a.Id == id, token);
+                var device = await db.Assets.SingleOrDefaultAsync(a => a.Id == link.TargetId, token);
+                if (rack == null || device == null) return new(404);
+                SyncPorts(rack, device, link.PatchCords, false);
+            }
+        }
         db.AssetRelations.Remove(link);
         try { await db.SaveChangesAsync(token); }
         catch (DbUpdateConcurrencyException) { return new(StatusCodes.Status404NotFound); }
+        if (tx != null) await tx.CommitAsync(token);
         return new(StatusCodes.Status204NoContent);
     }
 

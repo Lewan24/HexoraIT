@@ -188,6 +188,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
     public DbSet<InventoryEntry> InventoryEntries => Set<InventoryEntry>();
     public DbSet<KnowledgeArticle> KnowledgeArticles => Set<KnowledgeArticle>();
     public DbSet<Project> Projects => Set<Project>();
+    public DbSet<AssetPhoto> AssetPhotos => Set<AssetPhoto>();
     public DbSet<IncidentPhoto> IncidentPhotos => Set<IncidentPhoto>();
     public DbSet<TaskPhoto> TaskPhotos => Set<TaskPhoto>();
     public DbSet<WorkTask> Tasks => Set<WorkTask>();
@@ -475,8 +476,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
                 .HasPrincipalKey(x => new { x.Id, x.OrganizationId }).OnDelete(DeleteBehavior.NoAction);
         });
 
+        b.Entity<AssetPhoto>(e =>
+        {
+            e.HasKey(p => new { p.AssetId, p.Id });
+            e.HasOne<Asset>().WithMany().HasForeignKey(p => p.AssetId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<Asset>(e =>
         {
+            e.Property(a => a.PhotoIds).HasJsonGuidList();
+            e.Property(a => a.PhotoIds).HasDefaultValueSql("'[]'");
             e.Property(a => a.Specifications).HasJsonRecords();
             e.Property(a => a.Ports).HasJsonRecords();
             e.Property(a => a.Ports).HasDefaultValueSql("'[]'");
@@ -509,6 +518,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, ICurrentUserId
         b.Entity<AssetRelation>(e =>
         {
             e.Property(r => r.Kind).HasMaxLength(32);
+            e.Property(r => r.PatchCords).HasJsonRecords();
+            e.Property(r => r.PatchCords).HasDefaultValueSql("'[]'").IsConcurrencyToken();
             e.Property(r => r.Face).HasMaxLength(5);
             e.HasIndex(r => r.TargetId).IsUnique().HasFilter("\"Kind\" = 'rackMount'");
             e.HasIndex(r => new { r.SourceId, r.TargetId, r.Kind }).IsUnique();

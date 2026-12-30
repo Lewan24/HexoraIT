@@ -91,8 +91,17 @@ export const organizationActivityApi = {
 
 const locationsUrl = (organizationId: string) => `/assets/locations${qs({ organizationId })}`
 export const assetsApi = {
-  moveMount: (id: string, mount: string, firstUnit: number, height: number) =>
-    http.put<void>(`/assets/${id}/relations/${mount}/position`, { firstUnit, height }),
+  wiring: (id: string) => http.get<import('./types').Wiring>(`/assets/${id}/wiring`),
+  routeCable: (cable: import('./types').NetworkCable, rackId?: string, organizerId?: string) =>
+    http.put<void>(`/assets/${cable.switchId}/wiring/route`,{cable,rackId,organizerId}),
+  wire: (cable: import('./types').NetworkCable) => http.put<void>(`/assets/${cable.switchId}/wiring`,cable),
+  disconnectPorts: (rack: string, input: import('./types').DisconnectPortsInput) =>
+    http.put<void>(`/assets/${rack}/disconnect-ports`, input),
+  patchCord: (rack: string, mount: string, cord: import('./types').PatchCord, disconnect: boolean) =>
+    http.put<void>(`/assets/${rack}/relations/${mount}/patch-cord?disconnect=${disconnect}`, cord),
+  moveMount: (id: string, mount: string, firstUnit: number, height: number, destinationRackId?: string, panel = false) =>
+    http.put<void>(`/assets/${id}/relations/${mount}/position`, { firstUnit, height, destinationRackId, panel }),
+  photos: (id: string, changes: import('./types').PhotoChange[]) => http.put<void>(`/assets/${id}/photos`, changes),
   hardware: (id: string, input: import('./types').HardwareInput) => http.put<void>(`/assets/${id}/hardware`, input),
   renameLocation: (org: string, id: string, name: string) =>
     http.put<void>(`/assets/locations/${id}${qs({ organizationId: org })}`, { name }),

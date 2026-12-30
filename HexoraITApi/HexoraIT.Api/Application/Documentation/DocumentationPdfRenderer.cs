@@ -27,6 +27,8 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
             var document = BuildDocument(snapshot);
             var renderer = new PdfDocumentRenderer { Document = document };
             renderer.RenderDocument();
+            if (snapshot.Sections.Any(s => s.Records.Any(r => r.Rack != null)))
+                DrawRackViews(renderer, snapshot.Options.Language == "pl", token);
             token.ThrowIfCancellationRequested();
             using var output = new MemoryStream();
             renderer.PdfDocument.Save(output, false);
@@ -130,7 +132,19 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
                 description.Format.KeepWithNext = true;
             }
             if (source.Records.Count == 0) section.AddParagraph(T("No records in the selected scope."));
-            AddRecords(section, source, pl);
+            if (source.Key == "assets" && source.Records.Count > 0)
+            {
+                var comparer = StringComparer.Create(System.Globalization.CultureInfo.GetCultureInfo(snapshot.Options.Language), true);
+                foreach (var group in source.Records.GroupBy(r => r.Location ?? "", comparer)
+                    .OrderBy(g => g.Key.Length == 0).ThenBy(g => g.Key, comparer))
+                {
+                    var locationHeading = section.AddParagraph("", StyleNames.Heading2);
+                    var name = group.Key.Length == 0 ? T("No location") : group.Key;
+                    AddWrappedText(locationHeading, Clean($"{name}   ·   {group.Count()}"), 440, true, 12);
+                    AddRecords(section, new(source.Key, group.ToList()), pl);
+                }
+            }
+            else AddRecords(section, source, pl);
         }
         return document;
     }
@@ -152,7 +166,7 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
         (string Label, double Weight)[] columns = source.Key switch
         {
             "passwords" => [("Account", 5), ("Login", 6), (secrets ? "Password" : "Details", 5.6)],
-            "assets" => [("Device", 4.7), ("Network and location", 5.1), ("Details", 6.8)],
+            "assets" => [("Device", 4.7), ("Network and identifiers", 5.1), ("Details", 6.8)],
             "services" => [("Service and provider", 5), ("Dates", 5.3), ("Details", 6.3)],
             "inventory" => [("Register", 5), ("Assets", 5.5), ("Details", 6.1)],
             "stocktakes" => [("Device", 5), ("Location", 5), ("Verification", 6.6)],
@@ -168,6 +182,7 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
                 table = null;
                 alternate = false;
                 AddExpandedRecord(section, record, pl);
+                AddAssetDetails(section, record, pl);
                 continue;
             }
             table ??= DataTable(section, columns, pl);
@@ -250,6 +265,11 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
             }
             foreach (var text in record.Texts)
                 Line(secrets ? 1 : columns.Length - 1, text.Content, text.Label);
+            if (AddAssetDetails(section, record, pl))
+            {
+                table = null;
+                alternate = false;
+            }
         }
     }
 

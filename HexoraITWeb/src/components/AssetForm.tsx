@@ -1,3 +1,4 @@
+import { PortSections } from './DevicePorts'
 import { MentionField } from './Discussion'
 import { tr, useLocale } from '../i18n'
 import { useState, useEffect, useRef } from 'react'
@@ -31,7 +32,7 @@ interface AssetFormProps {
 
 export default function AssetForm({ initial, defaultLocation, onSave, onClose }: AssetFormProps) {
   useLocale()
-  const { currentOrg } = useApp()
+  const { currentOrg, assets } = useApp()
   const { places, failed } = useLocations(currentOrg?.id)
   const legacy = !initial?.locationId && initial?.location
   const [choice, setChoice] = useState(initial?.locationId ?? defaultLocation ?? (legacy ? 'legacy' : ''))
@@ -49,7 +50,12 @@ export default function AssetForm({ initial, defaultLocation, onSave, onClose }:
     starred: initial?.starred ?? false,
   })
   const [managed, setManaged] = useState(false)
+  const [portsPerSection, setPortsPerSection] = useState<number | null>(null)
+  const [portsPerRow, setPortsPerRow] = useState(24)
   const [portCount, setPortCount] = useState(24)
+  const [interfaces,setInterfaces] = useState(0)
+  const [rackSet,setRackSet] = useState(initial?.rackSet ?? '')
+  const [rackPosition,setRackPosition] = useState(initial?.rackPosition ?? 1)
   const [rackUnits, setRackUnits] = useState(initial?.rackUnits?.toString() ?? '')
   const [specs, setSpecs] = useState(initial?.specifications ?? [])
   const [tagInput, setTagInput] = useState('')
@@ -90,7 +96,9 @@ export default function AssetForm({ initial, defaultLocation, onSave, onClose }:
     if (form.ip && !/^[\d.]+$/.test(form.ip)) e.ip = tr("Invalid IP")
     if (form.type === 'Rack' && (!Number.isInteger(Number(rackUnits)) || Number(rackUnits) < 1 || Number(rackUnits) > 100))
       e.rackUnits = tr('Enter 1 to 100 units')
-    if (!initial && form.type === 'Switch' && (!Number.isInteger(portCount) || portCount < 1 || portCount > 256)) e.ports = tr('Enter port count')
+    if (!initial && form.type === 'Switch' && ((portsPerSection !== null && (!Number.isInteger(portsPerSection) || portsPerSection < 1 || portsPerSection > 256)) || !Number.isInteger(portsPerRow) || portsPerRow < 1 || portsPerRow > 256 || !Number.isInteger(portCount) || portCount < 1 || portCount > 256)) e.ports = tr('Enter port count')
+    if (form.type === 'Rack' && rackSet.trim() && (!Number.isInteger(rackPosition) || rackPosition < 1 || rackPosition > 999)) e.rackPosition = tr('Required')
+    if (!initial && (!Number.isInteger(interfaces) || interfaces < 0 || interfaces > 256)) e.ports = tr('Enter port count')
     const names = specs.map(s => s.label.trim().toUpperCase())
     if (names.some((n, i) => !n || names.indexOf(n) !== i || !specs[i]?.value.trim()))
       e.specifications = tr('Enter a unique name and a value for each field.')
@@ -108,8 +116,13 @@ export default function AssetForm({ initial, defaultLocation, onSave, onClose }:
       const locationId = choice && choice !== 'legacy' ? choice : null
       const location = place?.path ?? (choice ? initial?.location ?? '' : '')
       const specifications = specs.map(s => ({ label: s.label.trim(), value: s.value.trim() }))
-      await onSave({ ...form, ...(!initial && form.type === 'Switch' ? {
-        managedSwitch: managed, ports: Array.from({length:portCount}, () => ({ description:'', connected:false }))
+      await onSave({ ...form,
+        rackSet: form.type === 'Rack' && rackSet.trim() ? rackSet.trim() : null,
+        rackPosition: form.type === 'Rack' && rackSet.trim() ? rackPosition : null,
+        ...(!initial && form.type !== 'Switch' && form.type !== 'Rack' ? {
+          ports: Array.from({length:interfaces},()=>({description:'',connected:false}))
+        } : {}), ...(!initial && form.type === 'Switch' ? {
+        managedSwitch: managed, portsPerSection, portsPerRow, ports: Array.from({length:portCount}, () => ({ description:'', connected:false }))
       } : {}), rackUnits: form.type === 'Rack' ? Number(rackUnits) : null, specifications, location, locationId, originalLocation: initial?.originalLocation ??
         (locationId || legacy ? initial?.location ?? '' : null) })
     } catch {
@@ -196,7 +209,23 @@ export default function AssetForm({ initial, defaultLocation, onSave, onClose }:
           {!initial && form.type === 'Switch' && <div className="grid gap-3 sm:grid-cols-2">
             <label>{tr('Switch mode')}<select className={input()} value={managed ? 'managed':'unmanaged'} onChange={e=>setManaged(e.target.value==='managed')}>
               <option value="managed">{tr('Managed switch')}</option><option value="unmanaged">{tr('Unmanaged switch')}</option></select></label>
+            <Field label={tr('Ports per row')}><input required type="number" aria-label={tr('Ports per row')} min="1" max="256" className={input()} value={portsPerRow||''} onChange={e=>setPortsPerRow(Number(e.target.value))}/></Field>
+            <PortSections value={portsPerSection} change={setPortsPerSection}/>
             <Field label={tr('Port count')} error={errors.ports}><input type="number" aria-label={tr('Port count')} min="1" max="256" className={input()} value={portCount||''} onChange={e=>setPortCount(Number(e.target.value))}/></Field>
+          </div>}
+          {!initial && !['Switch','Rack'].includes(form.type) && <Field label={tr('RJ45 interfaces')} error={errors.ports}>
+            <input type="number" aria-label={tr('RJ45 interfaces')} min="0" max="256" className={input()} value={interfaces || ''}
+              placeholder="0" onChange={e=>setInterfaces(Number(e.target.value))}/>
+          </Field>}
+          {form.type === 'Rack' && <div className="space-y-2">
+            <Field label={tr('Rack set')}>
+              <input list="rack-sets" maxLength={80} aria-label={tr('Rack set')} className={input()} value={rackSet} onChange={e=>setRackSet(e.target.value)}/>
+              <datalist id="rack-sets">{[...new Set(assets.filter(a=>a.type==='Rack' && a.rackSet).map(a=>a.rackSet!))].map(s=><option key={s} value={s}/>)}</datalist>
+            </Field>
+            <p className="text-xs text-ink-muted">{tr('Rack set hint')}</p>
+            {rackSet.trim() && <Field label={tr('Position from left')} error={errors.rackPosition}>
+              <input type="number" min="1" max="999" aria-label={tr('Position from left')} className={input()} value={rackPosition||''} onChange={e=>setRackPosition(Number(e.target.value))}/>
+            </Field>}
           </div>}
           {form.type === 'Rack' && <Field label={tr('Capacity (U)')} error={errors.rackUnits}>
             <input aria-label={tr('Capacity (U)')} type="number" min="1" max="100" value={rackUnits}

@@ -108,11 +108,29 @@ namespace HexoraITApi.Migrations
                         .HasColumnType("jsonb")
                         .HasDefaultValueSql("'[]'");
 
+                    b.Property<string>("PhotoIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'");
+
                     b.Property<string>("Ports")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("jsonb")
                         .HasDefaultValueSql("'[]'");
+
+                    b.Property<int?>("PortsPerRow")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PortsPerSection")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("RackPosition")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("RackSet")
+                        .HasColumnType("text");
 
                     b.Property<int?>("RackUnits")
                         .HasColumnType("integer");
@@ -183,6 +201,12 @@ namespace HexoraITApi.Migrations
 
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid");
+
+                    b.Property<Guid?>("OrganizerId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("PortColor")
+                        .HasColumnType("integer");
 
                     b.Property<Guid?>("ProjectId")
                         .HasColumnType("uuid");
@@ -258,6 +282,23 @@ namespace HexoraITApi.Migrations
                     b.ToTable("AssetLocations");
                 });
 
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetPhoto", b =>
+                {
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("AssetId", "Id");
+
+                    b.ToTable("AssetPhotos");
+                });
+
             modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetRelation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -281,6 +322,13 @@ namespace HexoraITApi.Migrations
 
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("PatchCords")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'");
 
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid");
@@ -3444,6 +3492,15 @@ namespace HexoraITApi.Migrations
                         .OnDelete(DeleteBehavior.NoAction);
 
                     b.Navigation("Organization");
+                });
+
+            modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetPhoto", b =>
+                {
+                    b.HasOne("HexoraITApi.Domain.Entities.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("HexoraITApi.Domain.Entities.AssetRelation", b =>

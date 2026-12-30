@@ -468,17 +468,165 @@ test('service renewal preserves price history and has its own PDF selection', as
   assert.ok(!(await mockApi.request('GET', docs + 'items/contracts')).some(s => s.id === created.id))
 })
 
+test('asset photos can be replaced and removed independently of asset updates', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const path = '/assets?organizationId=' + org
+  const device = await mockApi.request('POST', path, JSON.stringify({name:'Switch', type:'Switch', portsPerRow:12}))
+  const url = '/assets/' + device.id + '/photos'
+  const first = {id:crypto.randomUUID(),content:'/9j/2Q=='}
+  const next = {...first,id:crypto.randomUUID()}
+  const put = changes => mockApi.request('PUT',url,JSON.stringify(changes))
+  await put([first])
+  await mockApi.request('PUT','/assets/'+device.id,JSON.stringify({name:'SW',photoIds:[],portsPerRow:24}))
+  const updated = (await mockApi.request('GET',path)).find(a=>a.id===device.id)
+  assert.deepEqual(updated.photoIds,[first.id])
+  assert.equal(updated.portsPerRow,12)
+  await put([{id:first.id,content:null},next])
+  await assert.rejects(mockApi.request('GET',url+'/'+first.id),{status:404})
+  assert.equal((await mockApi.request('GET',url+'/'+next.id)).type,'image/jpeg')
+  await put([{id:next.id,content:null}])
+  await assert.rejects(mockApi.request('GET',url+'/'+next.id),{status:404})
+})
+
+test('rack patch cords follow a mount and reserve both endpoints until disconnected', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const post = (url, body) => mockApi.request('POST',url,JSON.stringify(body))
+  const put = (url, body) => mockApi.request('PUT',url,JSON.stringify(body))
+  const assets = '/assets?organizationId=' + org
+  const rack = await post(assets,{type:'Rack',name:'Rack A',rackUnits:10})
+  const device = await post(assets,{type:'Switch',name:'SW-1'})
+  const panel = {id:crypto.randomUUID(),name:'P1',firstUnit:1,height:1,ports:[{connected:false,description:''}]}
+  const path = '/assets/'+rack.id
+  await put(path+'/hardware',{version:0,panels:[panel],ports:[],managedSwitch:false})
+  const mount = await post(path+'/relations',{kind:'rackMount',targetId:device.id,firstUnit:2,height:1})
+  const relation = path+'/relations/'+mount.id
+  const route = relation+'/patch-cord?disconnect='
+  const cord = {panelId:panel.id,panelPort:1,switchPort:24,color:5}
+  await assert.rejects(put(route+'false',{...cord,switchPort:25}),{status:400})
+  await put(route+'false',cord)
+  await assert.rejects(put(route+'false',{...cord,switchPort:2}),{status:409})
+  await put(relation+'/position',{firstUnit:6,height:2})
+  assert.deepEqual((await mockApi.request('GET',path+'/relations'))[0].patchCords,[cord])
+  const readDevice = async id => (await mockApi.request('GET',assets)).find(a=>a.id===id)
+  assert.equal((await readDevice(rack.id)).panels[0].ports[0].connected,true)
+  const sw = await readDevice(device.id)
+  assert.equal(sw.ports[23].connected,true)
+  sw.ports[23] = {connected:false,description:'Desk 8'}
+  const settings = {version:1,ports:sw.ports,panels:[],managedSwitch:false,portsPerSection:8}
+  await assert.rejects(put('/assets/'+device.id+'/hardware',{...settings,portsPerSection:0}),{status:400})
+  await put('/assets/'+device.id+'/hardware',settings)
+  assert.equal((await readDevice(device.id)).ports[23].connected,true)
+  assert.equal((await readDevice(device.id)).portsPerSection,8)
+  const remove = {version:2,panels:[],ports:[],managedSwitch:false,confirmLoss:true}
+  await assert.rejects(put(path+'/hardware',remove),{status:409})
+  await put(route+'true',cord)
+  assert.deepEqual((await readDevice(device.id)).ports[23],{connected:false,description:'Desk 8'})
+  assert.equal((await readDevice(rack.id)).panels[0].ports[0].connected,false)
+  await put(path+'/hardware',{...remove,version:3})
+})
+
+test('disconnecting a panel and a switch clears manual flags only on the chosen device', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const post = (url, body) => mockApi.request('POST',url,JSON.stringify(body))
+  const put = (url, body) => mockApi.request('PUT',url,JSON.stringify(body))
+  const assets = '/assets?organizationId=' + org
+  const rack = await post(assets,{type:'Rack',name:'Rack A',rackUnits:10})
+  const ports = [{connected:true,description:'Desk'}, {connected:false,description:'Office'}]
+  const device = await post(assets,{type:'Switch',name:'SW-1',ports})
+  const panel = {id:crypto.randomUUID(),name:'P1',firstUnit:1,height:1,ports}
+  const path = '/assets/'+rack.id
+  await put(path+'/hardware',{version:0,panels:[panel],ports:[],managedSwitch:false})
+  const mount = await post(path+'/relations',{kind:'rackMount',targetId:device.id,firstUnit:2,height:1})
+  await put(path+'/relations/'+mount.id+'/patch-cord?disconnect=false',
+    {panelId:panel.id,panelPort:2,switchPort:2,color:0})
+  const bulk = path+'/disconnect-ports'
+  const input = {panelId:panel.id,rackVersion:2,cableCount:1}
+  await assert.rejects(put(bulk,{...input,cableCount:0}),{status:409})
+  await put(bulk,input)
+  const read = async id => (await mockApi.request('GET',assets)).find(a=>a.id===id)
+  const disconnected = ports.map(p=>({...p,connected:false}))
+  assert.deepEqual((await read(rack.id)).panels[0].ports,disconnected)
+  assert.deepEqual((await read(device.id)).ports,ports)
+  assert.deepEqual((await mockApi.request('GET',path+'/relations'))[0].patchCords,[])
+  await put(bulk,{mountId:mount.id,rackVersion:3,switchVersion:2,cableCount:0})
+  assert.deepEqual((await read(device.id)).ports,disconnected)
+})
+
+test('RJ45 wiring connects independent devices and cross-rack panels without reusing ports', async () => {
+  localStorage.clear()
+  await signIn('admin@hexorait.local', 'DemoAdmin123!')
+  const org = (await mockApi.request('GET', '/organizations'))[0].id
+  const post = (url, body) => mockApi.request('POST',url,JSON.stringify(body))
+  const put = (url, body) => mockApi.request('PUT',url,JSON.stringify(body))
+  const assets = '/assets?organizationId=' + org
+  const read = async device => (await mockApi.request('GET',assets)).find(a=>a.id===device.id)
+  const rack = await post(assets,{type:'Rack',name:'A',rackSet:'Lab',rackPosition:1,rackUnits:12})
+  const peer = await post(assets,{type:'Rack',name:'B',rackSet:'Lab',rackPosition:2,rackUnits:12})
+  const sw = await post(assets,{type:'Switch',name:'SW'})
+  const ports = [{connected:false,description:'Desk 3'}]
+  const pc = await post(assets,{type:'Workstation',name:'PC',ports})
+  const panel = {id:crypto.randomUUID(),name:'Patch',firstUnit:5,height:1,ports}
+  const path = '/assets/'+rack.id
+  await put(path+'/hardware',{version:0,panels:[panel],ports:[],managedSwitch:false})
+  const mount = await post('/assets/'+peer.id+'/relations',{kind:'rackMount',targetId:sw.id,firstUnit:3,height:2})
+  const url = '/assets/'+sw.id+'/wiring'
+  const cord = {sourceId:pc.id,sourcePort:1,switchId:sw.id,switchPort:4,color:3}
+  await put(url,cord)
+  await assert.rejects(put(url,{...cord,switchPort:5}),{status:409})
+  await assert.rejects(put(url,{...cord,sourcePort:2}),{status:400})
+  await put(url,{...cord,sourceId:rack.id,panelId:panel.id,switchPort:9})
+  const graph = await mockApi.request('GET',url)
+  assert.equal(graph.cables.length,2)
+  assert.equal((await read(pc)).ports[0].connected,true)
+  assert.equal((await read(rack)).panels[0].ports[0].connected,true)
+  assert.equal((await read(peer)).rackPosition,2)
+  await assert.rejects(put('/assets/'+pc.id+'/hardware',{version:1,ports:[],panels:[],managedSwitch:false,confirmLoss:true}),{status:409})
+  const tray = {id:crypto.randomUUID(),name:'Organizer',firstUnit:7,height:1,ports:[],organizer:true}
+  const hardware = {version:(await read(rack)).hardwareVersion,panels:[(await read(rack)).panels[0],tray],ports:[],managedSwitch:false}
+  await assert.rejects(put(path+'/hardware',{...hardware,panels:[hardware.panels[0],{...tray,height:2}]}),{status:400})
+  await put(path+'/hardware',hardware)
+  const organizerId = (await read(rack)).panels.find(p=>p.organizer).id
+  const cable = graph.cables.find(c=>c.panelId)
+  await assert.rejects(put(url+'/route',{cable,rackId:rack.id,organizerId:panel.id}),{status:409})
+  await put(url+'/route',{cable,rackId:rack.id,organizerId})
+  const routed = (await mockApi.request('GET',url)).cables.find(c=>c.panelId)
+  assert.equal(routed.organizerId,organizerId)
+  assert.equal(routed.color,cable.color)
+  await put(url+'/route',{cable:routed})
+  const move = '/assets/'+peer.id+'/relations/'+mount.id+'/position'
+  const destination = {destinationRackId:rack.id,firstUnit:4,height:2}
+  await assert.rejects(put(move,destination),{status:409})
+  const outside = await post(assets,{type:'Rack',name:'Other',rackSet:'Outside',rackUnits:12})
+  await assert.rejects(put(move,{...destination,destinationRackId:outside.id}),{status:400})
+  await put(move,{...destination,firstUnit:1})
+  const moved = await mockApi.request('GET',url)
+  assert.equal(moved.mounts.find(m=>m.id===mount.id).sourceId,rack.id)
+  assert.deepEqual(moved.cables,graph.cables)
+  await put(path+'/disconnect-ports',{mountId:mount.id,rackVersion:(await read(rack)).hardwareVersion,switchVersion:2,cableCount:2})
+  assert.deepEqual((await read(pc)).ports,ports)
+  assert.deepEqual((await read(rack)).panels[0].ports,ports)
+  assert.deepEqual((await mockApi.request('GET',url)).cables,[])
+})
+
 test('rack panels are internal and port loss requires confirmation', async () => {
   localStorage.clear()
   await signIn('admin@hexorait.local', 'DemoAdmin123!')
   const org = (await mockApi.request('GET', '/organizations'))[0].id
   const path = '/assets?organizationId=' + org
   const rack = await mockApi.request('POST', path, JSON.stringify({name:'R',type:'Rack',rackUnits:12}))
-  const panel = {id:crypto.randomUUID(), name:'PP-1',firstUnit:1,height:1,ports:[{description:'Room 101',connected:true}]}
+  const panel = {id:crypto.randomUUID(), name:'PP-1',portsPerRow:12,firstUnit:1,height:1,ports:[{description:'Room 101',connected:true}]}
   const put = (version,panels,confirmLoss = false) => mockApi.request('PUT','/assets/'+rack.id+'/hardware',
     JSON.stringify({version,panels,ports:[],managedSwitch:false,confirmLoss}))
+  await assert.rejects(put(0,[{...panel,portsPerRow:0}]),{status:400})
   await put(0,[panel])
   const list = await mockApi.request('GET',path)
+  assert.equal(list.find(a=>a.id===rack.id).panels[0].portsPerRow,12)
   assert.equal(list.find(a=>a.id===rack.id).panels[0].ports[0].description,'Room 101')
   assert.ok(!list.some(a=>a.id===panel.id))
   await assert.rejects(put(1,[]),{status:409})

@@ -128,6 +128,28 @@ public sealed class AssetServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task RackSetOrderAndRj45InterfacesRoundTripInAssetList()
+    {
+        var (_, org) = _fixture.SeedUserWithOrg();
+        var service = Service();
+        var rack = (AssetDto)(await service.CreateAsync(org.Id, Asset("Rack") with
+            { Type = AssetType.Rack, RackUnits = 12, RackSet = " Room A ", RackPosition = 3 })).Value!;
+        rack.RackSet.Should().Be("Room A");
+        rack.RackPosition.Should().Be(3);
+        var edit = new UpdateAssetDto("Rack", AssetType.Rack, rack.Status, "", "IT", "", [], "", null,
+            RackUnits: 12, RackSet: "Room A", RackPosition: 2);
+        (await service.UpdateAsync(rack.Id, edit)).StatusCode.Should().Be(204);
+        var pc = (AssetDto)(await service.CreateAsync(org.Id, Asset("PC") with
+            { Type = AssetType.Workstation, Ports = [new("Room 4", false), new("", false)] })).Value!;
+        _fixture.Db.ChangeTracker.Clear();
+        var all = (List<AssetDto>)(await service.GetAllAsync(org.Id, null)).Value!;
+        all.Single(a => a.Id == rack.Id).RackPosition.Should().Be(2);
+        all.Single(a => a.Id == pc.Id).Ports.Should().HaveCount(2);
+        (await service.HardwareAsync(pc.Id, new(0, false, [], [], true), default)).StatusCode.Should().Be(204);
+        ((AssetDto)(await service.GetByIdAsync(pc.Id)).Value!).Ports.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task RackMountsShareOneSetOfUnitsAndProtectPortDescriptions()
     {
         var (_, org) = _fixture.SeedUserWithOrg();

@@ -58,7 +58,8 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
             if (selection.ItemIds is not null && records.Select(item => item.Id).Distinct().Count() != selection.ItemIds.Distinct().Count())
                 return new(400, "Some selected records are unavailable in this organization. Refresh the selection.");
             count += records.Count;
-            characters += records.Sum(record => (long)record.Title.Length + record.Fields.Sum(field => (long)field.Value.Length) + record.Texts.Sum(text => (long)text.Content.Length) +
+            characters += records.Sum(record => (long)record.Title.Length + (record.Location?.Length ?? 0) + (record.Rack?.Size ?? 0) +
+                (record.PortNotes?.Sum(n => 40L + n.Device.Length + n.Description.Length) ?? 0) + record.Fields.Sum(field => (long)field.Value.Length) + record.Texts.Sum(text => (long)text.Content.Length) +
                 (record.Addresses?.Sum(ip => (long)ip.Ip.Length + ip.Label.Length + ip.Status.Length + ip.Notes.Length + ip.Details.Length) ?? 0));
             if (count > DocumentationCatalog.MaxRecords || characters > DocumentationCatalog.MaxCharacters)
                 return new(413, "The selected documentation is too large for one PDF. Select fewer records or sections.");
@@ -213,12 +214,29 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                 var ledger = (await db.InventoryEntries.Where(e => e.OrganizationId == org)
                     .Select(e => new { e.Number, e.AssetIds, e.UnitValue }).ToListAsync(token))
                     .SelectMany(e => e.AssetIds.Select(id => (id, e))).ToLookup(pair => pair.id, pair => pair.e);
+                var locations = await db.AssetLocations.AsNoTracking().Where(p => p.OrganizationId == org).ToDictionaryAsync(p => p.Id, token);
+                var racks = await RackSnapshotsAsync(org, devices, relations, token);
                 var outgoing = relations.ToLookup(r => r.SourceId);
                 var incoming = relations.ToLookup(r => r.TargetId);
                 foreach (var x in devices)
                 {
-                    var record = R(x, x.Id, x.Name, F("Type", x.Type), F("IP address", x.Ip), F("Location", x.Location), F("Owner", x.Owner),
+                    var record = R(x, x.Id, x.Name, F("Type", x.Type), F("IP address", x.Ip), F("Owner", x.Owner),
                         F("Technical owner", x.TechnicalOwner), F("Criticality", x.Criticality == AssetCriticality.Unspecified ? null : x.Criticality), F("Serial number", x.Serial));
+                    var location = x.LocationId is Guid place ? AssetLocation.Path(place, locations) : x.Location;
+                    var notes = new List<PortNote>();
+                    if (options.IncludeNotes)
+                    {
+                        void Append(string name, List<DevicePort> ports)
+                        {
+                            for (int n = 0; n < ports.Count; n++)
+                                if (!string.IsNullOrWhiteSpace(ports[n].Description))
+                                    notes.Add(new(name, n + 1, ports[n].Description.Trim()));
+                        }
+                        Append(x.Name, x.Ports);
+                        foreach (var panel in x.Panels.OrderByDescending(p => p.FirstUnit))
+                            Append($"U{panel.FirstUnit} · {panel.Name}", panel.Ports);
+                    }
+                    record = record with { Location = location?.Trim() ?? "", Rack = racks.GetValueOrDefault(x.Id), PortNotes = notes };
                     record.Fields.Add(new("Device status", "Asset-" + x.Status, true));
                     if (ledger[x.Id].FirstOrDefault() is { } entry)
                     {
@@ -230,6 +248,7 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                     foreach (var link in outgoing[x.Id].Concat(incoming[x.Id]))
                     {
                         var forward = link.SourceId == x.Id;
+                        if (forward && link.Kind == "rackMount" && record.Rack != null) continue;
                         if (!names.TryGetValue(forward ? link.TargetId : link.SourceId, out var name)) continue;
                         var label = link.Kind switch
                         {
@@ -238,7 +257,9 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                             "connectsThrough" => forward ? "Connects through" : "Provides connectivity for",
                             _ => forward ? "Depends on" : "Required by"
                         };
-                        record.Fields.Add(F(label, link.Kind == "rackMount" ? $"{name} · U{link.FirstUnit}–U{link.FirstUnit + link.Height - 1}" : name));
+                        if (link.Kind == "rackMount")
+                            name += link.Height == 1 ? $" · U{link.FirstUnit}" : $" · U{link.FirstUnit}–U{link.FirstUnit + link.Height - 1}";
+                        record.Fields.Add(F(label, name));
                     }
                     records.Add(Text(record, "Notes", x.Notes, options.IncludeNotes));
                 }

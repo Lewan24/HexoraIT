@@ -43,7 +43,7 @@ const ClientReports = lazy(() => import('./components/ClientReports'))
 const UserGuide = lazy(() => import('./components/UserGuide'))
 
 export type { View } from './lib/workspaceHistory'
-export type NavigateWorkspace = (view: View, id?: string, options?: { organizationId?: string; replace?: boolean; create?: boolean; section?: 'activity' | 'relations' }) => void
+export type NavigateWorkspace = (view: View, id?: string, options?: { organizationId?: string; replace?: boolean; create?: boolean; section?: 'activity' | 'relations' | 'rack' }) => void
 
 const AUDIT_PATH = `${import.meta.env.BASE_URL}audyt`
 const isAuditPath = (path: string) => path === AUDIT_PATH || path === AUDIT_PATH + '/'
@@ -92,7 +92,7 @@ function AuthenticatedApp() {
     if (v === 'asset-detail') {
       const asset = id ?? (view === 'asset-detail' ? url.searchParams.get('item') : null)
       if (asset) next.searchParams.set('item', asset)
-      if (options?.section === 'relations') next.searchParams.set('section', 'relations')
+      if (options?.section === 'relations' || options?.section === 'rack') next.searchParams.set('section', options.section)
     }
     if (id && ['inventory', 'incidents', 'tasks', 'licenses', 'warranty', 'contracts', 'plans', 'knowledge', 'contacts'].includes(v)) next.searchParams.set('record', id)
     if (id && v === 'audits') next.searchParams.set('audit', id)

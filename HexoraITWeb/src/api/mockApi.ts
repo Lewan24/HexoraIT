@@ -1,6 +1,6 @@
 import { nextServiceDate } from "../lib/serviceSchedule"
 import type { CountSheet, CountRow } from '../lib/stocktake'
-import type { InventoryEntry, InventoryRevision, ArticleSettings, ArticleRecord, ArticleCommand, AssetFieldChange, AssetLocation, AssetRelation, RackPanel, DevicePort, HardwareInput } from './types'
+import type { InventoryEntry, InventoryRevision, ArticleSettings, ArticleRecord, ArticleCommand, AssetFieldChange, AssetLocation, AssetRelation, RackPanel, DevicePort, HardwareInput, NetworkCable } from './types'
 import { ApiError } from "./errors"
 import { formatIpAddress, parseIpRange, rangeOffset, subnetAddressKind } from "../lib/ipRange"
 import { MODULE_ID, RESOURCES } from "../lib/permissions"
@@ -42,6 +42,7 @@ type DemoState = {
   resources: Record<ResourceName, Entity[]>
   stocktakes?: (CountSheet & { org: string; user: string })[]
   assetLocations?: (AssetLocation & { organizationId: string })[]
+  networkCables?: NetworkCable[]
   assetRelations?: AssetRelation[]
   passwordFolders?: Entity[]
   roles: Entity[]
@@ -609,6 +610,23 @@ async function dataUrl(file: File): Promise<string> {
   let binary = ""
   for (const byte of bytes) binary += String.fromCharCode(byte)
   return `data:${file.type || "application/octet-stream"};base64,${btoa(binary)}`
+}
+
+function syncPatchPorts(rack: Entity, device: Entity, cords: import('./types').PatchCord[], connected: boolean) {
+  for (const cord of cords) {
+    const panel = (rack.panels as RackPanel[]).find(p => p.id === cord.panelId)!
+    panel.ports[cord.panelPort-1]!.connected = connected
+    const ports = device.ports as DevicePort[]
+    ports[cord.switchPort-1]!.connected = connected
+  }
+  for (const asset of [rack, device]) {
+    asset.hardwareVersion = Number(asset.hardwareVersion ?? 0) + 1
+    asset.updatedAt = now()
+  }
+}
+
+function validPortSize(value: unknown) {
+  return value == null || (typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 256)
 }
 
 function saveTaskPhotos(state: DemoState, task: Entity, body: Record<string, unknown>) {
@@ -1553,11 +1571,11 @@ async function request<T>(
     return undefined as T
   }
 
-  const photo = route.match(/^\/(tasks|incidents)\/([^/]+)\/photos\/([^/]+)$/)
+  const photo = route.match(/^\/(tasks|incidents|assets)\/([^/]+)\/photos\/([^/]+)$/)
   if (photo && method === 'GET') {
-    const resource = photo[1] as 'tasks' | 'incidents'
+    const resource = photo[1] as 'tasks' | 'incidents' | 'assets'
     const task = state.resources[resource].find(t => t.id === photo[2])
-    const mine = task && user.systemRole === 'Client' && task.createdByUserId === user.id &&
+    const mine = resource !== 'assets' && task && user.systemRole === 'Client' && task.createdByUserId === user.id &&
       state.memberships.some(m => m.userId === user.id && m.organizationId === task.organizationId) &&
       !state.deletedOrganizationIds.includes(String(task.organizationId)) &&
       state.organizations.some(o => o.id === task.organizationId && !o.isArchived)
@@ -1832,10 +1850,102 @@ async function request<T>(
       })) } as T
   }
 
+  const wires = state.networkCables ?? []
+  function wired(id:string, port:number, panel?:string) {
+    return wires.some(c=>c.sourceId===id && (c.panelId ?? undefined)===panel && c.sourcePort===port ||
+      !panel && c.switchId===id && c.switchPort===port)
+  }
+  function jack(device:Entity, wire:NetworkCable) {
+    if (device.id === wire.switchId) return (device.ports as DevicePort[] | undefined)?.[wire.switchPort-1]
+    const ports = wire.panelId ? (device.panels as RackPanel[] | undefined)?.find(p=>p.id===wire.panelId)?.ports : device.ports as DevicePort[]
+    return ports?.[wire.sourcePort-1]
+  }
+  function syncJack(device:Entity, wire:NetworkCable, connected:boolean) {
+    const port = jack(device,wire)
+    if (!port) throw new ApiError(400,'Unknown port')
+    port.connected = connected
+    device.hardwareVersion = Number(device.hardwareVersion ?? 0)+1
+    device.updatedAt = now()
+  }
+  const wiringRoute = route.match(/^\/assets\/([^/]+)\/wiring(\/route)?$/)
+  if (wiringRoute) {
+    const target = state.resources.assets.find(a=>a.id===wiringRoute[1])
+    if (!target) throw new ApiError(404,'Unknown device')
+    const org = String(target.organizationId)
+    const visible = readableAssetIds(state,user,org)
+    if (!visible.has(target.id)) throw new ApiError(404,'Unknown device')
+    const mounts = (state.assetRelations ?? []).filter(m=>m.kind==='rackMount')
+    if (method === 'GET') return {
+      mounts:mounts.filter(m=>visible.has(m.targetId) && visible.has(m.sourceId)),
+      cables:wires.filter(c=>visible.has(c.sourceId) && visible.has(c.switchId)),
+    } as T
+    if (wiringRoute[2]) {
+      const {cable:c,rackId,organizerId} = body as unknown as {cable:NetworkCable; rackId?:string; organizerId?:string}
+      if (method!=='PUT' || !c || c.switchId!==target.id || !visible.has(c.sourceId) || !!rackId!==!!organizerId)
+        throw new ApiError(400,'Invalid route')
+      if (!demoPermission(state,user,org,'assets',true,c.sourceId) || (c.id && !demoPermission(state,user,org,'assets',true,c.switchId)))
+        throw new ApiError(403,'Access forbidden')
+      if (rackId) {
+        const owner=state.resources.assets.find(a=>a.id===rackId && a.type==='Rack' && visible.has(a.id))
+        if (!owner || !demoPermission(state,user,org,'assets',true,rackId)) throw new ApiError(403,'Access forbidden')
+        const locations=mounts.filter(m=>m.targetId===c.switchId || m.targetId===c.sourceId).map(m=>m.sourceId)
+        if (c.panelId) locations.push(c.sourceId)
+        if (!locations.includes(rackId) && !state.resources.assets.some(a=>visible.has(a.id) && locations.includes(a.id) && owner.rackSet && a.rackSet===owner.rackSet))
+          throw new ApiError(400,'Invalid rack')
+        if (!(owner.panels as RackPanel[])?.some(p=>p.organizer && p.id===organizerId)) throw new ApiError(409,'Unknown organizer')
+      }
+      const stored=c.id ? wires.find(w=>w.id===c.id && w.sourceId===c.sourceId && w.switchId===c.switchId &&
+          w.sourcePort===c.sourcePort && w.panelId===c.panelId) :
+        mounts.find(m=>m.sourceId===c.sourceId && m.targetId===c.switchId)?.patchCords?.find(p=>p.panelId===c.panelId && p.panelPort===c.sourcePort)
+      if (!stored || stored.switchPort!==c.switchPort || stored.color!==c.color || stored.organizerId!==c.organizerId)
+        throw new ApiError(409,'Cable changed')
+      stored.organizerId=organizerId
+      writeState(state)
+      return undefined as T
+    }
+    const input = body as unknown as NetworkCable
+    const {sourceId,panelId,sourcePort,switchId,switchPort,color} = input
+    const source = state.resources.assets.find(a=>a.id===sourceId && a.organizationId===org)
+    if (!source || !visible.has(source.id)) throw new ApiError(404,'Unknown device')
+    if (![source,target].every(a=>demoPermission(state,user,org,'assets',true,a.id))) throw new ApiError(403,'Access forbidden')
+    if (method!=='PUT' || sourceId===switchId || switchId!==target.id || target.type!=='Switch' ||
+        (source.type==='Rack')!==!!panelId || ![sourcePort,switchPort,color].every(Number.isInteger) ||
+        color<0 || color>7 || !jack(source,input) || !jack(target,input)) throw new ApiError(400,'Invalid connection')
+    if (input.id) {
+      const index = wires.findIndex(c=>c.id===input.id && c.sourceId===sourceId && c.switchId===switchId &&
+        c.sourcePort===sourcePort && c.switchPort===switchPort && c.panelId===panelId && c.color===color)
+      if (index<0) throw new ApiError(404,'Unknown cable')
+      wires.splice(index,1)
+    } else {
+      if (wired(sourceId,sourcePort,panelId ?? undefined) || wired(switchId,switchPort) ||
+        mounts.some(m=>m.patchCords?.some(c=>m.targetId===switchId && c.switchPort===switchPort ||
+          m.targetId===sourceId && c.switchPort===sourcePort ||
+          m.sourceId===sourceId && c.panelId===panelId && c.panelPort===sourcePort))) throw new ApiError(409,'Occupied')
+      wires.push({id:id(),sourceId,panelId,sourcePort,switchId,switchPort,color})
+    }
+    state.networkCables=wires
+    syncJack(source,input,!input.id)
+    syncJack(target,input,!input.id)
+    writeState(state)
+    return undefined as T
+  }
   const positionRoute = route.match(/^\/assets\/([^/]+)\/relations\/([^/]+)\/position$/)
+  const assetPhotos = route.match(/^\/assets\/([^/]+)\/photos$/)
+  if (method === 'PUT' && assetPhotos) {
+    const asset = state.resources.assets.find(a => a.id === assetPhotos[1])
+    if (!asset) throw new ApiError(404, 'Unknown asset')
+    if (!demoPermission(state,user,String(asset.organizationId),'assets',true,asset.id)) throw new ApiError(403, 'Access forbidden')
+    if (!Array.isArray(body) || !body.length || body.length > 10) throw new ApiError(400, 'Invalid photos')
+    saveTaskPhotos(state, asset, { photoChanges: body })
+    asset.updatedAt = now()
+    writeState(state)
+    return undefined as T
+  }
+  const disconnectRoute = route.match(/^\/assets\/([^/]+)\/disconnect-ports$/)
+  const patchRoute = route.match(/^\/assets\/([^/]+)\/relations\/([^/]+)\/patch-cord$/)
   const hardwareRoute = route.match(/^\/assets\/([^/]+)\/hardware$/)
-  if (method === 'PUT' && (hardwareRoute || positionRoute)) {
-    const device = state.resources.assets.find(a => a.id === (positionRoute ?? hardwareRoute)![1])
+  if (method === 'PUT' && (hardwareRoute || positionRoute || patchRoute || disconnectRoute)) {
+    const device = state.resources.assets.find(a => a.id === (positionRoute ?? patchRoute ?? disconnectRoute ?? hardwareRoute)![1])
     if (!device) throw new ApiError(404, 'Unknown device')
     const org = String(device.organizationId)
     if (!demoPermission(state,user,org,'assets',true,device.id)) throw new ApiError(403, 'Access forbidden')
@@ -1843,27 +1953,131 @@ async function request<T>(
     const panels = (device.panels ?? []) as RackPanel[]
     const fits = (u: number, h: number) => Number.isInteger(u) && Number.isInteger(h) && u >= 1 && h >= 1 && u+h-1 <= Number(device.rackUnits)
     const overlaps = (a:number,h:number,b:number,k:number) => a < b+k && b < a+h
-    if (positionRoute) {
-      const row = mounts.find(r => r.id === positionRoute[2] && readableAssetIds(state,user,org).has(r.targetId))
-      if (!row) throw new ApiError(404, 'Unknown mount')
+    if (disconnectRoute) {
+      const {panelId,mountId,cableCount,rackVersion,switchVersion} = body as unknown as import('./types').DisconnectPortsInput
+      if (device.type !== 'Rack' || !!panelId === !!mountId) throw new ApiError(400,'Invalid selection')
+      const panel = panels.find(p => p.id === panelId)
+      const selected = mounts.filter(m => panel ? m.patchCords?.some(c=>c.panelId===panel.id) : m.id === mountId)
+      if (!panel && !selected.length) throw new ApiError(404,'Unknown device')
+      const visible = readableAssetIds(state,user,org)
+      const changes = selected.map(m => {
+        const target = state.resources.assets.find(a=>a.id===m.targetId && a.type!=='Rack')
+        if (!target || !visible.has(target.id)) throw new ApiError(404,'Unknown device')
+        if (!panel && !demoPermission(state,user,org,'assets',true,target.id)) throw new ApiError(403,'Access forbidden')
+        if (!panel && (target.hardwareVersion ?? 0)!==switchVersion) throw new ApiError(409,'Version conflict')
+        const cords = (m.patchCords ?? []).filter(c=>!panel || c.panelId===panel.id)
+        return {target,m,cords}
+      })
+      const selectedId = panel ? device.id : selected[0]!.targetId
+      const direct = wires.filter(c=>c.sourceId===selectedId && (c.panelId ?? undefined)===panelId || !panel && c.switchId===selectedId)
+      if ((device.hardwareVersion ?? 0)!==rackVersion || direct.length + changes.reduce((n,x)=>n+x.cords.length,0)!==cableCount)
+        throw new ApiError(409,'Version conflict')
+      for (const cable of direct) {
+        const peer = state.resources.assets.find(a=>a.id===(cable.sourceId===selectedId ? cable.switchId : cable.sourceId))
+        if (!peer || !visible.has(peer.id) || !demoPermission(state,user,org,'assets',true,peer.id)) throw new ApiError(403,'Access forbidden')
+        syncJack(peer,cable,false)
+      }
+      state.networkCables=wires.filter(c=>!direct.includes(c))
+      for (const {target,m,cords} of changes) {
+        syncPatchPorts(device,target,cords,false)
+        m.patchCords = (m.patchCords ?? []).filter(c=>!cords.includes(c))
+        if (!panel) for (const port of target.ports as DevicePort[]) port.connected = false
+      }
+      if (panel) for (const port of panel.ports) port.connected = false
+      device.hardwareVersion = rackVersion+1
+      device.updatedAt = now()
+    } else if (patchRoute) {
+      const row = mounts.find(r => r.id === patchRoute[2] && readableAssetIds(state,user,org).has(r.targetId))
+      const target = state.resources.assets.find(a => a.id === row?.targetId && a.type === 'Switch')
+      if (!row || !target || device.type !== 'Rack') throw new ApiError(404,'Unknown mount')
+      const panel = panels.find(p => p.id === body.panelId)
+      const {panelPort, switchPort, color} = body as unknown as import('./types').PatchCord
+      if (!panel || !Number.isInteger(panelPort) || panelPort < 1 || panelPort > panel.ports.length ||
+        !Number.isInteger(switchPort) || switchPort < 1 || switchPort > ((target.ports ?? []) as DevicePort[]).length ||
+        !Number.isInteger(color) || color < 0 || color >= 8) throw new ApiError(400,'Invalid patch cord')
+      const cords = row.patchCords ??= []
+      if (url.searchParams.get('disconnect') === 'true') {
+        const index = cords.findIndex(c => c.panelId === panel.id && c.panelPort === panelPort && c.switchPort === switchPort && c.color === color)
+        if (index < 0) throw new ApiError(409,'Missing patch cord')
+        cords.splice(index,1)
+      } else {
+        if (wired(device.id,panelPort,panel.id) || wired(target.id,switchPort) || mounts.some(m => m.patchCords?.some(c => c.panelId === panel.id && c.panelPort === panelPort)) ||
+          cords.some(c => c.switchPort === switchPort)) throw new ApiError(409,'Occupied')
+        cords.push({panelId:panel.id,panelPort,switchPort,color})
+      }
+      syncPatchPorts(device,target,[{panelId:panel.id,panelPort,switchPort,color}],url.searchParams.get('disconnect') !== 'true')
+    } else if (positionRoute) {
+      const visible = readableAssetIds(state,user,org)
+      const target = state.resources.assets.find(a=>a.id===(body.destinationRackId ?? device.id) && a.organizationId===org)
+      if (!target || target.type!=='Rack' || device.type!=='Rack' || !visible.has(target.id)) throw new ApiError(404,'Unknown rack')
+      if (!demoPermission(state,user,org,'assets',true,target.id)) throw new ApiError(403,'Access forbidden')
+      const panel = body.panel ? panels.find(p=>p.id===positionRoute[2]) : undefined
+      const row = body.panel ? undefined : mounts.find(r=>r.id===positionRoute[2] && visible.has(r.targetId))
+      if (!row && !panel) throw new ApiError(404,'Unknown mount')
       const u = Number(body.firstUnit), h = Number(body.height)
-      if (!fits(u,h)) throw new ApiError(400,'Invalid units')
-      if (mounts.some(r=>r.id!==row.id && overlaps(u,h,r.firstUnit!,r.height!)) || panels.some(p=>overlaps(u,h,p.firstUnit,p.height))) throw new ApiError(409,'Occupied')
-      Object.assign(row,{firstUnit:u,height:h,face:'both'})
+      const destPanels = (target.panels ?? []) as RackPanel[]
+      if (!Number.isInteger(u) || !Number.isInteger(h) || u<1 || h<1 || u+h-1>Number(target.rackUnits) ||
+          (target!==device && (!device.rackSet || device.rackSet!==target.rackSet))) throw new ApiError(400,'Invalid destination')
+      if ((panel && h!==panel.height) || (row && target!==device && h!==row.height) ||
+          state.assetRelations?.some(r=>r.sourceId===target.id && r.kind==='rackMount' && r!==row && overlaps(u,h,r.firstUnit!,r.height!)) ||
+          destPanels.some(p=>p!==panel && (panel?.id===p.id || overlaps(u,h,p.firstUnit,p.height)))) throw new ApiError(409,'Occupied')
+      if (target!==device) {
+        const checkPeer = (peer:string) => {
+          if (!visible.has(peer) || !demoPermission(state,user,org,'assets',true,peer)) throw new ApiError(409,'Unavailable peer')
+        }
+        if (panel) {
+          if (destPanels.length>=100) throw new ApiError(409,'Panel limit')
+          for (const cable of wires) if (cable.sourceId===device.id && cable.panelId===panel.id) {
+            checkPeer(cable.switchId)
+            cable.sourceId=target.id
+          }
+          device.panels=panels.filter(p=>p!==panel)
+          target.panels=[...destPanels,panel]
+        }
+        for (const m of row ? [row] : mounts) {
+          m.patchCords=(m.patchCords ?? []).filter(c=>{
+            if (panel && c.panelId!==panel.id) return true
+            checkPeer(m.targetId)
+            wires.push({id:id(),sourceId:panel ? target.id : device.id,panelId:c.panelId,sourcePort:c.panelPort,
+              switchId:m.targetId,switchPort:c.switchPort,color:c.color,organizerId:c.organizerId})
+            return false
+          })
+        }
+        state.networkCables=wires
+      }
+      if (panel || target!==device) for (const r of new Set([device,target])) r.hardwareVersion=Number(r.hardwareVersion ?? 0)+1
+      if (panel) panel.firstUnit=u
+      if (row) Object.assign(row,{sourceId:target.id,firstUnit:u,height:h,face:'both'})
     } else {
       const data = body as unknown as HardwareInput
       const validPorts = (p:DevicePort[]) => Array.isArray(p) && p.length <= 256 && p.every(v => typeof v.description==='string' && v.description.length<=250 && typeof v.connected==='boolean')
       if ((device.hardwareVersion ?? 0) !== data.version) throw new ApiError(409,'Version conflict')
-      if (!['Rack','Switch'].includes(String(device.type)) || !validPorts(data.ports) || !Array.isArray(data.panels) ||
-          data.panels.length>100 || device.type==='Switch' && data.panels.length || device.type==='Rack' && (data.ports.length || data.managedSwitch)) throw new ApiError(400,'Invalid hardware')
+      if (device.type !== 'Switch' && data.managedSwitch || !validPortSize(data.portsPerRow) || !validPortSize(data.portsPerSection) || !validPorts(data.ports) || !Array.isArray(data.panels) ||
+          data.panels.length>100 || device.type!=='Rack' && data.panels.length || device.type==='Rack' && (data.ports.length || data.managedSwitch)) throw new ApiError(400,'Invalid hardware')
+      if (mounts.some(m => m.patchCords?.some(c => !data.panels.some(p => p.id === c.panelId && p.ports.length >= c.panelPort))) ||
+          state.assetRelations?.some(m => m.targetId === device.id && m.patchCords?.some(c => c.switchPort > data.ports.length)))
+        throw new ApiError(409,'Disconnect patch cords first')
       if (!data.confirmLoss && (data.ports.length < ((device.ports ?? []) as DevicePort[]).length ||
           panels.some(p=>!data.panels.some(n=>n.id===p.id && n.ports.length>=p.ports.length)))) throw new ApiError(409,'Confirmation required')
       for (const [i,p] of data.panels.entries()) {
-        if (!p.id || !p.name?.trim() || p.name.length>120 || !validPorts(p.ports) || !p.ports.length || !fits(p.firstUnit,p.height)) throw new ApiError(400,'Invalid panel')
+        if (!p.id || !p.name?.trim() || p.name.length>120 || !validPortSize(p.portsPerRow) || !validPortSize(p.portsPerSection) || !validPorts(p.ports) ||
+            (p.organizer ? p.organizer!==true || p.height!==1 || p.ports.length || p.portsPerRow!=null || p.portsPerSection!=null : !p.ports.length) || !fits(p.firstUnit,p.height)) throw new ApiError(400,'Invalid panel')
         if (mounts.some(r=>overlaps(p.firstUnit,p.height,r.firstUnit!,r.height!)) ||
             data.panels.slice(0,i).some(n=>p.id===n.id || overlaps(p.firstUnit,p.height,n.firstUnit,n.height))) throw new ApiError(409,'Occupied')
       }
-      Object.assign(device,{ports:data.ports,panels:data.panels,managedSwitch:data.managedSwitch,hardwareVersion:data.version+1,updatedAt:now()})
+      for (const wire of wires.filter(c=>c.sourceId===device.id || c.switchId===device.id)) {
+        const port = jack({...device,ports:data.ports,panels:data.panels},wire)
+        if (!port) throw new ApiError(409,'Disconnect cables first')
+        port.connected=true
+      }
+      for (const mount of state.assetRelations ?? []) {
+        for (const cord of mount.patchCords ?? []) {
+          if (mount.targetId === device.id) data.ports[cord.switchPort-1]!.connected = true
+          if (mount.sourceId === device.id) data.panels.find(p => p.id === cord.panelId)!.ports[cord.panelPort-1]!.connected = true
+        }
+      }
+      for (const p of data.panels) if (p.organizer && !panels.some(old=>old.organizer && old.id===p.id)) p.id=id()
+      Object.assign(device,{portsPerSection:data.portsPerSection ?? null,portsPerRow:data.portsPerRow ?? device.portsPerRow,ports:data.ports,panels:data.panels,managedSwitch:data.managedSwitch,hardwareVersion:data.version+1,updatedAt:now()})
     }
     writeState(state)
     return undefined as T
@@ -1904,6 +2118,11 @@ async function request<T>(
     }
     const index = relations.findIndex(link => link.id === relationRoute[2] && link.sourceId === source.id && visible.has(link.targetId))
     if (method !== 'DELETE' || index < 0) throw new ApiError(404, 'Relation not found.')
+    const link = relations[index]!
+    if (link.patchCords?.length) {
+      const target = state.resources.assets.find(a => a.id === link.targetId)!
+      syncPatchPorts(source,target,link.patchCords,false)
+    }
     relations.splice(index, 1)
     writeState(state)
     return undefined as T
@@ -2035,8 +2254,12 @@ async function request<T>(
       if (collection === 'plans') body.assetIds = mergeAssetIds(body.assetIds ?? [], [], readableAssetIds(state, user, organizationId(url)))
       if (collection === 'assets') {
         if (body.type === 'PatchPanel') throw new ApiError(400,'Use the rack editor')
-        body.ports = body.type === 'Switch' ? body.ports ?? Array.from({length:24},()=>({description:'',connected:false})) : []
+        if (!validPortSize(body.portsPerRow) || !validPortSize(body.portsPerSection)) throw new ApiError(400,'Invalid row width')
+        body.ports = body.type === 'Rack' ? [] : body.ports ?? Array.from({length:body.type==='Switch'?24:0},()=>({description:'',connected:false}))
+        if (!Array.isArray(body.ports) || body.ports.length > 256) throw new ApiError(400,'Invalid port count')
         body.panels = []
+        delete body.photoIds
+        delete body.photoChanges
         body.hardwareVersion = 0
         applyAssetLocation(organizationId(url))
       }
@@ -2075,7 +2298,10 @@ async function request<T>(
         body.assetIds = mergeAssetIds(body.assetIds, item.assetIds, readableAssetIds(state, user, String(item.organizationId)))
       if (collection === 'contracts') serviceData(String(item.organizationId), item)
       if (collection === 'assets') {
-        for (const key of ['ports','panels','hardwareVersion','managedSwitch']) delete body[key]
+        if (body.type && body.type !== item.type && wires.some(c=>c.sourceId===item.id || c.switchId===item.id)) throw new ApiError(409,'Disconnect cables first')
+        if (body.type && body.type !== item.type && state.assetRelations?.some(m => m.targetId === item.id && m.patchCords?.length))
+          throw new ApiError(409,'Disconnect patch cords first')
+        for (const key of ['ports','panels','hardwareVersion','managedSwitch','portsPerRow','portsPerSection','photoIds','photoChanges']) delete body[key]
         if (((item.panels ?? []) as RackPanel[]).some(p=>body.type !== 'Rack' || p.firstUnit+p.height-1 > Number(body.rackUnits))) throw new ApiError(409,'Occupied')
         if (state.assetRelations?.some(r => r.kind === 'rackMount' && r.sourceId === item.id &&
             (body.type !== 'Rack' || r.firstUnit! + r.height! - 1 > Number(body.rackUnits)))) throw new ApiError(409, 'Rack mount conflict')
@@ -2102,14 +2328,14 @@ async function request<T>(
     if (!action && method === "DELETE") {
       if (collection === 'assets') {
         const { plans, incidents, tasks, knowledge, files, warranties, subnets } = state.resources
-        const linked = state.assetRelations?.some(link => link.sourceId === item.id || link.targetId === item.id) ||
+        const linked = wires.some(c=>c.sourceId===item.id || c.switchId===item.id) || state.assetRelations?.some(link => link.sourceId === item.id || link.targetId === item.id) ||
           [plans, incidents, tasks, knowledge, files, state.resources.inventory].some(records => records.some(record => record.organizationId === item.organizationId &&
             Array.isArray(record.assetIds) && record.assetIds.includes(item.id))) ||
           warranties.some(w => w.organizationId === item.organizationId && w.assetId === item.id) ||
           subnets.some(s => s.organizationId === item.organizationId && Array.isArray(s.ips) && s.ips.some(ip => ip.assetId === item.id))
         if (linked) throw new ApiError(409, 'Asset is still in use.')
       }
-      if (collection === 'tasks' || collection === 'incidents') {
+      if (collection === 'tasks' || collection === 'incidents' || collection === 'assets') {
         for (const photoId of (item.photoIds ?? []) as string[]) delete state.fileContents['photo:' + item.id + ':' + photoId]
       }
       state.resources[collection] = items.filter(

@@ -15,6 +15,10 @@ internal static class TaskPhotos
         Apply(db, incident.PhotoIds, changes, ids => incident.PhotoIds = ids,
             c => new IncidentPhoto { IncidentId = incident.Id, Id = c.Id, Content = c.Content ?? [] });
 
+    internal static bool Apply(AppDbContext db, Asset asset, List<TaskPhotoChange> changes) =>
+        Apply(db, asset.PhotoIds, changes, ids => asset.PhotoIds = ids,
+            c => new AssetPhoto { AssetId = asset.Id, Id = c.Id, Content = c.Content ?? [] });
+
     private static bool Apply(AppDbContext db, List<Guid> existing, List<TaskPhotoChange>? changes,
         Action<List<Guid>> update, Func<TaskPhotoChange, object> create)
     {

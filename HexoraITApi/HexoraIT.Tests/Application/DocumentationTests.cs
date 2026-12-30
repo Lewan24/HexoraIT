@@ -392,6 +392,106 @@ public sealed class DocumentationTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task RackDocumentationIncludesVisibleCordsAndOnlyRequestedNotes()
+    {
+        var (_, org) = fixture.SeedUserWithOrg();
+        var site = new AssetLocation { OrganizationId = org.Id, Name = "Łódź" };
+        var room = new AssetLocation { OrganizationId = org.Id, ParentId = site.Id, Name = "Serwerownia A" };
+        List<DevicePort> Ports(int count) => Enumerable.Range(1, count).Select(i => new DevicePort("", false)).ToList();
+        var panel = new RackPanel(Guid.NewGuid(), "PP-01", 11, 1, Ports(24), 24, 8);
+        panel.Ports[3] = new("Recepcja · gniazdo 2", true);
+        var guide = new RackPanel(Guid.NewGuid(), "Organizer 1U", 10, 1, [], Organizer: true);
+        var rack = new Asset { OrganizationId = org.Id, LocationId = room.Id, Name = "RACK 01", Type = AssetType.Rack,
+            RackUnits = 12, RackSet = "DC-01", RackPosition = 1, Panels = [panel, guide], SortIndex = 1 };
+        var sw = new Asset { OrganizationId = org.Id, LocationId = room.Id, Name = "SW-01", Type = AssetType.Switch,
+            Ports = Ports(48), PortsPerRow = 24, PortsPerSection = 8, Ip = "192.0.2.1", SortIndex = 2 };
+        sw.Ports[2] = new("Uplink do drugiej szafy", true);
+        sw.Ports[26] = new("Serwer kopii zapasowych", true);
+        var server = new Asset { OrganizationId = org.Id, LocationId = room.Id, Name = "NAS-01", Type = AssetType.Server,
+            Ip = "192.0.2.10", Ports = Ports(4), SortIndex = 3 };
+        var remote = new Asset { OrganizationId = org.Id, LocationId = room.Id, Name = "RACK 02", Type = AssetType.Rack,
+            RackUnits = 42, RackSet = "DC-01", RackPosition = 2, SortIndex = 4 };
+        var peer = new Asset { OrganizationId = org.Id, LocationId = room.Id, Name = "SW-02", Type = AssetType.Switch,
+            Ports = Ports(24), Ip = "192.0.2.2", SortIndex = 5 };
+        AssetRelation Mount(Asset parent, Asset item, int first, int height) => new() { OrganizationId = org.Id, SourceId = parent.Id,
+            TargetId = item.Id, FirstUnit = first, Height = height, Kind = "rackMount", Face = "both" };
+        var mount = Mount(rack, sw, 9, 1);
+        mount.PatchCords = [new(panel.Id, 4, 9, 0, guide.Id), new(panel.Id, 7, 12, 1, guide.Id),
+            new(panel.Id, 17, 16, 2, guide.Id), new(panel.Id, 22, 21, 3, guide.Id)];
+        AssetCable Wire(Asset source, int port, int target, int color) => new() { OrganizationId = org.Id, SourceId = source.Id,
+            TargetId = sw.Id, SourcePort = AssetCable.Jack(port), TargetPort = AssetCable.Jack(target),
+            Medium = "copper", PortColor = color, Label = $"Test-{target}" };
+        fixture.Db.AddRange(site, room, rack, sw, server, remote, peer, mount, Mount(rack, server, 5, 3), Mount(remote, peer, 35, 1),
+            Wire(server, 2, 27, 4), Wire(peer, 12, 3, 5),
+            new Asset { OrganizationId = org.Id, Name = "Drukarka", Type = AssetType.Printer, Location = "Biuro" },
+            new Asset { OrganizationId = org.Id, Name = "Laptop rezerwowy", Type = AssetType.Laptop });
+        await fixture.Db.SaveChangesAsync();
+        var request = new DocumentationRequestDto([new("assets", [rack.Id])]);
+        (await Service().GenerateAsync(org.Id, request)).StatusCode.Should().Be(200);
+        var single = renderer.Snapshot!.Sections.Single().Records.Single();
+        single.Location.Should().Be("Łódź › Serwerownia A");
+        single.Rack!.Wires.Should().HaveCount(6);
+        single.Rack.Wires.Count(w => w.Guide == guide.Id).Should().Be(4);
+        single.Rack.Faces.Should().HaveCount(4);
+        JsonSerializer.Serialize(single).Should().NotContain("Recepcja").And.NotContain("Uplink");
+        (await Service().GenerateAsync(org.Id, new([new("assets")], IncludeNotes: true))).StatusCode.Should().Be(200);
+        var records = renderer.Snapshot!.Sections.Single().Records;
+        records.Single(r => r.Id == sw.Id).PortNotes!.Select(n => n.Number).Should().Equal(3, 27);
+        records.Single(r => r.Id == rack.Id).PortNotes!.Single().Number.Should().Be(4);
+        var snapshot = renderer.Snapshot with { OrganizationName = "Hexora IT", PreparedBy = "Dział IT" };
+        var pdf = await new DocumentationPdfRenderer().RenderAsync(snapshot);
+        using var input = new MemoryStream(pdf);
+        using var doc = PdfReader.Open(input, PdfDocumentOpenMode.Import);
+        doc.PageCount.Should().BeGreaterThan(3);
+        if (Environment.GetEnvironmentVariable("HEXORA_RACK_PREVIEW") is { Length: > 0 } path)
+            await File.WriteAllBytesAsync(path, pdf);
+    }
+
+    [Fact]
+    public async Task RackPagesHandleDenseAndSplitLayoutsWithoutSplittingDevices()
+    {
+        Guid rack = Guid.NewGuid(), panel = Guid.NewGuid(), sw = Guid.NewGuid();
+        var wires = Enumerable.Range(1,48).Select(n => new RackWire(new(rack, panel, n), new(sw, null, 49 - n),
+            n % 8, null, $"Panel · {n}", $"Switch · {49-n}", null)).ToList();
+        var faces = new List<RackFace>
+        {
+            new(rack, panel, "PP-A", "PatchPanel", null, 99, 1, 48, 24, 8),
+            new(sw, null, "Switch A", "Switch", "192.0.2.11", 98, 1, 48, 24, 8),
+            new(Guid.NewGuid(), null, "Storage chassis", "Storage", null, 45, 10, 4, 4, null),
+            new(Guid.NewGuid(), null, "Core", "Switch", null, 4, 2, 256, 48, 8)
+        };
+        var snapshot = new DocumentationSnapshot("Example", "", "IT", DateTime.UtcNow, new([new("assets")], Language: "en"),
+            [new("assets", [new(rack, "Cabinet A", [], [], Rack: new(100, null, null, faces, wires)),
+                new(Guid.NewGuid(), "Empty cabinet", [], [], Rack: new(4, null, null, [], []))])]);
+        var pdf = await new DocumentationPdfRenderer().RenderAsync(snapshot);
+        using var input = new MemoryStream(pdf);
+        using var document = PdfReader.Open(input, PdfDocumentOpenMode.Import);
+        document.PageCount.Should().BeInRange(3, 4);
+        if (Environment.GetEnvironmentVariable("HEXORA_RACK_PREVIEW") is { Length: > 0 } path)
+            await File.WriteAllBytesAsync(Path.ChangeExtension(path, "dense.pdf"), pdf);
+    }
+
+    [Fact]
+    public void RackViewsCollapseGapsAndOmitEmptyCabinets()
+    {
+        double[] Heights(int capacity, params int[] positions)
+        {
+            var faces = positions.Select(u => new RackFace(Guid.NewGuid(), null, "Server", "Server", null, u, 1, 0, null, null)).ToList();
+            var rack = new DocumentationRack(capacity, null, null, faces, []);
+            var snapshot = new DocumentationSnapshot("Example", "", "", DateTime.UtcNow, new([new("assets")]),
+                [new("assets", [new(Guid.NewGuid(), "Rack", [], [], Rack: rack)])]);
+            return new DocumentationPdfRenderer().BuildDocument(snapshot).Sections[2].Elements
+                .OfType<MigraDoc.DocumentObjectModel.Tables.Table>().Where(t => t.Tag != null)
+                .Select(t => t.Rows[0].Height.Point).ToArray();
+        }
+        Heights(100).Should().BeEmpty();
+        Heights(100, 54).Should().Equal(Heights(1, 1));
+        Heights(100, 97, 2).Should().Equal(Heights(3, 3, 1));
+        (Heights(3, 3, 1).Single() - Heights(2, 2, 1).Single()).Should().BeInRange(1, 10);
+        Heights(100, Enumerable.Range(1, 100).ToArray()).Length.Should().BeGreaterThan(1);
+    }
+
     private sealed class CaptureRenderer : IDocumentationPdfRenderer
     {
         public DocumentationSnapshot? Snapshot { get; private set; }

@@ -2,8 +2,20 @@ namespace HexoraITApi.Domain.Entities;
 
 public enum AssetCriticality { Unspecified, Low, Medium, High, Critical }
 
+public sealed class AssetPhoto
+{
+    public Guid AssetId { get; set; }
+    public Guid Id { get; set; }
+    public byte[] Content { get; set; } = [];
+}
+
 public class Asset : BaseEntity
 {
+    public List<Guid> PhotoIds { get; set; } = [];
+    public string? RackSet { get; set; }
+    public int? RackPosition { get; set; }
+    public int? PortsPerSection { get; set; }
+    public int? PortsPerRow { get; set; }
     public string Name { get; set; } = "";
     public bool ManagedSwitch { get; set; }
     public int HardwareVersion { get; set; }

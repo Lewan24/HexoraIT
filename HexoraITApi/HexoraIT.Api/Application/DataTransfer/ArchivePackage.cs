@@ -150,7 +150,13 @@ public sealed class ArchivePackage : IAsyncDisposable
                     fields.ExceptWith("Owner State ReviewDays NextReview VerifiedAt RequiresReview Version Steps".Split(' '));
                 if (schema.Type == typeof(Contract) && !keys.Contains(nameof(Contract.Service)))
                     fields.ExceptWith([nameof(Contract.Service), nameof(Contract.Renewals), nameof(Contract.ServiceVersion)]);
+                if (schema.Type == typeof(AssetRelation) && !keys.Contains("PatchCords")) fields.Remove("PatchCords");
                 if (schema.Type == typeof(AssetRelation) && !keys.Contains("FirstUnit")) fields.ExceptWith(["FirstUnit", "Height", "Face"]);
+                if (schema.Type == typeof(AssetCable) && !keys.Contains("OrganizerId")) fields.Remove("OrganizerId");
+                if (schema.Type == typeof(AssetCable) && !keys.Contains("PortColor")) fields.Remove("PortColor");
+                if (schema.Type == typeof(Asset) && !keys.Contains("RackSet")) fields.ExceptWith(["RackSet", "RackPosition"]);
+                if (schema.Type == typeof(Asset) && !keys.Contains("PortsPerSection")) fields.Remove("PortsPerSection");
+                if (schema.Type == typeof(Asset) && !keys.Contains("PortsPerRow")) fields.Remove("PortsPerRow");
                 if (schema.Type == typeof(Asset) && !keys.Contains("HardwareVersion"))
                     fields.ExceptWith(["ManagedSwitch", "HardwareVersion", "Ports", "Panels"]);
                 if (schema.Type == typeof(Asset) && !keys.Contains("RackUnits")) fields.Remove("RackUnits");
@@ -191,7 +197,7 @@ public sealed class ArchivePackage : IAsyncDisposable
                     article.Owner.Length > 200 || article.Version is < 1 or > 1000000000 || article.ReviewDays is < 1 or > 3650 ||
                     !KnowledgeService.ValidSteps(article.Steps))) Invalid("Invalid article settings.");
                 if (entity is Asset hardware && (!DevicePort.Valid(hardware.Ports) || !RackPanel.Valid(hardware.Panels, hardware.RackUnits) ||
-                    hardware.HardwareVersion < 0 || hardware.Panels.Count != 0 && hardware.Type != AssetType.Rack)) Invalid("Invalid device configuration.");
+                    hardware.RackSet?.Length > 80 || hardware.RackPosition is < 1 or > 999 || hardware.PortsPerSection is < 1 or > 256 || hardware.PortsPerRow is < 1 or > 256 || hardware.HardwareVersion < 0 || hardware.Panels.Count != 0 && hardware.Type != AssetType.Rack)) Invalid("Invalid device configuration.");
                 if (entity is Asset { RackUnits: < 1 or > 100 }) Invalid("Invalid rack capacity.");
                 if (entity is Subnet subnet)
                 {
@@ -225,6 +231,7 @@ public sealed class ArchivePackage : IAsyncDisposable
         var assets = Records.Select(r => r.Entity).OfType<Asset>().ToDictionary(a => a.Id);
         var cableNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var ports = new HashSet<(Guid Asset, string Port)>();
+        var panelPorts = new HashSet<(Guid Rack, Guid Panel, int Port)>();
         var mounted = new HashSet<Guid>();
         var units = new HashSet<(Guid Rack, string Face, int Unit)>();
         var relations = new HashSet<(Guid Source, Guid Target, string Kind)>();
@@ -265,15 +272,23 @@ public sealed class ArchivePackage : IAsyncDisposable
                     Reference("assets", c.SourceId);
                     Reference("assets", c.TargetId);
                     Reference("files", c.ProjectId);
-                    if (!c.Valid() || !cableNames.Add(c.Label.Trim()) || !ports.Add((c.SourceId, c.SourcePort.Trim().ToUpperInvariant())) ||
+                    if (!c.Valid() || c.PortColor != null && !c.Fits(assets[c.SourceId], assets[c.TargetId]) || !cableNames.Add(c.Label.Trim()) || !ports.Add((c.SourceId, c.SourcePort.Trim().ToUpperInvariant())) ||
                         !ports.Add((c.TargetId, c.TargetPort.Trim().ToUpperInvariant()))) Invalid("Invalid cable or occupied port.");
                     break;
                 case AssetRelation link:
                     Reference("assets", link.SourceId);
                     Reference("assets", link.TargetId);
+                    if (link.PatchCords is not { Count: <= 256 } || link.Kind != "rackMount" && link.PatchCords.Count > 0)
+                        Invalid("Invalid patch cords.");
                     if (link.Kind == "rackMount")
                     {
                         var rack = assets[link.SourceId];
+                        var switchPorts = new HashSet<int>();
+                        foreach (var cord in link.PatchCords!)
+                            if (cord == null || !cord.Fits(rack, assets[link.TargetId]) || !switchPorts.Add(cord.SwitchPort) ||
+                                !ports.Add((link.TargetId, AssetCable.Jack(cord.SwitchPort))) ||
+                                !ports.Add((rack.Id, AssetCable.Jack(cord.PanelPort, cord.PanelId).ToUpperInvariant())) ||
+                                !panelPorts.Add((rack.Id, cord.PanelId, cord.PanelPort))) Invalid("Invalid patch cord.");
                         if (rack.Panels.Any(p => p.FirstUnit < link.FirstUnit + link.Height && link.FirstUnit < p.FirstUnit + p.Height)) Invalid("Overlapping panel.");
                         if (rack.Type != AssetType.Rack || assets[link.TargetId].Type is AssetType.Rack or AssetType.VirtualMachine ||
                             !AssetRelation.Fits(rack.RackUnits, link.FirstUnit, link.Height, link.Face) || !mounted.Add(link.TargetId))

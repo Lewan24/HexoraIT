@@ -1,9 +1,12 @@
 import { MentionField, Discussion } from './Discussion'
-import { SwitchPorts } from './DevicePorts'
+import { DevicePorts } from './DevicePorts'
 import LabelButton from './LabelButton'
 import AssetStatusBadge from './AssetStatusBadge'
 import AssetHistory from './AssetHistory'
 import AssetIcon from './AssetIcon'
+import TaskPhotos from './TaskPhotos'
+import type { Asset, PhotoChange } from '../api/types'
+import { assetsApi } from '../api/resources'
 import RackLayout from './RackLayout'
 import AssetRelations from './AssetRelations'
 import { AssetFiles } from './FileAssetLinks'
@@ -23,6 +26,36 @@ import { updateWorkspaceParams, useWorkspaceParam } from '../lib/workspaceHistor
 
 interface Props { assetId: string | null; navigate: NavigateWorkspace }
 type Tab = 'rack' | 'overview' | 'history' | 'relations' | 'related' | 'documentation' | 'files' | 'changes'
+
+function AssetPhotos({ asset }: { asset: Asset }) {
+  const { canWrite, reloadAssets } = useApp()
+  const [changes, setChanges] = useState<PhotoChange[]>([])
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const writable = canWrite('assets', asset.id)
+  if (!writable && !asset.photoIds?.length) return null
+
+  async function save() {
+    setBusy(true)
+    setFailed(false)
+    try {
+      await assetsApi.photos(asset.id, changes)
+      setChanges([])
+      await reloadAssets()
+    } catch { setFailed(true) }
+    finally { setBusy(false) }
+  }
+
+  return <section className="space-y-3 rounded-xl border border-edge-default bg-navy-800 p-4">
+    <TaskPhotos resource="assets" taskId={asset.id} ids={asset.photoIds} changes={changes}
+      onChange={writable ? setChanges : undefined} onBusy={setBusy} disabled={busy}/>
+    {failed && <p role="alert" className="text-xs text-red-400">{tr('Photo update failed')}</p>}
+    {writable && changes.length > 0 && <div className="flex justify-end gap-3 text-xs">
+      <button disabled={busy} onClick={() => { setChanges([]); setFailed(false) }}>{tr('Cancel')}</button>
+      <button className="rounded-lg bg-blue-600 px-4 py-2 text-white disabled:opacity-50" disabled={busy} onClick={save}>{tr('Save')}</button>
+    </div>}
+  </section>
+}
 
 export default function AssetDetails({ assetId, navigate }: Props) {
   useLocale()
@@ -171,8 +204,8 @@ export default function AssetDetails({ assetId, navigate }: Props) {
       {tab === 'changes' && <Operations assetId={asset.id} />}
       {tab === 'overview' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div className="lg:col-span-2 space-y-4">
-            {asset.type === 'Switch' && <SwitchPorts device={asset} />}
+          <div className="min-w-0 lg:col-span-2 space-y-4">
+            <DevicePorts key={asset.id} device={asset} navigate={navigate}/>
             {/* General info */}
             <InfoCard title={tr("General Information")} icon={<Server size={14} className="text-blue-400" />}>
               <InfoRow icon={<MapPin size={12} />} label={tr("Location")} value={asset.location || tr("No location")} />
@@ -223,6 +256,7 @@ export default function AssetDetails({ assetId, navigate }: Props) {
                 </p>
               )}
             </div>
+            <AssetPhotos key={asset.id} asset={asset} />
             <Discussion resource="assets" recordId={asset.id}/>
           </div>
           {/* Right sidebar */}

@@ -53,7 +53,9 @@ export interface DashboardLayout { maxItems?: number; sectionOrder: string[]; hi
 export interface OrderedRecord { id: string; sortIndex?: number | null }
 
 export type RelationKind = 'runsOn' | 'dependsOn' | 'connectsThrough' | 'rackMount'
-export interface AssetRelation { id: string; sourceId: string; targetId: string; kind: RelationKind; firstUnit?: number | null; height?: number | null; face?: 'front' | 'rear' | 'both' | null }
+export interface DisconnectPortsInput { panelId?: string; mountId?: string; rackVersion: number; switchVersion?: number; cableCount: number }
+export interface PatchCord { organizerId?: string | null; panelId: string; panelPort: number; switchPort: number; color: number }
+export interface AssetRelation { patchCords?: PatchCord[]; id: string; sourceId: string; targetId: string; kind: RelationKind; firstUnit?: number | null; height?: number | null; face?: 'front' | 'rear' | 'both' | null }
 
 export interface AssetFieldChange {
   field: string
@@ -78,10 +80,14 @@ export interface AssetHistoryPage {
 }
 
 export interface AssetLocation { id: string; name: string; path: string; parentId: string | null }
+export interface NetworkCable { organizerId?: string | null; id?: string; sourceId: string; panelId?: string | null; sourcePort: number; switchId: string; switchPort: number; color: number }
+export interface Wiring { mounts: AssetRelation[]; cables: NetworkCable[] }
 export interface DevicePort { description: string; connected: boolean }
-export interface RackPanel { id: string; name: string; firstUnit: number; height: number; ports: DevicePort[] }
-export interface HardwareInput { version: number; managedSwitch: boolean; ports: DevicePort[]; panels: RackPanel[]; confirmLoss: boolean }
+export interface RackPanel { organizer?: boolean; portsPerSection?: number | null; portsPerRow?: number | null; id: string; name: string; firstUnit: number; height: number; ports: DevicePort[] }
+export interface HardwareInput { portsPerSection?: number | null; portsPerRow?: number; version: number; managedSwitch: boolean; ports: DevicePort[]; panels: RackPanel[]; confirmLoss: boolean }
 export interface Asset extends OrderedRecord {
+  rackSet?: string | null; rackPosition?: number | null
+  portsPerSection?: number | null; portsPerRow?: number | null; photoIds?: string[]
   hardwareVersion?: number; managedSwitch?: boolean; ports?: DevicePort[]; panels?: RackPanel[]
   rackUnits?: number | null
   specifications?: InventoryValues['fields']

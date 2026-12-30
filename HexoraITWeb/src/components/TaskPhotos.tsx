@@ -1,6 +1,6 @@
 import { photoIds } from "../lib/photoIds"
 import { useEffect, useRef, useState } from 'react'
-import { ImagePlus, Loader2, X } from 'lucide-react'
+import { ImagePlus, RefreshCw, Loader2, X } from 'lucide-react'
 import { v7 } from 'uuid'
 import { http } from '../api/http'
 import type { PhotoChange } from '../api/types'
@@ -60,7 +60,7 @@ function Thumbnail({ path, content, preview }: { path: string; content?: string 
 }
 
 interface Props {
-  resource?: 'tasks' | 'incidents'
+  resource?: 'tasks' | 'incidents' | 'assets'
   taskId?: string
   ids?: string[]
   changes?: PhotoChange[]
@@ -71,6 +71,7 @@ interface Props {
 
 export default function TaskPhotos({ resource = 'tasks', taskId, ids, changes = [], onChange, onBusy, disabled }: Props) {
   const input = useRef<HTMLInputElement>(null)
+  const replace = useRef<string | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const [preview, setPreview] = useState('')
   const [error, setError] = useState('')
@@ -80,10 +81,12 @@ export default function TaskPhotos({ resource = 'tasks', taskId, ids, changes = 
   async function add(files: File[]) {
     if (!files.length || !onChange) return
     setError('')
-    if (files.length + visible.length > 5) { setError(tr('Attach up to 5 photos.')); return }
+    const previous = replace.current
+    if (files.length + visible.length > (previous ? 6 : 5)) { setError(tr('Attach up to 5 photos.')); return }
     onBusy?.(true)
     try {
-      const next = [...changes]
+      const next = changes.filter(c => c.id !== previous)
+      if (previous && ids?.includes(previous)) next.push({ id: previous, content: null })
       for (const file of files) next.push(await prepare(file))
       onChange(next)
     } catch { setError(tr('Choose JPEG, PNG or WebP photos up to 10 MB each.')) }
@@ -98,7 +101,7 @@ export default function TaskPhotos({ resource = 'tasks', taskId, ids, changes = 
           void add(Array.from(e.target.files ?? []))
           e.target.value = ''
         }}/>
-        <button type="button" disabled={disabled || visible.length >= 5} onClick={() => input.current?.click()}
+        <button type="button" disabled={disabled || visible.length >= 5} onClick={() => { replace.current = null; input.current!.multiple = true; input.current?.click() }}
           className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-edge-default px-3 text-ink-link hover:bg-navy-700 disabled:opacity-50">
           <ImagePlus size={16}/>{tr('Add photos')}
         </button>
@@ -110,6 +113,9 @@ export default function TaskPhotos({ resource = 'tasks', taskId, ids, changes = 
       {visible.map(id => <div key={id} className="relative">
         <Thumbnail path={'/' + resource + '/' + taskId + '/photos/' + id} content={changes.find(c => c.id === id)?.content}
           preview={url => { setPreview(url); dialog.current?.showModal() }}/>
+        {onChange && resource === 'assets' && <button type="button" disabled={disabled} aria-label={tr('Replace photo')} title={tr('Replace photo')}
+          className="absolute left-1 top-1 rounded-full bg-black/75 p-1.5 text-white hover:bg-blue-600"
+          onClick={() => { replace.current = id; input.current!.multiple = false; input.current?.click() }}><RefreshCw size={14}/></button>}
         {onChange && <button type="button" disabled={disabled} aria-label={tr('Remove photo')}
           className="absolute right-1 top-1 rounded-full bg-black/75 p-1.5 text-white hover:bg-red-600"
           onClick={() => {
