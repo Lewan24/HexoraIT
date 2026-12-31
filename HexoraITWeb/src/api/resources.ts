@@ -91,6 +91,7 @@ export const organizationActivityApi = {
 
 const locationsUrl = (organizationId: string) => `/assets/locations${qs({ organizationId })}`
 export const assetsApi = {
+  hierarchy: (organizationId: string) => http.get<import("./types").AssetHierarchyLink[]>(`/assets/hierarchy${qs({ organizationId })}`),
   wiring: (id: string) => http.get<import('./types').Wiring>(`/assets/${id}/wiring`),
   routeCable: (cable: import('./types').NetworkCable, rackId?: string, organizerId?: string) =>
     http.put<void>(`/assets/${cable.switchId}/wiring/route`,{cable,rackId,organizerId}),
@@ -225,6 +226,8 @@ export const incidentsApi = {
 }
 
 export const knowledgeApi = {
+  procedurePdf: (id: string, version: number, language: string) =>
+    http.getBlob(`/knowledge/${id}/procedure.pdf${qs({ version: String(version), language })}`),
   history: (id: string, page: number) => http.get<ArticleRecord[]>(`/knowledge/${id}/history?page=${page}`),
   command: (id: string, command: ArticleCommand) => http.post<void>(`/knowledge/${id}/actions`, command),
   getAll: (organizationId: string) => http.getAllPages<KnowledgeArticle>(`/knowledge${qs({ organizationId })}`),

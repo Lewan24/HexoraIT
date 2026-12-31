@@ -1,6 +1,6 @@
 import { useAuth } from '../context/useAuth'
 import { CommentCount } from './Discussion'
-import { LayoutGrid, List, ClipboardCheck } from 'lucide-react'
+import { LayoutGrid, List, ClipboardCheck, ListTree, CornerDownRight } from 'lucide-react'
 import LabelButton from './LabelButton'
 import AssetStatusBadge from './AssetStatusBadge'
 import AssetIcon from './AssetIcon'
@@ -19,7 +19,9 @@ import {
 import { compareRecordOrder } from '../lib/recordOrder'
 import { useWorkspaceCreate } from '../lib/workspaceHistory'
 import { useApp } from '../context/useApp'
-import type { Asset } from '../api/types'
+import { assetsApi } from '../api/resources'
+import { assetHierarchy, type AssetRow } from '../lib/assetHierarchy'
+import type { Asset, AssetHierarchyLink } from '../api/types'
 import type { View } from '../App'
 
 function Criticality({ asset }: { asset: Asset }) {
@@ -86,6 +88,7 @@ interface Props { navigate: (v: View, id?: string) => void }
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
+const views = [['Organized', ListTree], ['Cards', LayoutGrid], ['Table', List]] as const
 const pageSizes = [8, 16, 24, 48, 96]
 
 export default function AssetInventory(props: Props) {
@@ -100,7 +103,18 @@ function AssetList({ navigate, storageKey }: Props & { storageKey: string }) {
   const { currentOrg, assets, inventory = [], isLoading, addAsset, updateAsset, deleteAsset, toggleStarAsset, canWrite } = useApp()
 
   const [query, setQuery] = useState('')
-  const [cards, setCards] = useState(true)
+  const [view, setView] = useState<typeof views[number][0]>('Organized')
+  const organized = view === 'Organized'
+  const [links, setLinks] = useState<AssetHierarchyLink[] | null>()
+  const [attempt, setAttempt] = useState(0)
+  const orgId = currentOrg?.id
+  useEffect(() => {
+    if (!organized || !orgId) return
+    let active = true
+    assetsApi.hierarchy(orgId).then(result => { if (active) setLinks(result) })
+      .catch(() => { if (active) setLinks(null) })
+    return () => { active = false }
+  }, [organized, orgId, attempt])
   const [locationId, setLocationId] = useState('')
   const [place, setPlace] = useState('')
   const [typeFilter, setTypeFilter] = useState('All')
@@ -146,7 +160,11 @@ function AssetList({ navigate, storageKey }: Props & { storageKey: string }) {
     try { localStorage.setItem(storageKey, JSON.stringify([safePage, pageSize])) }
     catch { /* Keep pagination available without storage. */ }
   }, [storageKey, safePage, pageSize, isLoading, assets.length])
-  const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
+  const offset = (safePage - 1) * pageSize
+  const rows: AssetRow[] = organized && links
+    ? assetHierarchy(filtered, links).slice(offset, offset + pageSize)
+    : filtered.slice(offset, offset + pageSize).map(asset => ({ asset, depth: 0 }))
+  const paged = rows.map(row => row.asset)
 
   const sort = (key: SortKey) => {
     if (key === sortKey) {
@@ -240,11 +258,12 @@ function AssetList({ navigate, storageKey }: Props & { storageKey: string }) {
               <span className="ml-2 font-mono text-xs text-ink-muted">{filtered.length}</span>
             </h2>
             {!!place && !selected.size && !!filtered.length && <LabelButton devices={filtered} />}
-            <div className="hidden rounded-lg border border-edge-default p-1 md:flex">
-              {[true, false].map(grid => <button key={String(grid)} aria-pressed={cards === grid}
-                aria-label={tr(grid ? 'Cards' : 'Table')} title={tr(grid ? 'Cards' : 'Table')} onClick={() => setCards(grid)}
-                className={'rounded-md p-2 ' + (cards === grid ? 'bg-blue-500/15 text-ink-link' : 'text-ink-muted hover:bg-navy-700')}>
-                {grid ? <LayoutGrid size={16}/> : <List size={16}/>}
+            <div className="flex rounded-lg border border-edge-default p-1">
+              {views.map(([name, Icon]) => <button key={name} aria-pressed={view === name}
+                aria-label={tr(name)} title={tr(name)} onClick={() => { if (view !== name) { setView(name); setPage(1) } }}
+                className={'rounded-md p-2 ' + (name === 'Table' ? 'hidden md:block ' : '') +
+                  (view === name ? 'bg-blue-500/15 text-ink-link' : 'text-ink-muted hover:bg-navy-700')}>
+                <Icon size={16}/>
               </button>)}
             </div>
           </div>
@@ -291,16 +310,23 @@ function AssetList({ navigate, storageKey }: Props & { storageKey: string }) {
         )}
       </div>
 
-      <div className={cards ? '' : 'md:hidden'}>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">
-        {paged.length === 0 ? (
+      {organized && links === null && <p role="alert" className="mb-3 text-sm text-amber-400">
+        {tr('Failed to load relations.')} <button className="underline" onClick={() => { setLinks(undefined); setAttempt(n => n + 1) }}>{tr('Retry')}</button>
+      </p>}
+      <div className={view === 'Table' ? 'md:hidden' : ''}>
+        <div className={organized ? 'grid gap-2' : 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3'}>
+        {organized && orgId && links === undefined ? <p role="status" className="text-sm text-ink-muted">{tr('Loading…')}</p> : paged.length === 0 ? (
           <div className="py-12 text-center">
             <Server size={28} className="text-ink-muted mx-auto mb-3 opacity-40" />
             <p className="text-sm text-ink-muted">{tr("No assets match your filter")}</p>
             <button onClick={() => { setQuery(''); setTypeFilter('All'); setStatusFilter('All'); setCriticality('All'); setPlace('') }} className="text-xs text-blue-400 hover:text-blue-300 mt-2 transition-colors">{tr("Clear filters")}</button>
           </div>
-        ) : paged.map(asset => (
-          <div key={asset.id} {...contextItem("assets", asset.id, asset.name)} data-context-native-selected={selected.has(asset.id) || undefined} className="bg-navy-800 border border-edge-subtle rounded-xl p-4 flex flex-col gap-3 transition-colors hover:border-blue-500/60 wrap-anywhere">
+        ) : rows.map(({ asset, depth, parent, mounted }) => (
+          <div key={asset.id} {...contextItem("assets", asset.id, asset.name)} data-context-native-selected={selected.has(asset.id) || undefined} style={depth ? { marginInlineStart: `min(${depth * 1.75}rem, 22%)` } : undefined}
+            className={'bg-navy-800 border border-edge-subtle rounded-xl flex flex-col transition-colors hover:border-blue-500/60 wrap-anywhere ' +
+              (organized ? 'p-3 gap-1 sm:flex-row sm:items-center sm:gap-3 ' : 'p-4 gap-3 ') +
+              (depth ? 'border-l-2 border-l-blue-500/50' : '')}>
+            {parent && <CornerDownRight aria-hidden size={16} className="hidden shrink-0 text-ink-link sm:block"/>}
             <div className="flex-1 min-w-0">
               {canWrite('assets', asset.id) && <input type="checkbox" className="float-left mr-2 mt-1" aria-label={asset.name} checked={selected.has(asset.id)} data-context-toggle-native="" onChange={() => toggleSelect(asset.id)} />}
               <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -309,11 +335,19 @@ function AssetList({ navigate, storageKey }: Props & { storageKey: string }) {
                 {numbers.has(asset.id) && <span className="block text-xs text-ink-muted wrap-anywhere">{numbers.get(asset.id)}</span>}
                 <AssetStatusBadge status={asset.status} />
               </div>
-              <p className="text-xs font-mono text-ink-secondary">{asset.ip} · {asset.location}</p>
-              <p className="text-xs text-ink-muted mt-1">{tr(asset.type)} · {asset.owner}</p>
+              {organized ? <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-secondary">
+                {parent && <span className="text-ink-link">{tr(mounted ? 'Mounted in' : 'Runs on')} · {parent.name}</span>}
+                <span>{tr(asset.type)}</span>
+                {asset.ip && <span className="font-mono">{asset.ip}</span>}
+                {asset.location && <span>{asset.location}</span>}
+                {asset.owner && <span>{asset.owner}</span>}
+              </div> : <>
+                <p className="text-xs font-mono text-ink-secondary">{asset.ip} · {asset.location}</p>
+                <p className="text-xs text-ink-muted mt-1">{tr(asset.type)} · {asset.owner}</p>
+              </>}
               <Criticality asset={asset} />
             </div>
-            <div className="flex items-center gap-1 border-t border-edge-subtle pt-2">
+            <div className={'flex items-center gap-1 border-edge-subtle ' + (organized ? 'sm:border-l sm:pl-2' : 'border-t pt-2')}>
               <LabelButton compact devices={[asset]} /><span className="flex-1" />
               <button data-context-action={tr(asset.starred ? "Unstar" : "Star")} disabled={!canWrite('assets', asset.id)} onClick={() => toggleStarAsset(asset.id)}
                 className={`p-2 rounded-md transition-colors ${asset.starred ? 'text-yellow-400' : 'text-ink-muted'}`}>
@@ -328,7 +362,7 @@ function AssetList({ navigate, storageKey }: Props & { storageKey: string }) {
       </div>
 
       {/* Desktop table */}
-      <div className={cards ? 'hidden' : 'hidden md:block bg-navy-800 border border-edge-subtle rounded-xl overflow-hidden'}>
+      <div className={view !== 'Table' ? 'hidden' : 'hidden md:block bg-navy-800 border border-edge-subtle rounded-xl overflow-hidden'}>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>

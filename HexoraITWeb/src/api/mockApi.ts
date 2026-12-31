@@ -1764,6 +1764,15 @@ async function request<T>(
     body.originalLocation = previous?.originalLocation ?? (place || previous?.location !== body.location ? previous?.location ?? '' : null)
   }
 
+  if (route === '/assets/hierarchy' && method === 'GET') {
+    const org = organizationId(url)
+    if (!state.organizations.some(o => o.id === org && !o.isArchived) || !demoPermission(state, user, org, 'assets'))
+      throw new ApiError(403, 'Access forbidden.')
+    const visible = readableAssetIds(state, user, org)
+    return (state.assetRelations ?? []).filter(r => (r.kind === 'rackMount' || r.kind === 'runsOn') &&
+      visible.has(r.sourceId) && visible.has(r.targetId)).map(({ sourceId, targetId, kind }) => ({ sourceId, targetId, kind })) as T
+  }
+
   const locationRoute = route.match(/^\/assets\/locations(?:\/([^/]+))?$/)
   if (locationRoute) {
     const org = organizationId(url)

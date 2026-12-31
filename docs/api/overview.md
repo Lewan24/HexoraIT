@@ -245,7 +245,9 @@ Próba usunięcia zasobu z zależnościami lub przypisanego do zadania, incydent
 
 ### Aktualność dokumentacji
 
-W żądaniach zapisu artykułu opcjonalne `settings` zawiera `owner`, `reviewDays` (1–3650 dni lub null), `nextReview` (data ISO lub null), `steps` (do 100 par `instruction` i `responsible`), `reason`, `draft` oraz przy edycji aktualny `changeToken`. Data ma pierwszeństwo przed cyklem. Bez daty serwer wylicza termin od ostatniej weryfikacji lub dnia zapisu w UTC. Istniejące artykuły pozostają opublikowane. Nieopublikowane artykuły i historia są dostępne dla edytorów danego artykułu.
+W żądaniach zapisu artykułu opcjonalne `settings` zawiera `owner`, `reviewDays` (1–3650 dni lub null), `nextReview` (data ISO lub null), `steps` (do 100 kroków z wymaganą instrukcją `instruction` do 500 znaków i opcjonalnym kontaktem `responsible` do 150 znaków), `reason`, `draft` oraz przy edycji aktualny `changeToken`. Data ma pierwszeństwo przed cyklem. Bez daty serwer wylicza termin od ostatniej weryfikacji lub dnia zapisu w UTC. Istniejące artykuły pozostają opublikowane. Nieopublikowane artykuły i historia są dostępne dla edytorów danego artykułu.
+
+`GET /api/knowledge/{id}/procedure.pdf?language=pl&version=3` zwraca PDF z krokami i kontaktami na prawach odczytu artykułu. Parametr `language` obsługuje `pl` (domyślnie) i `en`. Opcjonalny parametr `version` pozwala sprawdzić aktualność podglądu. Serwer zwraca 409 przy różnicy wersji lub 404 przy braku kroków albo widocznego artykułu.
 
 `GET /api/knowledge/{id}/history?page=1` zwraca po 10 zapisów z migawkami treści. `POST /api/knowledge/{id}/actions` przyjmuje `action` i `changeToken`. Dozwolone akcje to `submit`, `publish`, `retire`, `draft`, `verify`, `restore`, `start` i `confirm`. Przywracanie wymaga `recordId` i `reason`, tworzy nową wersję roboczą i zachowuje bieżące powiązania. Potwierdzenie kroku wskazuje wykonanie przez `recordId` oraz numer `step` liczony od zera. Każde wykonanie ma własny zapis treści i kroków. Konflikt wersji lub numeru kroku zwraca 409.
 

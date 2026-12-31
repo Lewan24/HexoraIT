@@ -46,6 +46,9 @@ public static class AssetEndpoints
             (await service.WireAsync(id, input, token)).ToHttpResult());
         group.MapPut("/{id:guid}/hardware", async (Guid id, HardwareInput input, IAssetService service, CancellationToken token) =>
             (await service.HardwareAsync(id, input, token)).ToHttpResult());
+        group.MapGet("/hierarchy", async (Guid organizationId, IAssetService service, CancellationToken token) =>
+            (await service.HierarchyAsync(organizationId, token)).ToHttpResult())
+            .Produces<List<AssetHierarchyLink>>().Produces(403);
         group.MapGet("/locations", async (Guid organizationId, IAssetService service, CancellationToken token) =>
             (await service.LocationsAsync(organizationId, token)).ToHttpResult())
             .Produces<List<AssetLocationDto>>().Produces(403);

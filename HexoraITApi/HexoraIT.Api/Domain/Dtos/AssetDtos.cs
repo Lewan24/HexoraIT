@@ -11,6 +11,7 @@ public record AssetDto(Guid Id, string Name, AssetType Type, AssetStatus Status,
 
 public record NetworkCable(Guid SourceId, Guid? PanelId, int SourcePort, Guid SwitchId, int SwitchPort, int Color, Guid? Id = null, Guid? OrganizerId = null);
 public record CableRoute(NetworkCable Cable, Guid? RackId, Guid? OrganizerId);
+public record AssetHierarchyLink(Guid SourceId, Guid TargetId, string Kind);
 public record WiringDto(List<AssetRelationDto> Mounts, List<NetworkCable> Cables);
 public record DisconnectPortsInput(Guid? PanelId, Guid? MountId, int RackVersion, int? SwitchVersion, int CableCount);
 public record MountPosition(int FirstUnit, int Height, Guid? DestinationRackId = null, bool Panel = false);

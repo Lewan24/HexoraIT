@@ -9,7 +9,7 @@ public sealed partial class KnowledgeService
 {
     internal static bool ValidSteps(List<ProcedureStep>? steps) => steps is { Count: <= 100 } &&
         steps.All(s => s is not null && !string.IsNullOrWhiteSpace(s.Instruction) && s.Instruction.Length <= 500 &&
-            !string.IsNullOrWhiteSpace(s.Responsible) && s.Responsible.Length <= 150);
+            s.Responsible is { Length: <= 150 });
 
     internal static bool ValidRecord(KnowledgeRecord entry)
     {
@@ -36,7 +36,7 @@ public sealed partial class KnowledgeService
         if (settings.Owner is not { Length: <= 200 } || settings.Reason is not { Length: <= 500 } ||
             settings.ReviewDays is < 1 or > 3650 || !ValidSteps(settings.Steps)) return false;
         item.Owner = settings.Owner.Trim();
-        item.Steps = settings.Steps;
+        item.Steps = settings.Steps.Select(s => s with { Responsible = s.Responsible.Trim() }).ToList();
         item.ReviewDays = settings.ReviewDays;
         item.NextReview = settings.NextReview ?? (item.ReviewDays is int days
             ? DateOnly.FromDateTime(item.VerifiedAt ?? DateTime.UtcNow).AddDays(days) : null);

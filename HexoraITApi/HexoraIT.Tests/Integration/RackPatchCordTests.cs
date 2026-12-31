@@ -54,7 +54,12 @@ public class RackPatchCordTests
 
         var move = $"/api/assets/{rack.Id}/relations/{first.Id}/position";
         var toRemote = new MountPosition(5, 1, remote.Id);
+        var hierarchy = $"/api/assets/hierarchy?organizationId={org.Id}";
+        Login(outsider);
+        (await client.GetAsync(hierarchy)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         Login(reader);
+        (await client.GetFromJsonAsync<List<AssetHierarchyLink>>(hierarchy)).Should().BeEquivalentTo(
+            new[] { new AssetHierarchyLink(rack.Id, asset.Id, "rackMount"), new AssetHierarchyLink(rack.Id, other.Id, "rackMount") });
         (await client.PutAsJsonAsync(move, toRemote)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         Login(owner);
         var url = $"/api/assets/{asset.Id}/wiring";

@@ -56,6 +56,7 @@ export type RelationKind = 'runsOn' | 'dependsOn' | 'connectsThrough' | 'rackMou
 export interface DisconnectPortsInput { panelId?: string; mountId?: string; rackVersion: number; switchVersion?: number; cableCount: number }
 export interface PatchCord { organizerId?: string | null; panelId: string; panelPort: number; switchPort: number; color: number }
 export interface AssetRelation { patchCords?: PatchCord[]; id: string; sourceId: string; targetId: string; kind: RelationKind; firstUnit?: number | null; height?: number | null; face?: 'front' | 'rear' | 'both' | null }
+export type AssetHierarchyLink = Pick<AssetRelation, "sourceId" | "targetId" | "kind">
 
 export interface AssetFieldChange {
   field: string

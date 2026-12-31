@@ -193,6 +193,8 @@ public sealed class AssetServiceTests : IDisposable
         (await service.AddRelationAsync(source.Id, new(target.Id, "invalid"))).StatusCode.Should().Be(400);
         var created = await service.AddRelationAsync(source.Id, new(target.Id, "runsOn"));
         var link = created.Value.Should().BeOfType<AssetRelationDto>().Subject;
+        (await service.HierarchyAsync(org.Id, default)).Value.Should().BeOfType<List<AssetHierarchyLink>>().Subject
+            .Should().Equal(new AssetHierarchyLink(source.Id, target.Id, "runsOn"));
         (await service.AddRelationAsync(source.Id, new(target.Id, "runsOn"))).StatusCode.Should().Be(409);
         target.Name = "Renamed";
         await _fixture.Db.SaveChangesAsync();
@@ -214,7 +216,7 @@ public sealed class AssetServiceTests : IDisposable
         var writable = new Asset { OrganizationId = org.Id, Name = "Writable" };
         var readOnly = new Asset { OrganizationId = org.Id, Name = "Read only" };
         var hidden = new Asset { OrganizationId = org.Id, Name = "Hidden" };
-        var link = new AssetRelation { OrganizationId = org.Id, SourceId = writable.Id, TargetId = hidden.Id, Kind = "dependsOn" };
+        var link = new AssetRelation { OrganizationId = org.Id, SourceId = writable.Id, TargetId = hidden.Id, Kind = "runsOn" };
         var role = new OrganizationRole
         {
             OrganizationId = org.Id, Name = "Custom",
@@ -229,6 +231,7 @@ public sealed class AssetServiceTests : IDisposable
         var service = Service();
         (await service.MoveAsync(org.Id, new([writable.Id, readOnly.Id], null), default)).StatusCode.Should().Be(403);
         (await service.CreateLocationAsync(org.Id, new("HQ", null), default)).StatusCode.Should().Be(403);
+        (await service.HierarchyAsync(org.Id, default)).Value.Should().BeOfType<List<AssetHierarchyLink>>().Subject.Should().BeEmpty();
         (await service.GetRelationsAsync(writable.Id)).Value.Should().BeOfType<List<AssetRelationDto>>().Subject.Should().BeEmpty();
         (await service.GetRelationsAsync(hidden.Id)).StatusCode.Should().Be(404);
         (await service.RemoveRelationAsync(writable.Id, link.Id)).StatusCode.Should().Be(404);

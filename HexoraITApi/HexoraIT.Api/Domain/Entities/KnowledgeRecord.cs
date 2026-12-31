@@ -1,6 +1,6 @@
 namespace HexoraITApi.Domain.Entities;
 
-public record ProcedureStep(string Instruction, string Responsible);
+public record ProcedureStep(string Instruction, string Responsible = "");
 
 public sealed class KnowledgeRecord
 {

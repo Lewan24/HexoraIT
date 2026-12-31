@@ -1,3 +1,4 @@
+using HexoraITApi.Application.Documentation;
 using HexoraITApi.Api;
 using HexoraITApi.Application;
 using HexoraITApi.Domain.Dtos;
@@ -18,6 +19,17 @@ public static class KnowledgeEndpoints
             .Produces(StatusCodes.Status204NoContent).ProducesValidationProblem().Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
         group.MapDelete("/{id:guid}", DeleteAsync).Produces(StatusCodes.Status204NoContent).Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
         group.MapPatch("/{id:guid}/star", ToggleStarAsync).Produces<KnowledgeStarredDto>().Produces(StatusCodes.Status403Forbidden).Produces(StatusCodes.Status404NotFound);
+        group.MapGet("/{id:guid}/procedure.pdf", async (Guid id, string? language, int? version,
+            IKnowledgeService service, HttpResponse response, CancellationToken token) =>
+        {
+            var result = await service.GetByIdAsync(id, token);
+            if (result.Value is not KnowledgeArticleDto article) return result.ToHttpResult();
+            if (article.Steps is not { Count: > 0 }) return Results.NotFound();
+            if (version.HasValue && version != article.Version) return Results.Conflict();
+            response.Headers.CacheControl = "private, no-store";
+            var pdf = await DocumentationPdfRenderer.RenderProcedureAsync(article, language != "en", token);
+            return Results.File(pdf, "application/pdf", $"HexoraIT-{id}-v{article.Version}.pdf");
+        }).Produces(200, contentType: "application/pdf").Produces(404).Produces(409);
         group.MapGet("/{id:guid}/history", async (Guid id, int? page, IKnowledgeService service, CancellationToken token) =>
             (await service.HistoryAsync(id, page ?? 1, token)).ToHttpResult())
             .Produces<List<ArticleRecordDto>>().Produces(400).Produces(403).Produces(404);

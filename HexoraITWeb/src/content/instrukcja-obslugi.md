@@ -203,7 +203,11 @@ Na pulpicie kafelek **Przeglądy dokumentacji** pokazuje zmiany powiązanych zas
 
 Aby przygotować artykuł do akceptacji, zaznacz zapis jako szkic. W szczegółach incydentu z opisanym rozwiązaniem możesz wybrać **Utwórz szkic artykułu**. Sprawdź treść, usuń poufne dane i zweryfikuj powiązania. Szkic widzą osoby z prawem edycji artykułu. Po wybraniu **Przekaż do akceptacji** edytor sprawdza treść oraz zakres dostępu i wybiera **Zatwierdź i opublikuj**. Czytelnicy zobaczą opublikowany artykuł. Wycofanie ukrywa artykuł przed czytelnikami. Przywrócenie starej wersji wymaga uzasadnienia i tworzy nowy szkic.
 
-Aby utworzyć procedurę, wybierz **Dodaj krok**, wpisz instrukcję i osobę odpowiedzialną. Powtórz dla kolejnych kroków. Po publikacji edytor może wybrać **Rozpocznij procedurę**. Potwierdzaj kroki po kolei. W **Wersje i raporty** znajdziesz używaną wersję treści, przypisane osoby, wykonawców i godziny potwierdzeń. Kolejna edycja instrukcji nie zmienia rozpoczętego wykonania.
+Aby utworzyć procedurę, wybierz **Dodaj krok** i wpisz instrukcję. Jeśli wykonanie kroku wymaga kontaktu z inną osobą lub zespołem, wpisz dane w polu **Kontakt (opcjonalnie)**.
+
+W podglądzie artykułu wybierz **Pobierz instrukcję PDF**, aby zapisać numerowane kroki wraz z podanymi kontaktami. Plik zawiera tytuł, status i wersję artykułu. Komentarze znajdziesz pod artykułem.
+
+Po publikacji edytor może wybrać **Rozpocznij procedurę**. Potwierdzaj kroki po kolei. W **Wersje i raporty** znajdziesz używaną wersję treści, podane kontakty, wykonawców i godziny potwierdzeń. Kolejna edycja instrukcji nie zmienia rozpoczętego wykonania.
 
 ### Zbiorcze przenoszenie haseł do kosza
 

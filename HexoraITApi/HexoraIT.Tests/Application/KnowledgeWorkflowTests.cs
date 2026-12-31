@@ -59,7 +59,7 @@ public class KnowledgeWorkflowTests
         Assert.Equal(204, await Act("publish"));
         Assert.Equal(204, await Act("start"));
         var run = await f.Db.Set<KnowledgeRecord>().SingleAsync(r => r.Kind == "run");
-        settings = settings with { ChangeToken = (await Read()).ChangeToken, Steps = [new("Check B", "Alex")] };
+        settings = settings with { ChangeToken = (await Read()).ChangeToken, Steps = [new("Check B")] };
         Assert.Equal(204, (await service.UpdateAsync(id, new("B", "", "New", [], [], settings))).StatusCode);
         Assert.Equal(204, await Act("submit"));
         Assert.Equal(204, await Act("publish"));
@@ -68,6 +68,7 @@ public class KnowledgeWorkflowTests
         var entries = Assert.IsType<List<ArticleRecordDto>>((await service.HistoryAsync(id, 1, default)).Value);
         var report = entries.Single(r => r.Kind == "run");
         Assert.Equal("Check A", report.Snapshot.Steps.Single().Instruction);
+        Assert.Equal("", (await Read()).Steps!.Single().Responsible);
         Assert.Equal("Old", report.Snapshot.Content);
         Assert.Single(report.Confirmations);
         var before = await Read();

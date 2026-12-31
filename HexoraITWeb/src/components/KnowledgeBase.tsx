@@ -1,5 +1,5 @@
 import { CommentCount, Discussion } from './Discussion'
-import { ReviewEditor, ReviewLabel, ReviewPanel } from './ArticleReview'
+import { ProcedureSteps, ReviewEditor, ReviewLabel, ReviewPanel } from './ArticleReview'
 import { articleSettings, reviewStatus } from '../lib/articleReviews'
 import { localDashboardDay } from '../lib/dashboardDates'
 import AssetPicker from './AssetPicker'
@@ -171,13 +171,14 @@ export function ArticleDialog({ seed, initialAssetId, article, startEditing, wri
           </label>
           <AssetPicker assetIds={assetIds} setAssetIds={setAssetIds} busy={busy} />
         </form> : article && <div className="space-y-4 break-words">
-          <Discussion resource="knowledge" recordId={article.id}/>
           <ReviewPanel article={article} writable={writable} busy={busy} run={run} />
           {linked.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label={tr('Linked Assets')}>
             {linked.map(asset => <LinkedAsset key={asset.id} asset={asset} />)}
           </div>}
-          {article.content ? <div>{renderMarkdown(article.content)}</div> : <p className="text-sm text-ink-muted">{tr('No article content.')}</p>}
+          {article.content ? <div>{renderMarkdown(article.content)}</div> : !article.steps?.length && <p className="text-sm text-ink-muted">{tr('No article content.')}</p>}
+          {!!article.steps?.length && <ProcedureSteps article={article} busy={busy} run={run} />}
           {article.tags.length > 0 && <ArticleTags tags={article.tags} />}
+          <Discussion resource="knowledge" recordId={article.id}/>
         </div>}
       </div>
       {(writable || error) && <footer className="space-y-3 border-t border-edge-subtle p-4 sm:px-6">

@@ -378,11 +378,11 @@ function RackColumn({movement,rack,navigate,wiring,multi,showCords,start,choose,
               <div data-organizer={i.id} className="relative flex h-7 min-w-0 flex-1 touch-none items-center justify-around rounded border border-slate-600 bg-linear-to-b from-slate-700 via-slate-900 to-slate-800 shadow-inner">
                 {[0,1,2,3,4,5].map(n=><span key={n} className="relative z-20 h-8 w-2 sm:w-2.5 rounded-xs border border-slate-950 bg-linear-to-r from-slate-600 via-slate-700 to-slate-900 shadow-md ring-1 ring-white/15"/>)}
               </div>
-              <div className="relative z-20 flex w-[35%] max-w-36 touch-none items-center gap-2 rounded bg-navy-800 px-1 text-xs">
+              <div className="relative flex w-[35%] max-w-36 touch-none items-center gap-2 rounded bg-navy-800 px-1 text-xs">
                 <strong className="min-w-0 truncate" title={i.name}>{i.name}</strong>
                 <span className="shrink-0 rounded bg-navy-700 px-1.5 py-0.5 font-mono text-ink-secondary" title={tr('Patch cords')}>{cables.filter(c=>c.data.organizerId===i.id).length}</span>
               </div>
-            </> : <div className={'relative z-20 flex min-w-0 items-center gap-1 rounded bg-navy-800 ' +
+            </> : <div className={'relative flex min-w-0 items-center gap-1 rounded bg-navy-800 ' +
               (network(i) && i.ports.length ? 'order-1 min-w-[35%] flex-1 pl-1 sm:min-w-36' : 'flex-1') +
               (writable ? ' touch-none' : '')}>
               <div className="flex min-w-0 flex-1 items-center gap-1">
@@ -397,7 +397,7 @@ function RackColumn({movement,rack,navigate,wiring,multi,showCords,start,choose,
                 </div>
               </div>
             </div>}
-            <div className="relative z-20 order-last flex shrink-0 items-center gap-1 rounded-md bg-navy-800">
+            <div className="relative order-last flex shrink-0 items-center gap-1 rounded-md bg-navy-800">
               <span className={'ml-auto hidden shrink-0 rounded border border-edge-default px-1 py-1 font-mono text-xs text-ink-muted '+(network(i) && multi ? '' : 'sm:inline-block')}>{i.height}U</span>
               <div data-rack-menu={rack.id}>{(!i.panel || writable) && <button className="rounded-md border border-edge-default bg-navy-700 p-1.5 text-ink-primary hover:border-blue-400" aria-label={tr('Device menu')+' · '+i.name} aria-haspopup="menu" aria-expanded={menu===i.id}
                 onClick={e=>{const rect=e.currentTarget.getBoundingClientRect(); openMenu(i.id,rect.right-224,rect.bottom+4)}}><MoreVertical size={16}/></button>}

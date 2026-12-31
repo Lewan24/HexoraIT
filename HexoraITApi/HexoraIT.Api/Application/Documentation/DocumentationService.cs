@@ -336,7 +336,8 @@ public sealed partial class DocumentationService(AppDbContext db, ICurrentUserCo
                         F("Revision", x.Version), new DocumentationField("Publication", x.State, true), F("Review required", x.RequiresReview), F("Next review", x.NextReview), F("Verified", x.VerifiedAt),
                         F("Assets", string.Join(", ", x.AssetIds.Where(articleAssets.ContainsKey).Select(id => articleAssets[id])))),
                         "Content", x.Content, options.IncludeKnowledgeContent), "Procedure steps",
-                        string.Join("\n", x.Steps.Select((s, i) => $"{i + 1}. {s.Instruction} · {s.Responsible}")), options.IncludeKnowledgeContent));
+                        string.Join("\n", x.Steps.Select((s, i) => $"{i + 1}. {s.Instruction}" +
+                            (string.IsNullOrWhiteSpace(s.Responsible) ? "" : $" · {s.Responsible}"))), options.IncludeKnowledgeContent));
                 break;
             case "warranty":
                 foreach (var x in await ReadAsync(db.WarrantyItems.Where(x => x.OrganizationId == org), selection, x => x.Id, token))

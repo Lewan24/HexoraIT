@@ -17,17 +17,20 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
     private static readonly SemaphoreSlim RenderSlots = new(2);
     private static readonly Lazy<bool> Fonts = new(() => { GlobalFontSettings.FontResolver ??= new EmbeddedDocumentationFonts(); return true; });
 
-    public async Task<byte[]> RenderAsync(DocumentationSnapshot snapshot, CancellationToken token = default)
+    public Task<byte[]> RenderAsync(DocumentationSnapshot snapshot, CancellationToken token = default) =>
+        RenderAsync(() => BuildDocument(snapshot), token, snapshot);
+
+    private static async Task<byte[]> RenderAsync(Func<Document> build, CancellationToken token, DocumentationSnapshot? snapshot = null)
     {
         await RenderSlots.WaitAsync(token);
         try
         {
             _ = Fonts.Value;
             token.ThrowIfCancellationRequested();
-            var document = BuildDocument(snapshot);
+            var document = build();
             var renderer = new PdfDocumentRenderer { Document = document };
             renderer.RenderDocument();
-            if (snapshot.Sections.Any(s => s.Records.Any(r => r.Rack != null)))
+            if (snapshot != null && snapshot.Sections.Any(s => s.Records.Any(r => r.Rack != null)))
                 DrawRackViews(renderer, snapshot.Options.Language == "pl", token);
             token.ThrowIfCancellationRequested();
             using var output = new MemoryStream();
@@ -37,15 +40,8 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
         finally { RenderSlots.Release(); }
     }
 
-    public Document BuildDocument(DocumentationSnapshot snapshot)
+    private static void SetStyles(Document document)
     {
-        _ = Fonts.Value;
-        var pl = snapshot.Options.Language == "pl";
-        string T(string key) => DocumentationLabels.Get(key, pl);
-        var document = new Document();
-        document.Info.Title = string.IsNullOrWhiteSpace(snapshot.Options.Title) ? T("Organization documentation") : Clean(snapshot.Options.Title);
-        document.Info.Author = Clean(snapshot.PreparedBy);
-        document.Info.Subject = Clean(snapshot.OrganizationName);
         var normal = document.Styles[StyleNames.Normal]!;
         normal.Font.Name = "Documentation Sans";
         normal.Font.Size = 10;
@@ -67,6 +63,18 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
         var muted = document.AddStyle("Muted", StyleNames.Normal);
         muted.Font.Size = 8.5;
         muted.Font.Color = Color.FromRgb(82, 98, 120);
+    }
+
+    public Document BuildDocument(DocumentationSnapshot snapshot)
+    {
+        _ = Fonts.Value;
+        var pl = snapshot.Options.Language == "pl";
+        string T(string key) => DocumentationLabels.Get(key, pl);
+        var document = new Document();
+        document.Info.Title = string.IsNullOrWhiteSpace(snapshot.Options.Title) ? T("Organization documentation") : Clean(snapshot.Options.Title);
+        document.Info.Author = Clean(snapshot.PreparedBy);
+        document.Info.Subject = Clean(snapshot.OrganizationName);
+        SetStyles(document);
         var cover = Page(document, snapshot, false);
         var brand = cover.AddParagraph("HEXORAIT");
         brand.Format.Font.Size = 12;
@@ -372,7 +380,10 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
         }
     }
 
-    private static Section Page(Document document, DocumentationSnapshot snapshot, bool header = true)
+    private static Section Page(Document document, DocumentationSnapshot snapshot, bool header = true) =>
+        Page(document, header ? snapshot.OrganizationName : null, snapshot.Options.IncludeSecrets, snapshot.Options.Language == "pl");
+
+    private static Section Page(Document document, string? heading, bool confidential, bool pl)
     {
         var section = document.AddSection();
         section.PageSetup.PageFormat = PageFormat.A4;
@@ -382,9 +393,9 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
         section.PageSetup.RightMargin = Unit.FromCentimeter(2.2);
         section.Headers.Primary = new HeaderFooter();
         section.Footers.Primary = new HeaderFooter();
-        if (header)
+        if (heading != null)
         {
-            var title = section.Headers.Primary.AddParagraph(Clean(snapshot.OrganizationName));
+            var title = section.Headers.Primary.AddParagraph(Clean(heading));
             title.Style = "Muted";
             title.Format.Borders.Bottom.Width = Unit.FromPoint(0.5);
             title.Format.Borders.Bottom.Color = Color.FromRgb(220, 226, 235);
@@ -392,8 +403,8 @@ public sealed partial class DocumentationPdfRenderer : IDocumentationPdfRenderer
         var footer = section.Footers.Primary.AddParagraph();
         footer.Style = "Muted";
         footer.Format.Alignment = ParagraphAlignment.Right;
-        if (snapshot.Options.IncludeSecrets)
-            footer.AddFormattedText(DocumentationLabels.Get("Confidential", snapshot.Options.Language == "pl") + "   ·   ", TextFormat.Bold);
+        if (confidential)
+            footer.AddFormattedText(DocumentationLabels.Get("Confidential", pl) + "   ·   ", TextFormat.Bold);
         footer.AddText("HexoraIT  ·  ");
         footer.AddPageField(); footer.AddText(" / "); footer.AddNumPagesField();
         return section;

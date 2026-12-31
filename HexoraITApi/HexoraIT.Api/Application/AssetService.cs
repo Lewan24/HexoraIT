@@ -28,6 +28,7 @@ public interface IAssetService
     Task<ApiOperationResult> UpdateAsync(Guid id, UpdateAssetDto dto, CancellationToken cancellationToken = default);
     Task<ApiOperationResult> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
     Task<ApiOperationResult> GetHistoryAsync(Guid id, int page, CancellationToken token = default);
+    Task<ApiOperationResult> HierarchyAsync(Guid organizationId, CancellationToken token);
     Task<ApiOperationResult> GetRelationsAsync(Guid id, CancellationToken token = default);
     Task<ApiOperationResult> AddRelationAsync(Guid id, CreateAssetRelationDto dto, CancellationToken token = default);
     Task<ApiOperationResult> RemoveRelationAsync(Guid id, Guid relationId, CancellationToken token = default);
@@ -277,6 +278,18 @@ public sealed partial class AssetService(
                 : a.Action == "renamed" && a.PreviousName is not null ? [new(nameof(Asset.Name), a.PreviousName, a.ResourceName)] : [],
             a.Number, a.Status)).ToList();
         return new(StatusCodes.Status200OK, new AssetHistoryPage(page, rows.Count > size, since, items));
+    }
+
+    public async Task<ApiOperationResult> HierarchyAsync(Guid organizationId, CancellationToken token)
+    {
+        if (!await userContext.HasPermissionAsync(organizationId, "assets"))
+            return new(StatusCodes.Status403Forbidden);
+
+        // The AssetRelation query filter requires read access to both endpoints.
+        var links = await db.AssetRelations.Where(r => r.OrganizationId == organizationId &&
+                (r.Kind == "rackMount" || r.Kind == "runsOn"))
+            .Select(r => new AssetHierarchyLink(r.SourceId, r.TargetId, r.Kind)).ToListAsync(token);
+        return new(StatusCodes.Status200OK, links);
     }
 
     public async Task<ApiOperationResult> GetRelationsAsync(Guid id, CancellationToken token = default)
